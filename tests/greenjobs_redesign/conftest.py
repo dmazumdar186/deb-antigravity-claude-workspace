@@ -36,3 +36,13 @@ def _dpa_sandbox(tmp_path_factory, monkeypatch):
     )
     monkeypatch.setattr(dpa_guard, "DPA_MARKER", marker)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _ci_green_offline(monkeypatch, request):
+    """release.verify_promotable reads greenjobs-ci's conclusion from GitHub; tests stay offline with a green CI unless
+    they pass their own ci_conclusion (test_release.py proves a failing sha is refused); "real_ci" tests opt out."""
+    mod = sys.modules.get("release")
+    if "real_ci" not in request.node.name and mod is not None and hasattr(mod, "github_ci_conclusion"):
+        monkeypatch.setattr(mod, "github_ci_conclusion", lambda sha: "success")
+    yield

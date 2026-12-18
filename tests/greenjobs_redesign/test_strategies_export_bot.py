@@ -13,17 +13,20 @@ Run: python3 -m pytest -q tests/greenjobs_redesign/test_strategies_export_bot.py
 from __future__ import annotations
 
 import csv
+import hashlib
+from collections import Counter
 import importlib.util
 import io
 import json
 import re
 import sys
+import tempfile
 import threading
 from datetime import date, datetime, timezone
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 import pytest
 
@@ -286,6 +289,34 @@ def make_handler(state: MockState):
                     {"x-amz-meta-sha256": self.headers.get("x-amz-meta-sha256", "")},
                 )
                 return self._send(200, b"")
+            if (
+                "?" in key and "list-type=2" in key
+            ):  # ListObjectsV2, paginated (page size state.s3_page)
+                bucket, q = key.split("?", 1)
+                qs = dict(parse_qsl(q))
+                pre = f"{bucket}/"
+                with state.lock:
+                    snap = {k: v[0] for k, v in state.s3.items() if k.startswith(pre)}
+                sizes = {unquote(k[len(pre):]): len(v) for k, v in snap.items()}
+                md5s = {unquote(k[len(pre):]): hashlib.md5(v).hexdigest() for k, v in snap.items()}
+                names = sorted(n for n in sizes if n.startswith(qs.get("prefix", "")))
+                start = int(qs.get("continuation-token", "0"))
+                page = names[start : start + getattr(state, "s3_page", 1000)]
+                more = start + len(page) < len(names)
+                xs = "".join(
+                    f"<Contents><Key>{n}</Key><Size>{sizes[n]}</Size><ETag>\"{md5s[n]}\"</ETag></Contents>"
+                    for n in page
+                )
+                tok = (
+                    f"<NextContinuationToken>{start + len(page)}</NextContinuationToken>"
+                    if more and not getattr(state, "s3_drop_token", False)
+                    else ""
+                )
+                xml = (
+                    f'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+                    f"<IsTruncated>{'true' if more else 'false'}</IsTruncated>{tok}{xs}</ListBucketResult>"
+                )
+                return self._send(200, xml.encode(), "application/xml")
             if key not in state.s3:
                 return self._send(404, b"", "text/plain")
             data, meta = state.s3[key]
@@ -403,6 +434,11 @@ def home_page() -> str:
 
 @pytest.fixture
 def mock(tmp_path, monkeypatch):
+    # R2-only runs take their RunLock in the system temp dir keyed on the R2 prefix; every test uses the same prefix,
+    # so a private temp dir per test keeps concurrent pytest processes on one machine from refusing each other's run.
+    systmp = tmp_path / "_systmp"
+    systmp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(systmp))
     state = MockState()
     srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(state))
     t = threading.Thread(target=srv.serve_forever, daemon=True)
@@ -415,6 +451,7 @@ def mock(tmp_path, monkeypatch):
     cfg["sites"]["ie"]["base_url"] = f"{root}/ie"
     cfg["sites"]["uk"]["base_url"] = f"{root}/uk"
     for rep in cfg["reports"]:
+        cfg["reports"][rep].pop("max_window_months", None)  # the mock grid is uniform; the cap has its own test
         cfg["reports"][rep]["total_regex"] = (
             re.escape(LABELS[rep].split(" (")[0]) + r":\s*([\d,]+)\s+records"
         )
@@ -935,8 +972,9 @@ def test_shipped_config_takes_admin_totals_from_the_admin_ui_only():
         (SCRIPT.parent / "strategies_export_config.json").read_text(encoding="utf-8")
     )
     assert cfg["admin_totals"]["source"] == "admin_ui"
-    for rep, rc in cfg["reports"].items():
-        assert "total_from_tables" not in rc and rc.get("total_regex") is None, rep
+    for rep, rc in cfg["reports"].items():  # the one admin counter seen live (27 Nov landing menu) is read by regex
+        assert "total_from_tables" not in rc, rep
+        assert rc.get("total_regex") is None or (rep == "applications" and "Site Applications" in rc["total_regex"]), rep
     assert {
         r: cfg["reports"][r].get("id_column")
         for r in ("recruiters", "candidates", "profiles", "jobs")
@@ -1508,3 +1546,62 @@ def test_pin_capture_records_both_leaves_and_never_replaces_a_pin_after_the_flip
     leaves["www-greenjobs-ie.cname.strategiesuk.net"] = "33" * 32  # ... and the origin a different one
     assert bot.main(argv) == 2
     assert json.loads(cfgp.read_text(encoding="utf-8"))["origin_pins"]["ie"]["origin_leaf_sha256"] == "11" * 32
+
+
+# --------------------------------------------------------------------------- P16 diagnosis 2026-12-03
+
+
+def test_rows_without_an_id_keep_in_file_duplicates_but_collapse_across_windows(tmp_path):
+    """UK applications: two identical rows in one file are two applications (Jobs.NoApplications counts 2); the
+    same rows seen again in an overlapping window are not new. Whole-row dedupe used to report 1 (P16 diagnosis)."""
+    from types import SimpleNamespace
+
+    hdr = "JobPk,ApplicationDate,JobTitle\n"
+    (tmp_path / "a.csv").write_text(hdr + "1,01/01/2026 10:00:00,t\n1,01/01/2026 10:00:00,t\n2,02/01/2026 10:00:00,t\n")
+    (tmp_path / "b.csv").write_text(hdr + "1,01/01/2026 10:00:00,t\n1,01/01/2026 10:00:00,t\n3,03/01/2026 10:00:00,t\n")
+    ctx = SimpleNamespace(store=SimpleNamespace(out_dir=tmp_path, r2=None), staging=None)
+    ents = [{"file": "a.csv", "downloaded_at": "1"}, {"file": "b.csv", "downloaded_at": "2"}]
+    assert bot.distinct_rows(ctx, ents[:1], None)[0] == 3
+    assert bot.distinct_rows(ctx, ents, None)[0] == 4  # 1 x2, 2, 3: the overlap never doubles the pair
+
+
+def test_max_window_months_caps_one_site_only():
+    """One live invocation covers all 12 site x report lines (P16) while UK jobs stay in quarters."""
+    cfg = json.loads((SCRIPT.parent / "strategies_export_config.json").read_text(encoding="utf-8"))
+    assert cfg["reports"]["jobs"]["max_window_months"] == {"uk": 3}
+    items = bot.plan(cfg, ["ie", "uk"], ["jobs", "candidates"], date(2024, 1, 1), date(2025, 12, 31), 12)
+    n = Counter((s, r) for s, r, _ in items)
+    assert n == {("ie", "jobs"): 2, ("uk", "jobs"): 8, ("ie", "candidates"): 2, ("uk", "candidates"): 2}
+    assert len(bot.plan(cfg, ["uk"], ["jobs"], date(2025, 1, 1), date(2025, 12, 31), 1)) == 12  # a cap, never a floor
+
+
+def test_admin_counter_on_the_landing_menu_is_read(tmp_path, mock, monkeypatch):
+    """27 Nov: the admin's 'Site Applications (24,321)' sits on the landing menu, not the Download Reports page;
+    the live pull now reads it (shipped regex) and grades the line against it."""
+    _no_page_totals(mock)
+    shipped = json.loads((SCRIPT.parent / "strategies_export_config.json").read_text(encoding="utf-8"))
+    mock.cfg["reports"]["applications"]["total_regex"] = shipped["reports"]["applications"]["total_regex"]
+    mock.cfgp.write_text(json.dumps(mock.cfg), encoding="utf-8")
+    want = len(dataset("ie", "applications", False))
+    real_home = home_page
+    monkeypatch.setattr(
+        sys.modules[__name__], "home_page",
+        lambda: real_home().replace("</body>", f"<a href='siteApplications.asp'>Site Applications ({want:,})</a></body>"),
+    )
+    out = tmp_path / "gj"
+    assert run(mock, out, "--sites", "ie", "--reports", "applications") == 0
+    line = _lines(out)["applications"]
+    assert line["admin_total"] == want and line["admin_total_source"] == "admin_page" and line["status"] == "MATCH"
+    assert manifest(out)["admin_totals"]["ie"]["applications"] == want
+
+
+def test_list_truncated_without_token_raises(mock, monkeypatch):
+    """IsTruncated true with no NextContinuationToken is a transport error, never a partial list."""
+    with mock.lock:
+        for n in ("a", "b"):
+            mock.s3[f"greenjobs-archive/strategies_export/ie/{n}.pdf"] = (b"x", {})
+    monkeypatch.setattr(mock, "s3_page", 1, raising=False)
+    monkeypatch.setattr(mock, "s3_drop_token", True, raising=False)
+    r2 = bot.R2.from_env("strategies_export", bot.Out())
+    with pytest.raises(bot.TransportError, match="truncated without continuation token"):
+        r2.list_objects("ie/")

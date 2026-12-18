@@ -165,23 +165,24 @@ test('import: validation guards fire', async () => {
 
 test('import: closes jobs that left the feed, refuses an empty batch and a mass close', async () => {
   const w = await world({ FEED_IMPORT_ENABLED: '1' });
-  await w.fetch(importReq(batch({ jobs: [job(1), job(2), job(3), job(4)], links: [] })));
-  const empty = await w.fetch(importReq(batch({ jobs: [], links: [] })));
+  await w.fetch(importReq(batch({ full_feed: true, jobs: [job(1), job(2), job(3), job(4)], links: [] })));
+  const empty = await w.fetch(importReq(batch({ full_feed: true, jobs: [], links: [] })));
   assert.equal(empty.status, 409);
   assert.equal((await empty.json()).error, 'empty_batch');
-  const mass = await w.fetch(importReq(batch({ jobs: [job(1)], links: [] })));
+  const mass = await w.fetch(importReq(batch({ full_feed: true, jobs: [job(1)], links: [] })));
   assert.equal(mass.status, 409);
   assert.equal((await mass.json()).error, 'mass_close_refused');
   assert.equal(w.db.q(`SELECT COUNT(*) AS n FROM jobs WHERE status='closed'`)[0].n, 0);
-  const ok = await (await w.fetch(importReq(batch({ jobs: [job(1), job(2), job(3)], links: [] })))).json();
+  const ok = await (await w.fetch(importReq(batch({ full_feed: true, jobs: [job(1), job(2), job(3)], links: [] })))).json();
   assert.equal(ok.plan.close, 1);
   assert.deepEqual(w.db.q(`SELECT id, status FROM jobs WHERE id='ie:gaia:4'`)[0], { id: 'ie:gaia:4', status: 'closed' });
   assert.equal(w.db.q('SELECT COUNT(*) AS n FROM jobs')[0].n, 4); // closed, never deleted
-  // a closed job stays closed when it comes back
-  await w.fetch(importReq(batch({ jobs: [job(1), job(2), job(3), job(4)], links: [] })));
-  assert.equal(w.db.q(`SELECT status FROM jobs WHERE id='ie:gaia:4'`)[0].status, 'closed');
+  // 11 Dec operator rule 4: a job closed by an authoritative FULL feed (not by hand) reopens when a later full feed lists it
+  // live again. Manual closes stay final: job_lifecycle.test.mjs tests 12-13.
+  await w.fetch(importReq(batch({ full_feed: true, jobs: [job(1), job(2), job(3), job(4)], links: [] })));
+  assert.equal(w.db.q(`SELECT status FROM jobs WHERE id='ie:gaia:4'`)[0].status, 'live');
   // allow_mass_close is an explicit override
-  const forced = await w.fetch(importReq(batch({ jobs: [job(1)], links: [], allow_mass_close: true })));
+  const forced = await w.fetch(importReq(batch({ full_feed: true, jobs: [job(1)], links: [], allow_mass_close: true })));
   assert.equal(forced.status, 200);
 });
 

@@ -65,3 +65,70 @@ test('dashboard fetchStats falls back to null without fetch, for a wrong site, o
     global.fetch = saved;
   }
 });
+
+test('B5: the <title> follows the API count ("88 live" -> "164 live"), nothing else changes', () => {
+  assert.equal(L.retitle('GreenJobs IE — 88 live green roles across Ireland', '88', '164'), 'GreenJobs IE — 164 live green roles across Ireland');
+  assert.equal(L.retitle('search 188 live roles, 88 live, 88 employers', '88', '5'), 'search 188 live roles, 5 live, 88 employers');
+  assert.equal(L.retitle('x 88 live', 'abc', '5'), 'x 88 live');
+  const n = { textContent: '88', getAttribute: (k) => (k === 'data-live' ? 'n_jobs' : null), hasAttribute: () => false, setAttribute() {} };
+  const meta = { c: 'Jobs: 88 live roles from 9 employers.', getAttribute() { return this.c; }, setAttribute(k, v) { this.c = v; } };
+  const doc = {
+    title: 'Advertise | 88 live roles',
+    querySelector: (q) => (q === '[data-live="n_jobs"]' ? n : null),
+    querySelectorAll: (q) => (q.startsWith('meta') ? [meta] : q === '[data-live]' ? [n] : []),
+  };
+  L.apply(doc, { ...STATS, salary: { ...STATS.salary, n_jobs: 164 } });
+  assert.equal(doc.title, 'Advertise | 164 live roles');
+  assert.equal(n.textContent, '164');
+});
+
+test('rule A (3 Dec): a home row whose closing date has passed is removed; today and later stay', () => {
+  const rows = ['2026-12-03', '2026-12-04', '2027-01-10', 'bad'].map((c) => ({ c, getAttribute() { return this.c; }, parentNode: null }));
+  const kept = [...rows];
+  const parent = { removeChild(el) { kept.splice(kept.indexOf(el), 1); } };
+  rows.forEach((r) => { r.parentNode = parent; });
+  const doc = { querySelectorAll: (q) => (q === '[data-closing]' ? rows : []) };
+  assert.equal(L.dropClosed(doc, '2026-12-04'), 1);
+  assert.deepEqual(kept.map((r) => r.c), ['2026-12-04', '2027-01-10', 'bad']);
+});
+
+test('P0 9 Dec: a home row whose job is not in /api/stats live_ids is removed; no list or an unjudgeable key drops nothing', () => {
+  const mk = (href, id) => ({ id, getAttribute(k) { return k === 'data-id' ? this.id : null; }, querySelector: (q) => (q === 'a[href]' && href !== null ? { getAttribute: () => href } : null), parentNode: null });
+  const rows = [mk('jobs/11501460/index.html', '11501460'), mk('/ie/jobs/gj-abc/', 'gj-abc'), mk('jobs/999/', '999'), mk(null, '777'), mk('jobs/some-title/', 'some-title')];
+  const kept = [...rows];
+  const parent = { removeChild(el) { kept.splice(kept.indexOf(el), 1); } };
+  rows.forEach((r) => { r.parentNode = parent; });
+  const doc = { querySelectorAll: (q) => (q === '.list--home [data-id]' ? rows.filter((r) => kept.includes(r)) : []) };
+  assert.equal(L.dropNotLive(doc, undefined), 0, 'no live_ids (older Worker): nothing dropped');
+  assert.equal(L.dropNotLive(doc, 'x'), 0);
+  assert.equal(L.dropNotLive(doc, ['11501460', 'gj-abc']), 2, 'closed 999 (by href) and 777 (by data-id) go');
+  assert.deepEqual(kept.map((r) => r.id), ['11501460', 'gj-abc', 'some-title']);
+  assert.equal(L.dropNotLive(doc, []), 2, 'no live job at all: every judgeable row goes');
+  assert.deepEqual(kept.map((r) => r.id), ['some-title']);
+});
+
+test('F25: applyHome swaps Latest roles for the live rows and appends the hiring strip once; empty or bad payload keeps the build', () => {
+  const mkDoc = () => {
+    const list = { innerHTML: '<div data-id="old">x</div>' };
+    const wrap = { html: '', insertAdjacentHTML: (pos, h) => { assert.equal(pos, 'beforeend'); wrap.html += h; } };
+    const h2 = { parentNode: wrap };
+    const doc = {
+      list, wrap,
+      querySelector: (sel) => (sel === '.list--home' ? list : sel === '[data-live-employers]' ? (wrap.html ? {} : null) : null),
+      getElementById: (id) => (id === 'h-clients' ? h2 : null),
+    };
+    return doc;
+  };
+  const H = { site: 'ie', latest: { ids: ['gj-new-1'], html: '<div data-id="gj-new-1">new</div>' }, employers: { n: 1, html: '<div class="emp-live" data-live-employers="1">A</div>' } };
+  const doc = mkDoc();
+  assert.equal(L.applyHome(doc, H), 1);
+  assert.equal(doc.list.innerHTML, H.latest.html);
+  assert.equal(doc.wrap.html, H.employers.html);
+  L.applyHome(doc, H);
+  assert.equal(doc.wrap.html, H.employers.html, 'the strip is appended once');
+  const keep = mkDoc();
+  assert.equal(L.applyHome(keep, { site: 'ie', latest: { ids: [], html: '' }, employers: { n: 0, html: '' } }), 0);
+  assert.equal(keep.list.innerHTML, '<div data-id="old">x</div>');
+  assert.equal(keep.wrap.html, '');
+  assert.equal(L.applyHome(keep, { site: 'ie' }), 0);
+});

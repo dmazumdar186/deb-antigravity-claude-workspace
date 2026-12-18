@@ -1,0 +1,86 @@
+{
+ "source": "live",
+ "archive_prefix": "strategies_export/ (R2 greenjobs-archive; baseline ie/ + uk/, delta_2026-12-02 not counted; rows deduped across overlapping windows)",
+ "generated_utc": "2026-12-03T09:30:40Z",
+ "sites": {
+  "ie": {
+   "alerts": {
+    "(no SiteTag/SiteFK column in this report)": {
+     "rows": 16,
+     "disposition": "imported:ie (importer reads no tag column here and takes every row)"
+    }
+   },
+   "recruiters": {
+    "GRJ2": {
+     "rows": 419,
+     "disposition": "imported:ie"
+    }
+   },
+   "candidates": {
+    "GRJ2": {
+     "rows": 30175,
+     "disposition": "imported:ie"
+    }
+   },
+   "jobs": {
+    "5104": {
+     "rows": 19456,
+     "disposition": "imported:ie"
+    }
+   },
+   "applications": {
+    "(no SiteTag/SiteFK column in this report)": {
+     "rows": 24097,
+     "disposition": "imported:ie (importer reads no tag column here and takes every row)"
+    }
+   },
+   "profiles": {
+    "(no SiteTag/SiteFK column in this report)": {
+     "rows": 15558,
+     "disposition": "imported:ie (importer reads no tag column here and takes every row)"
+    }
+   }
+  },
+  "uk": {
+   "alerts": {
+    "(no SiteTag/SiteFK column in this report)": {
+     "rows": 92,
+     "disposition": "imported:uk (importer reads no tag column here and takes every row)"
+    }
+   },
+   "recruiters": {
+    "GJUK": {
+     "rows": 1621,
+     "disposition": "imported:uk"
+    }
+   },
+   "candidates": {
+    "GJUK": {
+     "rows": 147808,
+     "disposition": "imported:uk"
+    }
+   },
+   "jobs": {
+    "5105": {
+     "rows": 53642,
+     "disposition": "imported:uk"
+    }
+   },
+   "applications": {
+    "(no SiteTag/SiteFK column in this report)": {
+     "rows": 254205,
+     "disposition": "imported:uk (importer reads no tag column here and takes every row)"
+    }
+   },
+   "profiles": {
+    "(no SiteTag/SiteFK column in this report)": {
+     "rows": 75196,
+     "disposition": "imported:uk (importer reads no tag column here and takes every row)"
+    }
+   }
+  }
+ },
+ "undisposed": 0,
+ "dropped_rows": 0,
+ "notes": "Only 4 distinct values exist: GRJ2 (ie), 5104 (ie jobs SiteFK), GJUK (uk), 5105 (uk jobs SiteFK). No sector-site tag appears in either export. Importer: --expect-site-tag is off by default, refused for uk, and the runbook does not pass it, so no row is excluded as other_site_tag."
+}

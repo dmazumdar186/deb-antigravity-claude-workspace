@@ -77,7 +77,6 @@ class GateError(RuntimeError):
 # ------------------------------------------------------------------ SQL templates
 
 
-
 def load_templates() -> dict[str, str]:
     t = si.load_named(UPSERTS_0003)
     base = si.load_upserts(UPSERTS)
@@ -241,11 +240,15 @@ def build_batches(
                 board_job_id(p["board_site"], p["board_id"])
             )
     want = sites or ["ie", "uk"]
+    # Only a feed the fetch marked complete (feed.json full_feed true, set from a header-verified X-WP-Total walk)
+    # may close jobs. Anything else, including a feed.json with no flag, is partial: it upserts and closes nothing.
+    full = feed.get("full_feed") is True
     out: dict[str, dict] = {
         s: {
             "source": SOURCE,
             "site": s,
-            "close_missing": True,
+            "full_feed": full,
+            "close_missing": full,
             "taxonomy": {
                 "version": tax.version,
                 "frozen": tax.frozen,
@@ -403,13 +406,23 @@ def batch_sql(b: dict, t: dict[str, str], now: str) -> list[str]:
                 [site, lk["source_id"], lk["board_job_id"], lk["method"], now],
             )
         )
+    if b["full_feed"]:
+        # Mirrors routes/import.js batchStatements: a live job auto-closed by an earlier full feed reopens when this
+        # full feed lists it as live again (a manual close never reopens: job_auto_closures marks only auto-closes).
+        live_ids = sorted(j["source_id"] for j in b["jobs"] if j["status"] == "live")
+        lines.append(r(t["feed_reopen_auto_closed"], [site, now, cjson(live_ids)]))
     if b["close_missing"]:
         keep = sorted(j["source_id"] for j in b["jobs"])
+        lines.append(
+            r(t["feed_mark_auto_close"], [site, SOURCE_PREFIX, now, cjson(keep)])
+        )
         lines.append(
             r(t["feed_close_missing"], [site, SOURCE_PREFIX, now, cjson(keep)])
         )
         pairs = sorted(f"{lk['source_id']}|{lk['board_job_id']}" for lk in b["links"])
         lines.append(r(t["link_prune"], [site, SOURCE_PREFIX, cjson(pairs)]))
+    if b["full_feed"]:
+        lines.append(r(t["feed_unmark_reopened"], [site]))
     digest = hashlib.sha256(
         json.dumps(api_payload(b), sort_keys=True).encode()
     ).hexdigest()

@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-20
 confirmed: 2026-11-20
-source:
+source: 1fb3c001 (lesson-add commit)
 supersedes:
 ---
 Before briefing a worktree agent that documents or audits the system, confirm its base includes every merged stream; tell it to check git log for named files first.

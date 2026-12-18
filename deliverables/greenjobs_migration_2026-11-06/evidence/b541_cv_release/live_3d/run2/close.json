@@ -1,0 +1,34 @@
+{
+  "resp": [
+    {
+      "status": 200,
+      "method": "POST",
+      "url": "/api/admin/jobs/uk%3Agj%3Afd3183f2-4c6a-4020-a817-e3f71153b9d5/close",
+      "body": "{\"id\":\"uk:gj:fd3183f2-4c6a-4020-a817-e3f71153b9d5\",\"status\":\"closed\",\"version\":2,\"already_closed\":false}"
+    }
+  ],
+  "rows_shown": 1,
+  "dialog": "Close 1 job? They leave the public board. You can reopen each one later.",
+  "after": [
+    [
+      "uk:gj:fd3183f2-4c6a-4020-a817-e3f71153b9d5",
+      "closed",
+      "2026-12-04T16:55:15Z"
+    ],
+    [
+      "uk:gj:8b8113cc-58eb-433d-bd29-2c3a93ea37bd",
+      "closed",
+      "2026-12-04T12:00:10Z"
+    ],
+    [
+      "uk:gj:4e2cefe1-5968-44ee-8794-93014d94c66a",
+      "closed",
+      "2026-12-04T11:59:45Z"
+    ]
+  ],
+  "job_page_status": 200,
+  "search_status": 200,
+  "search_url": "https://www.greenjobs.co.uk/uk/jobs/?q=ZZ%20TEST",
+  "search_text": "Search live roles 81 green roles, filtered as you type. Filter by sector, location, salary and more. Your filters stay in the link, so you can share or bookmark a search. Skip to results Filters Clear Keyword Region or place Sector All sectors Built environment & energy efficiency Environmental scie",
+  "search_zz_links": 0
+}

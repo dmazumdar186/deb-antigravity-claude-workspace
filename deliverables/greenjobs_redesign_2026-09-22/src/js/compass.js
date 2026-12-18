@@ -5,7 +5,7 @@
 (function () {
   var G = window.GJ, doc = document, host = doc.querySelector('[data-compass]');
   if (!host) return;
-  var data = JSON.parse(doc.querySelector('#gj-data').textContent), jobs = data.jobs;
+  var data = JSON.parse(doc.querySelector('#gj-data').textContent), jobs = data.jobs = G.liveJobs(data.jobs);
   var SEC = data.sectors.map(function (s) { return s.name; });
   var S = function () { var o = {}; for (var i = 0; i < arguments.length; i += 2) o[arguments[i]] = arguments[i + 1]; return o; };
   var W = 'Wind energy', SO = 'Solar energy', RE = 'Renewable energy & storage', WA = 'Water & flood', WS = 'Waste & circular economy', EC = 'Ecology, nature recovery & biodiversity', EN = 'Environmental science & consulting', SU = 'Sustainability & ESG', BE = 'Built environment & energy efficiency', NE = 'Energy networks & utilities', PO = 'Policy, planning & advisory';

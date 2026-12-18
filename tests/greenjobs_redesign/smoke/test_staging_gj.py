@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -70,8 +70,8 @@ def test_both_staging_targets_and_production_pass_check_config(cfg):
 def test_staging_gj_is_in_greenjobs_account_and_never_names_production_resources(cfg):
     gj, prod = cfg["envs"][GJ], cfg["envs"]["production"]
     assert gj["account_id"] == GJ_ACCOUNT
-    # 2 Dec: board_otp = a staging-only One-time-PIN Access app on the board hosts; still no service token
-    assert gj["access"] == "board_otp" and gj["smoke_mode"] == release.NO_ACCESS_MODE
+    # 6 Dec: board_service_token = the board-host Access app + the staging smoke service token; full smoke
+    assert gj["access"] == "board_service_token" and gj["smoke_mode"] == "full"
     assert gj["require_dry_run"] and not gj["robots_index"] and gj["analytics"] == "off"
     names = {
         gj["worker"],
@@ -104,21 +104,21 @@ def test_staging_gj_is_in_greenjobs_account_and_never_names_production_resources
         (GJ, 'ACCESS_AUD = "7b57bd9b8c076b5474874b7537358ae3709092314b9947c97c543012c8fe5e55"', 'ACCESS_AUD = ""', "ACCESS_AUD must be set"),
         (
             GJ,
+            'ACCESS_SERVICE_TOKEN_IDS = "77fce93529c875b10d5f39cbc79dcaa9.access"',
             'ACCESS_SERVICE_TOKEN_IDS = ""',
-            'ACCESS_SERVICE_TOKEN_IDS = "x.access"',
-            "ACCESS_SERVICE_TOKEN_IDS must be empty",
+            "ACCESS_SERVICE_TOKEN_IDS must hold exactly",
+        ),
+        (
+            "staging-gj-uk",
+            'ACCESS_SERVICE_TOKEN_IDS = "77fce93529c875b10d5f39cbc79dcaa9.access"',
+            'ACCESS_SERVICE_TOKEN_IDS = "a.access,b.access"',
+            "ACCESS_SERVICE_TOKEN_IDS must hold exactly",
         ),
         (
             GJ,
-            'STAFF_EMAILS = "debanjan@prodcraft.fyi"',
+            'STAFF_EMAILS = "accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie"',
             'STAFF_EMAILS = ""',
             "STAFF_EMAILS must be set",
-        ),
-        (
-            GJ,
-            'ACCOUNT_DEBUG_HOOK = "0"',
-            'ACCOUNT_DEBUG_HOOK = "1"',
-            "ACCOUNT_DEBUG_HOOK",
         ),
         (GJ, 'DRY_RUN = "1"', 'DRY_RUN = "0"', "DRY_RUN"),
         (GJ, 'MAIL_PROVIDER = "none"', 'MAIL_PROVIDER = "resend"', "MAIL_PROVIDER"),
@@ -142,10 +142,29 @@ def test_access_none_still_pins_every_access_var_empty(cfg, tmp_path):
     assert any("ACCESS_AUD must be empty" in x for x in release.check_wrangler_toml(c, GJ))
 
 
+def test_board_otp_still_refuses_a_service_token_and_the_smoke_hook(cfg):
+    c = json.loads(json.dumps(cfg))
+    c["envs"][GJ].update(access="board_otp", smoke_mode="full_no_access")  # the 2-6 Dec contract
+    probs = release.check_wrangler_toml(c, GJ)
+    assert any("ACCESS_SERVICE_TOKEN_IDS must be empty" in x for x in probs)
+    assert any("ACCOUNT_DEBUG_HOOK" in x for x in probs)
+
+
+@pytest.mark.parametrize("edit", [{"kind": "production"}, {"require_dry_run": False}])
+def test_board_service_token_is_staging_only(cfg, edit):
+    c = json.loads(json.dumps(cfg))
+    c["envs"][GJ].update(edit)
+    assert any("staging only" in x for x in release.access_problems({}, c["envs"][GJ], GJ))
+    c = json.loads(json.dumps(cfg))
+    c["envs"]["production"]["access"] = "board_service_token"
+    assert any("staging only" in x for x in release.check_wrangler_toml(c, "production"))
+
+
 def test_check_config_ties_no_access_mode_to_access_none(cfg):
     c = json.loads(json.dumps(cfg))
-    c["envs"][GJ]["smoke_mode"] = "full"
-    assert any("full_no_access" in x for x in release.check_wrangler_toml(c, GJ))
+    c["envs"][GJ]["smoke_mode"] = "full_no_access"
+    probs = release.check_wrangler_toml(c, GJ)
+    assert any("full_no_access" in x for x in probs) and any('must be "full"' in x for x in probs)
     c = json.loads(json.dumps(cfg))
     c["envs"]["staging"][
         "smoke_mode"
@@ -228,7 +247,15 @@ class NoAccessWorker:
         return self.mock(method, url, headers, body)
 
 
+def otp_cfg(cfg):
+    """The board_otp contract (2-6 Dec): no service token, full_no_access. Still supported for an account without one."""
+    c = json.loads(json.dumps(cfg))
+    c["envs"][GJ].update(access="board_otp", smoke_mode="full_no_access")
+    return c
+
+
 def run_gj(cfg, open_admin=None, secrets=tsc.SECRETS):
+    cfg = otp_cfg(cfg)
     clock = tsc.Clock()
     t = NoAccessWorker(cfg, clock, open_admin)
     s = smoke.Smoke(
@@ -253,7 +280,7 @@ def test_no_access_smoke_passes_with_admin_fail_closed_and_write_flow_skipped(cf
         "detail"
     ].startswith("SKIPPED-no-access")
     probes = [n for n in by if n.startswith("admin_fail_closed[")]
-    assert len(probes) == 12  # 6 probes x 2 Worker hosts
+    assert len(probes) == 14  # 7 probes x 2 Worker hosts (incl. the staff-only sign-ups export)
     assert all(by[n]["status"] == "pass" for n in probes)
     # nothing was written: no admin create/close, no account flow
     assert not any(
@@ -279,7 +306,7 @@ def test_no_access_smoke_passes_with_admin_fail_closed_and_write_flow_skipped(cf
     ):
         assert by[n]["status"] == "pass", n
     skipped = [c["name"] for c in res["checks"] if c["status"] == "skip"]
-    assert skipped == ["write_flow"]
+    assert skipped == ["admin_list_concurrency", "write_flow"]  # both need the Access service token
 
 
 @pytest.mark.parametrize(
@@ -325,7 +352,7 @@ def rec(env=GJ, mode="full_no_access", status="pass", fail_closed="pass", sha=SH
 def test_no_access_record_needs_the_explicit_flag(cfg):
     with pytest.raises(release.GateError, match="--accept-no-access-staging"):
         release.verify_promotable(rec(), SHA, cfg)
-    release.verify_promotable(rec(), SHA, cfg, accept_no_access=True)
+    release.verify_promotable(rec(), SHA, cfg, accept_no_access=True, operator_approval="operator: test")
 
 
 @pytest.mark.parametrize(
@@ -342,7 +369,7 @@ def test_no_access_record_needs_the_explicit_flag(cfg):
 )
 def test_no_access_record_rejected_even_with_the_flag(cfg, bad):
     with pytest.raises(release.GateError):
-        release.verify_promotable(bad, SHA, cfg, accept_no_access=True)
+        release.verify_promotable(bad, SHA, cfg, accept_no_access=True, operator_approval="operator: test")
 
 
 def test_full_pass_on_staging_gj_promotes_without_the_flag(cfg):
@@ -370,7 +397,8 @@ def test_record_smoke_stores_skips_and_fail_closed_verdict(cfg, tmp_path, capsys
     )
     r = json.loads((led / "deploy_record.json").read_text(encoding="utf-8"))
     assert r["smoke"]["mode"] == "full_no_access" and r["smoke"]["skipped"] == [
-        "write_flow"
+        "admin_list_concurrency",
+        "write_flow",
     ]
     assert r["smoke"]["admin_fail_closed"] == "pass"
     (led / "rec.json").write_text(json.dumps(r), encoding="utf-8")
@@ -388,7 +416,7 @@ def test_record_smoke_stores_skips_and_fail_closed_verdict(cfg, tmp_path, capsys
                 str(led / "rec.json"),
                 "--sha",
                 SHA,
-                "--accept-no-access-staging",
+                "--accept-no-access-staging", "--operator-approval", "operator: test",
             ]
         )
         == 0
@@ -400,9 +428,55 @@ def test_promote_records_the_no_access_staging(cfg, tmp_path, monkeypatch):
     with pytest.raises(release.GateError):
         rel.promote(rec(), allow_destructive=True)
     rel, _ = mk(cfg, "production", tmp_path, execute=False)
-    out = rel.promote(rec(), allow_destructive=True, accept_no_access=True)
+    out = rel.promote(rec(), allow_destructive=True, accept_no_access=True, operator_approval="operator: test")
     assert out["staging"] == {
         "env": GJ,
         "smoke_mode": "full_no_access",
         "admin_checks": "skipped_no_access",
+        "ci": "success",
+        "no_access_operator_approval": "operator: test",
     }
+
+
+# ── smoke: full with the board-host service token (6 Dec) ───────────────────
+
+
+class BoardAccessWorker(NoAccessWorker):
+    """staging-gj since 6 Dec: Access (with the smoke service token) only on the pages.dev board hosts; every
+    workers.dev admin request is refused by the Worker, service-token headers or not."""
+
+    def __call__(self, method, url, headers, body):
+        u = urlsplit(url)
+        if u.path.startswith(("/admin", "/api/admin")):
+            self.admin_hits.append((method, u.hostname, u.path))
+            if u.hostname.endswith("workers.dev"):
+                return tsc.smoke.Resp(401, {}, b'{"error":"unauthenticated"}')
+            if not (method == "GET" and u.path == "/api/admin/jobs"):  # the board proxy forwards /api/admin to the Worker
+                return self.mock.worker(method, u, u.path, parse_qs(u.query), headers, body)
+        return self.mock(method, url, headers, body)
+
+
+def test_full_smoke_on_staging_gj_runs_every_admin_call_through_the_board_hosts(cfg):
+    clock = tsc.Clock()
+    t = BoardAccessWorker(cfg, clock)
+    res = smoke.Smoke(cfg, GJ, "full", SHA, transport=t, secrets=dict(tsc.SECRETS), sleep=clock.sleep,
+                      clock=clock.now).run()
+    by = {c["name"]: c for c in res["checks"]}
+    assert res["status"] == "pass", tsc.failed(res)
+    assert [c["name"] for c in res["checks"] if c["status"] == "skip"] == []
+    for n in ("admin_list_concurrency", "admin_create[email]", "admin_create[link]", "account_sign_in_link",
+              "account_apply_stored_cv", "admin_close[email]", "admin_close[link]"):
+        assert by[n]["status"] == "pass", n
+    # the anonymous erase probe deliberately also hits the Worker host (no credentials); every credentialed call stays
+    # on the board host
+    assert t.admin_hits and all(h.endswith(".pages.dev") for _, h, p in t.admin_hits if p != smoke.ERASE_PATH)
+    for site in ("ie", "uk"):
+        assert ".pages.dev" in by[f"erase_refused_service_token[{site}]"]["detail"]
+        assert by[f"erase_refused_unauthenticated[{site}]"]["status"] == "pass"
+
+
+def test_prodcraft_staging_write_flow_stays_on_the_worker_host(cfg):
+    s = smoke.Smoke(cfg, "staging", "full", SHA, transport=lambda *a: smoke.Resp(404, {}))
+    assert s.admin_base("ie", "https://w.example") == "https://w.example"
+    g = smoke.Smoke(cfg, GJ, "full", SHA, transport=lambda *a: smoke.Resp(404, {}))
+    assert g.admin_base("ie", "https://w.example") == cfg["envs"][GJ]["board_urls"]["ie"]

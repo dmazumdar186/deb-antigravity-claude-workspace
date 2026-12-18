@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-12-01
 confirmed: 2026-12-01
-source:
+source: 953cef24 (lesson-add commit)
 supersedes:
 ---
 Before calling candidates matched, build a requirement-by-candidate matrix from the full posting (every must-have, location) with quoted evidence per cell; a title or employer is not evidence of a skill

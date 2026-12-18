@@ -1,0 +1,117 @@
+{
+  "run": "live CV check run3 (Word CVs), www.greenjobs.co.uk",
+  "date": "2026-12-04",
+  "verdict": "PASS",
+  "cv_files": {
+    "docx": {
+      "made_with": "python-docx 1.2.0",
+      "bytes": 36664,
+      "file": "Microsoft Word 2007+",
+      "python_docx_opens": true,
+      "sha256": "f392993f2309505d4aa9d2e7f587380465d8dc6d12173117cd7f35baf8051c88"
+    },
+    "doc": {
+      "made_with": "libreoffice --convert-to doc (MS Word 97 filter) from the .docx",
+      "bytes": 18432,
+      "file": "Composite Document File V2 Document",
+      "sha256": "902f8505509be632fb5d942ede5e345c3ac58b8e0faa0d56fa2d3f1152b93000"
+    }
+  },
+  "steps": [
+    {
+      "step": 1,
+      "name": "staff sign-in via GreenJobs email code",
+      "result": "PASS",
+      "code_email_id": "1a241ffee7a295e6"
+    },
+    {
+      "step": 2,
+      "name": "post ZZ TEST job (UK only, closes 2026-12-05) for .docx",
+      "result": "PASS",
+      "http": 201,
+      "job_id": "uk:gj:9599bf0d-1d84-4c4e-9080-60f3ed887880"
+    },
+    {
+      "step": 3,
+      "name": "apply as GreenJobs QA with .docx",
+      "result": "PASS",
+      "http": 201,
+      "application_id": "uk:apply:1b92dd33-86c3-4774-9d75-77e89a5ec193",
+      "cv_input_accept": ".pdf,.doc,.docx"
+    },
+    {
+      "step": "4a",
+      "name": "employer email with .docx attached",
+      "result": "PASS",
+      "gmail_message_id": "1a242010539ac9ca",
+      "attachment": "cv.docx",
+      "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "bytes": 36664,
+      "sha256": "f392993f2309505d4aa9d2e7f587380465d8dc6d12173117cd7f35baf8051c88",
+      "sha256_match": true
+    },
+    {
+      "step": "4b",
+      "name": "employer magic-link sign-in, Download CV (.docx)",
+      "result": "PASS",
+      "link_email_id": "1a24202013057d61",
+      "download": "cv.docx",
+      "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "content_disposition": "attachment; filename=\"cv.docx\"",
+      "bytes": 36664,
+      "sha256": "f392993f2309505d4aa9d2e7f587380465d8dc6d12173117cd7f35baf8051c88",
+      "sha256_match": true
+    },
+    {
+      "step": "doc-2",
+      "name": "post second ZZ TEST job for .doc (apply dedupes per applicant per job: a 2nd apply to the .docx job returned 200 already_received)",
+      "result": "PASS",
+      "http": 201,
+      "job_id": "uk:gj:35072729-2b1b-4526-b79c-ac826984ed2c"
+    },
+    {
+      "step": "doc-3",
+      "name": "apply with legacy .doc",
+      "result": "PASS",
+      "http": 201,
+      "application_id": "uk:apply:4e186f34-f2b0-4625-96a5-95ecfcf0220f"
+    },
+    {
+      "step": "doc-4a",
+      "name": "employer email with .doc attached",
+      "result": "PASS",
+      "gmail_message_id": "1a24204710c38050",
+      "attachment": "cv.doc",
+      "mime": "application/msword",
+      "bytes": 18432,
+      "sha256": "902f8505509be632fb5d942ede5e345c3ac58b8e0faa0d56fa2d3f1152b93000",
+      "sha256_match": true
+    },
+    {
+      "step": "doc-4b",
+      "name": "employer Download CV (.doc)",
+      "result": "PASS",
+      "link_email_id": "1a24204c0984c5b6",
+      "download": "cv.doc",
+      "content_type": "application/msword",
+      "bytes": 18432,
+      "sha256": "902f8505509be632fb5d942ede5e345c3ac58b8e0faa0d56fa2d3f1152b93000",
+      "sha256_match": true
+    },
+    {
+      "step": 5,
+      "name": "close both jobs via admin Close selected; 410; search 0",
+      "result": "PASS",
+      "close_http": [
+        200,
+        200
+      ],
+      "job_page_status": 410,
+      "note": "job pages 410 within ~80 s; the search page is edge-cached (s-maxage=300) and showed the .doc job until 17:13:07Z, then 0 roles of 81, No roles match"
+    }
+  ],
+  "left_in_prod": [
+    "jobs uk:gj:9599bf0d-1d84-4c4e-9080-60f3ed887880 and uk:gj:35072729-2b1b-4526-b79c-ac826984ed2c (closed)",
+    "their two applications with CVs in R2"
+  ]
+}

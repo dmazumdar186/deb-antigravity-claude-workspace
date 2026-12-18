@@ -1,0 +1,53 @@
+{
+  "mode": "staff",
+  "host": "www.greenjobs.co.uk",
+  "email": "debanjan@prodcraft.fyi",
+  "started": "2026-12-06T10:14:53.150Z",
+  "steps": [
+    {
+      "k": "access_login",
+      "at": "2026-12-06T10:14:53.781Z",
+      "status": 200,
+      "host": "misty-sea-a24f.cloudflareaccess.com",
+      "text": "misty-sea-a24f.cloudflareaccess.com Log in to GreenJobs staff console Sign in with: OIDC ・ GreenJobs email code Cloudflare or Email Send login code"
+    },
+    {
+      "k": "idp_form",
+      "at": "2026-12-06T10:14:54.011Z",
+      "url": "https://www.greenjobs.ie/api/staff-idp/authorize"
+    },
+    {
+      "k": "code_page",
+      "at": "2026-12-06T10:14:55.626Z",
+      "text": "Check your email If this address is on the GreenJobs staff list, a 6-digit code is on its way from GreenJobs. It works once, for 10 minutes. 6-digit code Sign i",
+      "requested_at": "2026-12-06T10:14:55.626Z"
+    },
+    {
+      "k": "code_received",
+      "at": "2026-12-06T10:15:12.142Z",
+      "note": "code typed (not recorded)"
+    },
+    {
+      "k": "admin",
+      "at": "2026-12-06T10:15:18.215Z",
+      "url": "https://www.greenjobs.co.uk/admin/",
+      "navigations": [
+        "200 www.greenjobs.ie/api/staff-idp/verify",
+        "302 misty-sea-a24f.cloudflareaccess.com/cdn-cgi/access/callback",
+        "302 greenjobs.ie/cdn-cgi/access/authorized",
+        "302 www.greenjobs.ie/cdn-cgi/access/authorized",
+        "302 greenjobs.co.uk/cdn-cgi/access/authorized",
+        "302 www.greenjobs.co.uk/cdn-cgi/access/authorized",
+        "200 www.greenjobs.co.uk/admin/"
+      ],
+      "signed_in_as_email": true
+    },
+    {
+      "k": "api_admin_jobs",
+      "at": "2026-12-06T10:15:20.120Z",
+      "status": 200
+    }
+  ],
+  "pass": true,
+  "finished": "2026-12-06T10:15:20.121Z"
+}

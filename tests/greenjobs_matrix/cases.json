@@ -1,0 +1,3385 @@
+{
+ "_doc": "GreenJobs QA matrix as data: one object per case of TEST_MATRIX.md (commit b50f955f, 2026-12-04). needs = what a run requires (live_ro: anonymous read-only on live; live_signin; live_write; staging_write; inbox; ci). Read by execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py; counts asserted by tests/greenjobs_matrix/test_cases_registry.py. Addresses in the matrix are redacted; the role column keeps the R-code. phase (operator-approved split, 2026-12-15): pre_deploy = must PASS on production-equivalent staging before promote (release_count_gate.py check-evidence; no runner = gate FAILS); production_only = genuinely needs live data or production infrastructure, verified right after deploy (release_count_gate.py post-deploy; any FAIL = release.py rollback --execute). phase_reason gives the one-line why.",
+ "source": "git show b50f955f:deliverables/greenjobs_migration_2026-11-06/qa/TEST_MATRIX.md",
+ "cases": [
+  {
+   "id": "J1-SIGNIN-001",
+   "journey": "J1",
+   "spec": "1.1",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "pre_deploy",
+   "phase_reason": "same Worker, mail path and Access on production-equivalent staging; a staging inbox receives the mail",
+   "use_case": "Staff sign-in <address redacted>: request code at /admin, code arrives in the real inbox, session opens on /admin",
+   "pos_neg": "pos",
+   "role": "R01 <address redacted>",
+   "types": [
+    "functional",
+    "security",
+    "smoke"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "real-inbox",
+   "evidence_to_store": "inbox message id + received time; /admin page text; HTTP 200",
+   "matrix_status": "OPEN",
+   "matrix_status_note": "15 Dec re-status: the 4 Dec expected-fail (handoff 1.4, Access OTP mail intermittent, 3-4 Dec) is obsolete: staff Access OTP sign-in PASSED live 4 Dec 11:54Z, 9 Dec 15:35Z (both hosts) and 11 Dec 08:56Z (both hosts, /api/admin/jobs 200; qa/evidence_release_78e6043_live_checks_2026-12-11.md Task 3). Not yet run as this case; manual inbox verification. See qa/acceptance_coverage_map_2026-12-15.md. Previous note: known defect handoff 1.4 (Access OTP mail intermittent)",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Staff sign-in <address redacted>: request code at /admin, code arrives in the real inbox, session opens on /admin"
+   ],
+   "expected": [
+    "Works end to end: inbox message id + received time; /admin page text; HTTP 200"
+   ]
+  },
+  {
+   "id": "J1-SIGNIN-002",
+   "journey": "J1",
+   "spec": "1.1",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "pre_deploy",
+   "phase_reason": "same Worker, mail path and Access on production-equivalent staging; a staging inbox receives the mail",
+   "use_case": "Staff sign-in <address redacted>: request code at /admin, code arrives in the real inbox, session opens on /admin",
+   "pos_neg": "pos",
+   "role": "R01 <address redacted>",
+   "types": [
+    "functional",
+    "security",
+    "smoke"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "real-inbox",
+   "evidence_to_store": "inbox message id + received time; /admin page text; HTTP 200",
+   "matrix_status": "OPEN",
+   "matrix_status_note": "15 Dec re-status: the 4 Dec expected-fail (handoff 1.4, Access OTP mail intermittent, 3-4 Dec) is obsolete: staff Access OTP sign-in PASSED live 4 Dec 11:54Z, 9 Dec 15:35Z (both hosts) and 11 Dec 08:56Z (both hosts, /api/admin/jobs 200; qa/evidence_release_78e6043_live_checks_2026-12-11.md Task 3). Not yet run as this case; manual inbox verification. See qa/acceptance_coverage_map_2026-12-15.md. Previous note: known defect handoff 1.4 (Access OTP mail intermittent)",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Staff sign-in <address redacted>: request code at /admin, code arrives in the real inbox, session opens on /admin"
+   ],
+   "expected": [
+    "Works end to end: inbox message id + received time; /admin page text; HTTP 200"
+   ]
+  },
+  {
+   "id": "J1-SIGNIN-003",
+   "journey": "J1",
+   "spec": "1.1",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "pre_deploy",
+   "phase_reason": "same Worker, mail path and Access on production-equivalent staging; a staging inbox receives the mail",
+   "use_case": "Staff sign-in <address redacted>: request code at /admin, code arrives in the real inbox, session opens on /admin",
+   "pos_neg": "pos",
+   "role": "R01 <address redacted>",
+   "types": [
+    "functional",
+    "security",
+    "smoke"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "real-inbox",
+   "evidence_to_store": "inbox message id + received time; /admin page text; HTTP 200",
+   "matrix_status": "OPEN",
+   "matrix_status_note": "15 Dec re-status: the 4 Dec expected-fail (handoff 1.4, Access OTP mail intermittent, 3-4 Dec) is obsolete: staff Access OTP sign-in PASSED live 4 Dec 11:54Z, 9 Dec 15:35Z (both hosts) and 11 Dec 08:56Z (both hosts, /api/admin/jobs 200; qa/evidence_release_78e6043_live_checks_2026-12-11.md Task 3). Not yet run as this case; manual inbox verification. See qa/acceptance_coverage_map_2026-12-15.md. Previous note: known defect handoff 1.4 (Access OTP mail intermittent)",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Staff sign-in <address redacted>: request code at /admin, code arrives in the real inbox, session opens on /admin"
+   ],
+   "expected": [
+    "Works end to end: inbox message id + received time; /admin page text; HTTP 200"
+   ]
+  },
+  {
+   "id": "J1-SIGNIN-004",
+   "journey": "J1",
+   "spec": "1.1",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "pre_deploy",
+   "phase_reason": "same Worker, mail path and Access on production-equivalent staging; a staging inbox receives the mail",
+   "use_case": "Staff sign-in <address redacted>: request code at /admin, code arrives in the real inbox, session opens on /admin",
+   "pos_neg": "pos",
+   "role": "R01 <address redacted>",
+   "types": [
+    "functional",
+    "security",
+    "smoke"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "real-inbox",
+   "evidence_to_store": "inbox message id + received time; /admin page text; HTTP 200",
+   "matrix_status": "OPEN",
+   "matrix_status_note": "15 Dec re-status: the 4 Dec expected-fail (handoff 1.4, Access OTP mail intermittent, 3-4 Dec) is obsolete: staff Access OTP sign-in PASSED live 4 Dec 11:54Z, 9 Dec 15:35Z (both hosts) and 11 Dec 08:56Z (both hosts, /api/admin/jobs 200; qa/evidence_release_78e6043_live_checks_2026-12-11.md Task 3). Not yet run as this case; manual inbox verification. See qa/acceptance_coverage_map_2026-12-15.md. Previous note: known defect handoff 1.4 (Access OTP mail intermittent)",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Staff sign-in <address redacted>: request code at /admin, code arrives in the real inbox, session opens on /admin"
+   ],
+   "expected": [
+    "Works end to end: inbox message id + received time; /admin page text; HTTP 200"
+   ]
+  },
+  {
+   "id": "J1-SIGNIN-005",
+   "journey": "J1",
+   "spec": "1.1",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "pre_deploy",
+   "phase_reason": "same Worker, mail path and Access on production-equivalent staging; a staging inbox receives the mail",
+   "use_case": "Staff sign-in <address redacted>: request code at /admin, code arrives in the real inbox, session opens on /admin",
+   "pos_neg": "pos",
+   "role": "R01 <address redacted>",
+   "types": [
+    "functional",
+    "security",
+    "smoke"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "real-inbox",
+   "evidence_to_store": "inbox message id + received time; /admin page text; HTTP 200",
+   "matrix_status": "OPEN",
+   "matrix_status_note": "15 Dec re-status: the 4 Dec expected-fail (handoff 1.4, Access OTP mail intermittent, 3-4 Dec) is obsolete: staff Access OTP sign-in PASSED live 4 Dec 11:54Z, 9 Dec 15:35Z (both hosts) and 11 Dec 08:56Z (both hosts, /api/admin/jobs 200; qa/evidence_release_78e6043_live_checks_2026-12-11.md Task 3). Not yet run as this case; manual inbox verification. See qa/acceptance_coverage_map_2026-12-15.md. Previous note: known defect handoff 1.4 (Access OTP mail intermittent)",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Staff sign-in <address redacted>: request code at /admin, code arrives in the real inbox, session opens on /admin"
+   ],
+   "expected": [
+    "Works end to end: inbox message id + received time; /admin page text; HTTP 200"
+   ]
+  },
+  {
+   "id": "J1-SIGNIN-006",
+   "journey": "J1",
+   "spec": "1.1",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "production_only",
+   "phase_reason": "apex hosts (greenjobs.ie, greenjobs.co.uk) and their Access app exist only in production; staging has workers.dev/pages.dev hosts, no route, no custom domain",
+   "use_case": "Staff sign-in on apex host (greenjobs.ie, greenjobs.co.uk) reaches the same console",
+   "pos_neg": "pos",
+   "role": "R01 <address redacted>",
+   "types": [
+    "functional",
+    "smoke"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "real-inbox",
+   "evidence_to_store": "inbox message id; /admin page text",
+   "matrix_status": "OPEN",
+   "matrix_status_note": "15 Dec re-status: the 4 Dec expected-fail (handoff 1.4, Access OTP mail intermittent, 3-4 Dec) is obsolete, not an app regression: staff Access OTP sign-in PASSED live on 4 Dec 11:54Z, 9 Dec 15:35Z (both hosts) and 11 Dec 08:56Z (both hosts, /api/admin/jobs 200; qa/evidence_release_78e6043_live_checks_2026-12-11.md Task 3); 15 Dec GET /admin/ on greenjobs.ie, greenjobs.co.uk and both www hosts all answer 302 to the same Cloudflare Access app (same kid), and the Worker twinRedirect (platform_worker/src/index.js) sends the apex to the www console. Still unrun end to end on the apex: post-deploy controlled manual check (operator inbox code on each apex host; message id + /admin page text). See qa/acceptance_coverage_map_2026-12-15.md",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Staff sign-in on apex host (greenjobs.ie, greenjobs.co.uk) reaches the same console"
+   ],
+   "expected": [
+    "Works end to end: inbox message id; /admin page text"
+   ]
+  },
+  {
+   "id": "J1-SIGNIN-007",
+   "journey": "J1",
+   "spec": "1.1",
+   "priority": "P0",
+   "needs": "live_signin",
+   "needs_reason": "needs a signed-in staff, employer or candidate session on live (credentials only the operator holds)",
+   "phase": "pre_deploy",
+   "phase_reason": "sign-in flows run on staging-gj with the staging Access service token and synthetic accounts (matrix_signin.py)",
+   "use_case": "Staff sign-out ends the session; /admin asks for sign-in again",
+   "pos_neg": "pos",
+   "role": "R01",
+   "types": [
+    "functional",
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "Playwright",
+   "evidence_to_store": "page text after sign-out; HTTP 302/401",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Staff sign-out ends the session; /admin asks for sign-in again"
+   ],
+   "expected": [
+    "Works end to end: page text after sign-out; HTTP 302/401"
+   ]
+  },
+  {
+   "id": "J1-SIGNIN-008",
+   "journey": "J1",
+   "spec": "1.1",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "pre_deploy",
+   "phase_reason": "same Worker, mail path and Access on production-equivalent staging; a staging inbox receives the mail",
+   "use_case": "Unlisted email refused (no code sent, or code issued but /admin 403)",
+   "pos_neg": "neg",
+   "role": "R03",
+   "types": [
+    "security",
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "real-inbox",
+   "evidence_to_store": "Access page text; no inbox message; HTTP 403",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Unlisted email refused (no code sent, or code issued but /admin 403)"
+   ],
+   "expected": [
+    "Refused safely: Access page text; no inbox message; HTTP 403"
+   ]
+  },
+  {
+   "id": "J1-SIGNIN-009",
+   "journey": "J1",
+   "spec": "1.1",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "pre_deploy",
+   "phase_reason": "same Worker, mail path and Access on production-equivalent staging; a staging inbox receives the mail",
+   "use_case": "Expired one-time code refused",
+   "pos_neg": "neg",
+   "role": "R01",
+   "types": [
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "real-inbox",
+   "evidence_to_store": "Access error text; code age",
+   "matrix_status": "OPEN",
+   "matrix_status_note": "15 Dec re-status: the 4 Dec expected-fail (handoff 1.4, Access OTP mail intermittent, 3-4 Dec) is obsolete: staff Access OTP sign-in PASSED live 4 Dec 11:54Z, 9 Dec 15:35Z (both hosts) and 11 Dec 08:56Z (both hosts, /api/admin/jobs 200; qa/evidence_release_78e6043_live_checks_2026-12-11.md Task 3). Not yet run as this case; manual inbox verification. See qa/acceptance_coverage_map_2026-12-15.md. Previous note: known defect handoff 1.4 (Access OTP mail intermittent)",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Expired one-time code refused"
+   ],
+   "expected": [
+    "Refused safely: Access error text; code age"
+   ]
+  },
+  {
+   "id": "J1-SIGNIN-010",
+   "journey": "J1",
+   "spec": "1.1",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "pre_deploy",
+   "phase_reason": "same Worker, mail path and Access on production-equivalent staging; a staging inbox receives the mail",
+   "use_case": "Reused one-time code refused",
+   "pos_neg": "neg",
+   "role": "R01",
+   "types": [
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "real-inbox",
+   "evidence_to_store": "Access error text",
+   "matrix_status": "OPEN",
+   "matrix_status_note": "15 Dec re-status: the 4 Dec expected-fail (handoff 1.4, Access OTP mail intermittent, 3-4 Dec) is obsolete: staff Access OTP sign-in PASSED live 4 Dec 11:54Z, 9 Dec 15:35Z (both hosts) and 11 Dec 08:56Z (both hosts, /api/admin/jobs 200; qa/evidence_release_78e6043_live_checks_2026-12-11.md Task 3). Not yet run as this case; manual inbox verification. See qa/acceptance_coverage_map_2026-12-15.md. Previous note: known defect handoff 1.4 (Access OTP mail intermittent)",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Reused one-time code refused"
+   ],
+   "expected": [
+    "Refused safely: Access error text"
+   ]
+  },
+  {
+   "id": "J1-SIGNIN-011",
+   "journey": "J1",
+   "spec": "1.1",
+   "priority": "P0",
+   "needs": "live_ro",
+   "needs_reason": "runner checks run anonymously and read-only",
+   "phase": "pre_deploy",
+   "phase_reason": "read-only checks of the Worker and boards; matrix_run.py runs them on staging (--env staging/staging-gj)",
+   "use_case": "Session expiry: expired Access session redirected to sign-in on /admin and 401 on /api/admin",
+   "pos_neg": "neg",
+   "role": "R01",
+   "types": [
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "Playwright",
+   "evidence_to_store": "HTTP 302/401 after session TTL",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "a real staff session reaching its Access TTL (needs staff sign-in)",
+   "steps": [
+    "GET /admin/ and /api/admin/jobs with a forged, already-expired CF_Authorization cookie and Cf-Access-Jwt-Assertion header (no redirects followed)"
+   ],
+   "expected": [
+    "/admin/ answers 302/303/307 to *.cloudflareaccess.com or 401/403, never 200",
+    "/api/admin/jobs answers 302/303/307 to *.cloudflareaccess.com or 401/403, never 200 or 5xx"
+   ]
+  },
+  {
+   "id": "J1-SIGNIN-012",
+   "journey": "J1",
+   "spec": "1.1",
+   "priority": "P0",
+   "needs": "live_signin",
+   "needs_reason": "needs a signed-in staff, employer or candidate session on live (credentials only the operator holds)",
+   "phase": "pre_deploy",
+   "phase_reason": "sign-in flows run on staging-gj with the staging Access service token and synthetic accounts (matrix_signin.py)",
+   "use_case": "Valid Access JWT for an address not on STAFF_EMAILS gets 403 forbidden from the Worker",
+   "pos_neg": "neg",
+   "role": "R03",
+   "types": [
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 403 body code=forbidden",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Valid Access JWT for an address not on STAFF_EMAILS gets 403 forbidden from the Worker"
+   ],
+   "expected": [
+    "Refused safely: HTTP 403 body code=forbidden"
+   ]
+  },
+  {
+   "id": "J1-SIGNIN-013",
+   "journey": "J1",
+   "spec": "1.1",
+   "priority": "P0",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling (config diff, deploy record, alert), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline assertions on the release tooling at this sha; no production dependency",
+   "use_case": "STAFF_EMAILS equals the Access policy list on every deploy (branch claude/wonderful-dirac-f887yk carries <address redacted> instead of <address redacted>: drift guard)",
+   "pos_neg": "neg",
+   "role": "R01",
+   "types": [
+    "regression",
+    "security"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "release check-config output; diff of the two lists",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "STAFF_EMAILS equals the Access policy list on every deploy (branch claude/wonderful-dirac-f887yk carries <address redacted> instead of <address redacted>: drift guard)"
+   ],
+   "expected": [
+    "Refused safely: release check-config output; diff of the two lists"
+   ]
+  },
+  {
+   "id": "J1-POST-001",
+   "journey": "J1",
+   "spec": "1.2",
+   "priority": "P0",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Post a job with all fields and formatting (bold, italic, lists, links) to both boards at once",
+   "pos_neg": "pos",
+   "role": "R01",
+   "types": [
+    "functional",
+    "usability"
+   ],
+   "dimensions": "ie,uk × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 4,
+   "method": "Playwright",
+   "evidence_to_store": "job id per board; rendered HTML on public page",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Post a job with all fields and formatting (bold, italic, lists, links) to both boards at once"
+   ],
+   "expected": [
+    "Works end to end: job id per board; rendered HTML on public page"
+   ]
+  },
+  {
+   "id": "J1-POST-002",
+   "journey": "J1",
+   "spec": "1.2",
+   "priority": "P0",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Post a job to one board only; it does not appear on the other",
+   "pos_neg": "pos",
+   "role": "R01",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 4,
+   "method": "Playwright",
+   "evidence_to_store": "job id; other board search returns 0",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Post a job to one board only; it does not appear on the other"
+   ],
+   "expected": [
+    "Works end to end: job id; other board search returns 0"
+   ]
+  },
+  {
+   "id": "J1-POST-003",
+   "journey": "J1",
+   "spec": "1.2",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Preview, edit, copy a job",
+   "pos_neg": "pos",
+   "role": "R01",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 4,
+   "method": "Playwright",
+   "evidence_to_store": "preview text; edited field on public page; copy id",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Preview, edit, copy a job"
+   ],
+   "expected": [
+    "Works end to end: preview text; edited field on public page; copy id"
+   ]
+  },
+  {
+   "id": "J1-POST-004",
+   "journey": "J1",
+   "spec": "1.2",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Close, reopen, delete (if offered) a job; closed job not shown publicly",
+   "pos_neg": "pos",
+   "role": "R01",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "ie,uk × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 4,
+   "method": "Playwright",
+   "evidence_to_store": "public page HTTP 404/410 when closed, 200 when reopened",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Close, reopen, delete (if offered) a job; closed job not shown publicly"
+   ],
+   "expected": [
+    "Works end to end: public page HTTP 404/410 when closed, 200 when reopened"
+   ]
+  },
+  {
+   "id": "J1-POST-005",
+   "journey": "J1",
+   "spec": "1.2",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Job post refused on missing required fields, hostile HTML/script stripped, over-long input",
+   "pos_neg": "neg",
+   "role": "R01",
+   "types": [
+    "functional",
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 400 field errors; sanitised HTML",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Job post refused on missing required fields, hostile HTML/script stripped, over-long input"
+   ],
+   "expected": [
+    "Refused safely: HTTP 400 field errors; sanitised HTML"
+   ]
+  },
+  {
+   "id": "J1-LIST-001",
+   "journey": "J1",
+   "spec": "1.3",
+   "priority": "P1",
+   "needs": "live_signin",
+   "needs_reason": "needs a signed-in staff, employer or candidate session on live (credentials only the operator holds)",
+   "phase": "pre_deploy",
+   "phase_reason": "sign-in flows run on staging-gj with the staging Access service token and synthetic accounts (matrix_signin.py)",
+   "use_case": "Jobs list: title search, status filter All/Live/Draft/Closed, paging, Close selected",
+   "pos_neg": "pos",
+   "role": "R01",
+   "types": [
+    "functional",
+    "usability"
+   ],
+   "dimensions": "ie,uk × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 4,
+   "method": "Playwright",
+   "evidence_to_store": "row counts per filter vs D1 count",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Jobs list: title search, status filter All/Live/Draft/Closed, paging, Close selected"
+   ],
+   "expected": [
+    "Works end to end: row counts per filter vs D1 count"
+   ]
+  },
+  {
+   "id": "J1-LIST-002",
+   "journey": "J1",
+   "spec": "1.3",
+   "priority": "P1",
+   "needs": "live_signin",
+   "needs_reason": "needs a signed-in staff, employer or candidate session on live (credentials only the operator holds)",
+   "phase": "pre_deploy",
+   "phase_reason": "sign-in flows run on staging-gj with the staging Access service token and synthetic accounts (matrix_signin.py)",
+   "use_case": "Jobs list Company filter (e.g. Gaia Talent's Jobs list)",
+   "pos_neg": "pos",
+   "role": "R01 <address redacted>",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 4,
+   "method": "Playwright",
+   "evidence_to_store": "filtered rows = D1 count for company",
+   "matrix_status": "OPEN",
+   "matrix_status_note": "15 Dec re-status: handoff 1.3 fault fixed at release 3914b230915c: ?employer= filter in routes/admin.js employerQuery (B5.4.1) and the console Company box sends it (routes/console.js:377-388). Runner c_list_002 decides PASS/FAIL. Previous note: known defect handoff 1.3 (no company filter; fixed in B5.4.1)",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Jobs list Company filter (e.g. Gaia Talent's Jobs list)"
+   ],
+   "expected": [
+    "Works end to end: filtered rows = D1 count for company"
+   ]
+  },
+  {
+   "id": "J1-LIST-003",
+   "journey": "J1",
+   "spec": "1.3",
+   "priority": "P0",
+   "needs": "live_signin",
+   "needs_reason": "needs a signed-in staff, employer or candidate session on live (credentials only the operator holds)",
+   "phase": "pre_deploy",
+   "phase_reason": "sign-in flows run on staging-gj with the staging Access service token and synthetic accounts (matrix_signin.py)",
+   "use_case": "No rate_limited under normal use (open list, page through all jobs)",
+   "pos_neg": "neg",
+   "role": "R01",
+   "types": [
+    "performance",
+    "non-functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "Playwright",
+   "evidence_to_store": "no HTTP 429 in HAR; request count",
+   "matrix_status": "OPEN",
+   "matrix_status_note": "15 Dec re-status: handoff 1.3 fault (console walked up to 50x200 rows into RATE_ADMIN_PER_MIN=60) fixed at release 3914b230915c: one page per request, default 50 max 200, with the match total (routes/admin.js B5.4.1 S2). Runner decides PASS/FAIL. Previous note: known defect handoff 1.3 (list loads up to 50\u00d7200; RATE_ADMIN_PER_MIN=60)",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "No rate_limited under normal use (open list, page through all jobs)"
+   ],
+   "expected": [
+    "Refused safely: no HTTP 429 in HAR; request count"
+   ]
+  },
+  {
+   "id": "J1-LIST-004",
+   "journey": "J1",
+   "spec": "1.3",
+   "priority": "P1",
+   "needs": "live_signin",
+   "needs_reason": "needs a signed-in staff, employer or candidate session on live (credentials only the operator holds)",
+   "phase": "pre_deploy",
+   "phase_reason": "sign-in flows run on staging-gj with the staging Access service token and synthetic accounts (matrix_signin.py)",
+   "use_case": "Search with no match / hostile query returns empty list, no error",
+   "pos_neg": "neg",
+   "role": "R01",
+   "types": [
+    "functional",
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 200, 0 rows",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Search with no match / hostile query returns empty list, no error"
+   ],
+   "expected": [
+    "Refused safely: HTTP 200, 0 rows"
+   ]
+  },
+  {
+   "id": "J1-COMPANY-001",
+   "journey": "J1",
+   "spec": "1.4",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "pre_deploy",
+   "phase_reason": "same Worker, mail path and Access on production-equivalent staging; a staging inbox receives the mail",
+   "use_case": "Approve and reject pending companies; approval email arrives",
+   "pos_neg": "pos",
+   "role": "R01; R16; R15",
+   "types": [
+    "functional",
+    "smoke"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "real-inbox",
+   "evidence_to_store": "registration status in D1; inbox message id",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Approve and reject pending companies; approval email arrives"
+   ],
+   "expected": [
+    "Works end to end: registration status in D1; inbox message id"
+   ]
+  },
+  {
+   "id": "J1-COMPANY-002",
+   "journey": "J1",
+   "spec": "1.4",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Set credits for a company; employer sees new balance",
+   "pos_neg": "pos",
+   "role": "R01; R10; R11; R12",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "entitlements version + value; employer console text",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Set credits for a company; employer sees new balance"
+   ],
+   "expected": [
+    "Works end to end: entitlements version + value; employer console text"
+   ]
+  },
+  {
+   "id": "J1-COMPANY-003",
+   "journey": "J1",
+   "spec": "1.4",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Set credits refused out of range (<0, >100000, non-integer); stale version refused",
+   "pos_neg": "neg",
+   "role": "R01",
+   "types": [
+    "functional",
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 400/409",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Set credits refused out of range (<0, >100000, non-integer); stale version refused"
+   ],
+   "expected": [
+    "Refused safely: HTTP 400/409"
+   ]
+  },
+  {
+   "id": "J1-COMPANY-004",
+   "journey": "J1",
+   "spec": "1.4",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Staff create a company and its login; pick an existing company, near-match warning, no duplicate",
+   "pos_neg": "pos",
+   "role": "R01; R19",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "Playwright",
+   "evidence_to_store": "employer id; employer_accounts row; no duplicate name_norm",
+   "matrix_status": "NOT-BUILT",
+   "matrix_status_note": "B5.5 staff create company + picker not built. 15 Dec triage: real, partial. Staff create company and the duplicate refusal are built (accounts/register.js:510, accounts/companies.js:75), but no near-match warning exists in release 3914b230915c src (no near-match code). Size S.",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Staff create a company and its login; pick an existing company, near-match warning, no duplicate"
+   ],
+   "expected": [
+    "Works end to end: employer id; employer_accounts row; no duplicate name_norm"
+   ]
+  },
+  {
+   "id": "J1-COMPANY-005",
+   "journey": "J1",
+   "spec": "1.4",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Duplicate company refused at staff create",
+   "pos_neg": "neg",
+   "role": "R01",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 409",
+   "matrix_status": "OPEN",
+   "matrix_status_note": "15 Dec re-status: built at release 3914b230915c: staff create company (CREATE_COMPANY_PATH /api/admin/accounts/create-company, accounts/register.js:510) refuses a duplicate name or website with 409 company_exists (findCompanyDuplicate; accounts/companies.js:75). Needs a staff identity on staging-gj to run. Previous note: B5.5 not built",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Duplicate company refused at staff create"
+   ],
+   "expected": [
+    "Refused safely: HTTP 409"
+   ]
+  },
+  {
+   "id": "J1-COMPANY-006",
+   "journey": "J1",
+   "spec": "1.4",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Upload a company logo; shows on job and company pages",
+   "pos_neg": "pos",
+   "role": "R01",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "Playwright",
+   "evidence_to_store": "R2 key; img HTTP 200",
+   "matrix_status": "OPEN",
+   "matrix_status_note": "15 Dec re-status: built at release 3914b230915c: staff logo upload POST /api/admin/employers/<id>/logo (routes/logos.js:24, uploadLogo :113; staff only, index.js:347-350), served by serveLogo and drawn by logoImg on job pages and rows (render/pages.js:196, 254). Needs a staff identity on staging-gj to run. Previous note: B5.5 logo upload not built",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Upload a company logo; shows on job and company pages"
+   ],
+   "expected": [
+    "Works end to end: R2 key; img HTTP 200"
+   ]
+  },
+  {
+   "id": "J1-COMPANY-007",
+   "journey": "J1",
+   "spec": "1.4",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Logo upload refused: wrong type, oversize",
+   "pos_neg": "neg",
+   "role": "R01",
+   "types": [
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 400/413",
+   "matrix_status": "OPEN",
+   "matrix_status_note": "15 Dec re-status: built at release 3914b230915c: uploadLogo refuses non PNG/JPEG/WebP (unsupported_image) and over 1 MB (logo_too_large) (routes/logos.js uploadLogo; messages accounts/admin.js:355). Needs a staff identity on staging-gj to run. Previous note: B5.5 logo upload not built",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Logo upload refused: wrong type, oversize"
+   ],
+   "expected": [
+    "Refused safely: HTTP 400/413"
+   ]
+  },
+  {
+   "id": "J1-ACCOUNTS-001",
+   "journey": "J1",
+   "spec": "1.5",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Accounts and members: find account, add colleague, recover needs_recovery account, sign-in link",
+   "pos_neg": "pos",
+   "role": "R01; R07; R09; R17; R18",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "Playwright",
+   "evidence_to_store": "D1 row changes; audit_log row",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Accounts and members: find account, add colleague, recover needs_recovery account, sign-in link"
+   ],
+   "expected": [
+    "Works end to end: D1 row changes; audit_log row"
+   ]
+  },
+  {
+   "id": "J1-ACCOUNTS-002",
+   "journey": "J1",
+   "spec": "1.5",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Recover refused for invalid email / already active; add-colleague refused for disabled company",
+   "pos_neg": "neg",
+   "role": "R01",
+   "types": [
+    "functional",
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 400/409",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Recover refused for invalid email / already active; add-colleague refused for disabled company"
+   ],
+   "expected": [
+    "Refused safely: HTTP 400/409"
+   ]
+  },
+  {
+   "id": "J1-ACCOUNTS-003",
+   "journey": "J1",
+   "spec": "1.5",
+   "priority": "P1",
+   "needs": "live_signin",
+   "needs_reason": "needs a signed-in staff, employer or candidate session on live (credentials only the operator holds)",
+   "phase": "pre_deploy",
+   "phase_reason": "sign-in flows run on staging-gj with the staging Access service token and synthetic accounts (matrix_signin.py)",
+   "use_case": "Reports: views, clicks, applications per client, CSV download",
+   "pos_neg": "pos",
+   "role": "R01",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "CSV row counts vs D1",
+   "matrix_status": "NOT-BUILT",
+   "matrix_status_note": "B5.5 admin report + click tracking not built. 15 Dec triage: real. No admin report route or click tracking in release 3914b230915c (index.js admin routes 300-385 have none). Size L.",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Reports: views, clicks, applications per client, CSV download"
+   ],
+   "expected": [
+    "Works end to end: CSV row counts vs D1"
+   ]
+  },
+  {
+   "id": "J1-ACCOUNTS-004",
+   "journey": "J1",
+   "spec": "1.5",
+   "priority": "P1",
+   "needs": "live_signin",
+   "needs_reason": "needs a signed-in staff, employer or candidate session on live (credentials only the operator holds)",
+   "phase": "pre_deploy",
+   "phase_reason": "sign-in flows run on staging-gj with the staging Access service token and synthetic accounts (matrix_signin.py)",
+   "use_case": "Report for unknown client or empty range returns empty, not error",
+   "pos_neg": "neg",
+   "role": "R01",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 200 empty CSV",
+   "matrix_status": "NOT-BUILT",
+   "matrix_status_note": "B5.5 not built. 15 Dec triage: real (same missing report feature as J1-ACCOUNTS-003). Size L (with -003).",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Report for unknown client or empty range returns empty, not error"
+   ],
+   "expected": [
+    "Refused safely: HTTP 200 empty CSV"
+   ]
+  },
+  {
+   "id": "J1-ACCOUNTS-005",
+   "journey": "J1",
+   "spec": "1.5",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Advert/banner management for ad_access employers",
+   "pos_neg": "pos",
+   "role": "R01; R20",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "Playwright",
+   "evidence_to_store": "banner served on board",
+   "matrix_status": "NOT-BUILT",
+   "matrix_status_note": "B5.5 banners not built. 15 Dec triage: real. ad_access is only a stored entitlement column (accounts/entitlements.js:33); banners are static slots (render/brand.js bannerSlots); no banner management route in release 3914b230915c. Size M.",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Advert/banner management for ad_access employers"
+   ],
+   "expected": [
+    "Works end to end: banner served on board"
+   ]
+  },
+  {
+   "id": "J1-ACCOUNTS-006",
+   "journey": "J1",
+   "spec": "1.5",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Banner refused for employer without ad_access",
+   "pos_neg": "neg",
+   "role": "R01; R11",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 403",
+   "matrix_status": "NOT-BUILT",
+   "matrix_status_note": "B5.5 banners not built. 15 Dec triage: real (no banner management, see J1-ACCOUNTS-005). Size S once -005 exists.",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Banner refused for employer without ad_access"
+   ],
+   "expected": [
+    "Refused safely: HTTP 403"
+   ]
+  },
+  {
+   "id": "J1-ACCOUNTS-007",
+   "journey": "J1",
+   "spec": "1.5",
+   "priority": "P1",
+   "needs": "live_signin",
+   "needs_reason": "needs a signed-in staff, employer or candidate session on live (credentials only the operator holds)",
+   "phase": "pre_deploy",
+   "phase_reason": "sign-in flows run on staging-gj with the staging Access service token and synthetic accounts (matrix_signin.py)",
+   "use_case": "Other admin tabs: review queue, list measures, import (service token)",
+   "pos_neg": "pos",
+   "role": "R01; R02",
+   "types": [
+    "functional",
+    "smoke"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 200 bodies",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Other admin tabs: review queue, list measures, import (service token)"
+   ],
+   "expected": [
+    "Works end to end: HTTP 200 bodies"
+   ]
+  },
+  {
+   "id": "J1-ACCOUNTS-008",
+   "journey": "J1",
+   "spec": "1.5",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Import refused when FEED_IMPORT_ENABLED=0 / batch closes > 50%",
+   "pos_neg": "neg",
+   "role": "R02",
+   "types": [
+    "functional",
+    "security"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "HTTP 403/409",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Import refused when FEED_IMPORT_ENABLED=0 / batch closes > 50%"
+   ],
+   "expected": [
+    "Refused safely: HTTP 403/409"
+   ]
+  },
+  {
+   "id": "J1-PERM-001",
+   "journey": "J1",
+   "spec": "1.6",
+   "priority": "P1",
+   "needs": "live_signin",
+   "needs_reason": "needs a signed-in staff, employer or candidate session on live (credentials only the operator holds)",
+   "phase": "pre_deploy",
+   "phase_reason": "sign-in flows run on staging-gj with the staging Access service token and synthetic accounts (matrix_signin.py)",
+   "use_case": "Each staff role sees all admin tabs and nothing outside staff scope",
+   "pos_neg": "pos",
+   "role": "R01",
+   "types": [
+    "security",
+    "sanity"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "Playwright",
+   "evidence_to_store": "tab list page text",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Each staff role sees all admin tabs and nothing outside staff scope"
+   ],
+   "expected": [
+    "Works end to end: tab list page text"
+   ]
+  },
+  {
+   "id": "J1-PERM-002",
+   "journey": "J1",
+   "spec": "1.6",
+   "priority": "P0",
+   "needs": "live_ro",
+   "needs_reason": "runner checks run anonymously and read-only",
+   "phase": "pre_deploy",
+   "phase_reason": "read-only checks of the Worker and boards; matrix_run.py runs them on staging (--env staging/staging-gj)",
+   "use_case": "Non-staff refused on /admin (anonymous, candidate session, employer session)",
+   "pos_neg": "neg",
+   "role": "R03; R05; R08",
+   "types": [
+    "security",
+    "smoke"
+   ],
+   "dimensions": "ie,uk × www,apex",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 4,
+   "method": "API",
+   "evidence_to_store": "HTTP 302/401/403",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "candidate (R05) and employer (R08) sessions need sign-in; anonymous only",
+   "steps": [
+    "Anonymous GET /admin, /admin/ and /admin/accounts/ on www and apex, following greenjobs-host redirects only"
+   ],
+   "expected": [
+    "Chain ends in a redirect to *.cloudflareaccess.com or a 401/403; no greenjobs hop answers 200"
+   ]
+  },
+  {
+   "id": "J1-PERM-003",
+   "journey": "J1",
+   "spec": "1.6",
+   "priority": "P0",
+   "needs": "live_ro",
+   "needs_reason": "runner checks run anonymously and read-only",
+   "phase": "pre_deploy",
+   "phase_reason": "read-only checks of the Worker and boards; matrix_run.py runs them on staging (--env staging/staging-gj)",
+   "use_case": "Non-staff refused on /api/admin/* (every route: jobs, accounts, entitlements, review, import, list-measures)",
+   "pos_neg": "neg",
+   "role": "R03; R05; R08; R02",
+   "types": [
+    "security"
+   ],
+   "dimensions": "ie,uk × www,apex",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 4,
+   "method": "API",
+   "evidence_to_store": "HTTP 401/403 per route",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "candidate (R05) and employer (R08) sessions need sign-in; anonymous only",
+   "steps": [
+    "Anonymous GET of every /api/admin/* route (jobs, accounts, entitlements, review, import, list-measures, employers, registrations, signups.csv, accounts/cv-manifest) on www and apex"
+   ],
+   "expected": [
+    "Each answers a redirect to *.cloudflareaccess.com or 401/403; never 200 and never 5xx"
+   ]
+  },
+  {
+   "id": "J1-PERM-004",
+   "journey": "J1",
+   "spec": "1.6",
+   "priority": "P1",
+   "needs": "live_signin",
+   "needs_reason": "needs a signed-in staff, employer or candidate session on live (credentials only the operator holds)",
+   "phase": "pre_deploy",
+   "phase_reason": "sign-in flows run on staging-gj with the staging Access service token and synthetic accounts (matrix_signin.py)",
+   "use_case": "Service token refused on staff-only routes",
+   "pos_neg": "neg",
+   "role": "R02",
+   "types": [
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 403",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Service token refused on staff-only routes"
+   ],
+   "expected": [
+    "Refused safely: HTTP 403"
+   ]
+  },
+  {
+   "id": "J2-SIGNIN-001",
+   "journey": "J2",
+   "spec": "2.1",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "production_only",
+   "phase_reason": "signs in a real migrated employer account; staging holds synthetic seed accounts only (the runner never exports member D1 data)",
+   "use_case": "Existing employer <address redacted>: 'Email me a sign-in link', link arrives in real inbox, opens session (first sign-in after migration)",
+   "pos_neg": "pos",
+   "role": "R08 <address redacted>",
+   "types": [
+    "functional",
+    "smoke"
+   ],
+   "dimensions": "ie,uk × www,apex × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 8,
+   "method": "real-inbox",
+   "evidence_to_store": "inbox message id; console page text",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Existing employer <address redacted>: 'Email me a sign-in link', link arrives in real inbox, opens session (first sign-in after migration)"
+   ],
+   "expected": [
+    "Works end to end: inbox message id; console page text"
+   ]
+  },
+  {
+   "id": "J2-SIGNIN-002",
+   "journey": "J2",
+   "spec": "2.1",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "pre_deploy",
+   "phase_reason": "per-pattern employer sign-in (single, multi-company, credits >0 / 0 / null, dual role) can be reproduced on staging with seed accounts, one per old-site pattern",
+   "use_case": "One existing employer per old-site pattern sign-in: single company, multi-company, credits>0, credits 0, credits null, dual role",
+   "pos_neg": "pos",
+   "role": "R09; R10; R11; R12; R13",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "real-inbox",
+   "evidence_to_store": "message id per pattern; console text",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "One existing employer per old-site pattern sign-in: single company, multi-company, credits>0, credits 0, credits null, dual role"
+   ],
+   "expected": [
+    "Works end to end: message id per pattern; console text"
+   ]
+  },
+  {
+   "id": "J2-SIGNIN-003",
+   "journey": "J2",
+   "spec": "2.1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "needs_reason": "needs a signed-in staff, employer or candidate session on live (credentials only the operator holds)",
+   "phase": "pre_deploy",
+   "phase_reason": "sign-in flows run on staging-gj with the staging Access service token and synthetic accounts (matrix_signin.py)",
+   "use_case": "Sign out ends employer session",
+   "pos_neg": "pos",
+   "role": "R08",
+   "types": [
+    "functional",
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "Playwright",
+   "evidence_to_store": "page text; cookie cleared",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Sign out ends employer session"
+   ],
+   "expected": [
+    "Works end to end: page text; cookie cleared"
+   ]
+  },
+  {
+   "id": "J2-SIGNIN-004",
+   "journey": "J2",
+   "spec": "2.1",
+   "priority": "P0",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Sign-in refused: unknown email (no enumeration), expired or reused link, disabled login, needs_recovery, rejected registration",
+   "pos_neg": "neg",
+   "role": "R03; R15; R17; R18",
+   "types": [
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "identical response text; HTTP 400/410",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Sign-in refused: unknown email (no enumeration), expired or reused link, disabled login, needs_recovery, rejected registration"
+   ],
+   "expected": [
+    "Refused safely: identical response text; HTTP 400/410"
+   ]
+  },
+  {
+   "id": "J2-APPS-001",
+   "journey": "J2",
+   "spec": "2.2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "needs_reason": "needs a signed-in staff, employer or candidate session on live (credentials only the operator holds)",
+   "phase": "pre_deploy",
+   "phase_reason": "sign-in flows run on staging-gj with the staging Access service token and synthetic accounts (matrix_signin.py)",
+   "use_case": "See own jobs, views and applications; open each application and CV; reply to candidate",
+   "pos_neg": "pos",
+   "role": "R08 <address redacted>",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk × www,apex × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 8,
+   "method": "Playwright",
+   "evidence_to_store": "application count vs D1; CV HTTP 200",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "See own jobs, views and applications; open each application and CV; reply to candidate"
+   ],
+   "expected": [
+    "Works end to end: application count vs D1; CV HTTP 200"
+   ]
+  },
+  {
+   "id": "J2-APPS-002",
+   "journey": "J2",
+   "spec": "2.2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "needs_reason": "needs a signed-in staff, employer or candidate session on live (credentials only the operator holds)",
+   "phase": "pre_deploy",
+   "phase_reason": "sign-in flows run on staging-gj with the staging Access service token and synthetic accounts (matrix_signin.py)",
+   "use_case": "Application with no CV shows 'no CV' not a broken link; missing application id 404",
+   "pos_neg": "neg",
+   "role": "R08",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 404; page text",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Application with no CV shows 'no CV' not a broken link; missing application id 404"
+   ],
+   "expected": [
+    "Refused safely: HTTP 404; page text"
+   ]
+  },
+  {
+   "id": "J2-JOBS-001",
+   "journey": "J2",
+   "spec": "2.3",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Post, edit, close, reopen a job; credit used; logo shows",
+   "pos_neg": "pos",
+   "role": "R10",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "ie,uk × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 4,
+   "method": "Playwright",
+   "evidence_to_store": "credit before/after; job page 200",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Post, edit, close, reopen a job; credit used; logo shows"
+   ],
+   "expected": [
+    "Works end to end: credit before/after; job page 200"
+   ]
+  },
+  {
+   "id": "J2-JOBS-002",
+   "journey": "J2",
+   "spec": "2.3",
+   "priority": "P0",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Post refused at 0 credits (and NULL credits per rule)",
+   "pos_neg": "neg",
+   "role": "R11; R12",
+   "types": [
+    "functional",
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 409 body error=no_job_credits; no job created; credit balance unchanged",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Post refused at 0 credits (and NULL credits per rule)"
+   ],
+   "expected": [
+    "Refused safely: HTTP 409 body error=no_job_credits; no job created; credit balance unchanged"
+   ]
+  },
+  {
+   "id": "J2-JOBS-003",
+   "journey": "J2",
+   "spec": "2.3",
+   "priority": "P1",
+   "needs": "live_signin",
+   "needs_reason": "needs a signed-in staff, employer or candidate session on live (credentials only the operator holds)",
+   "phase": "pre_deploy",
+   "phase_reason": "sign-in flows run on staging-gj with the staging Access service token and synthetic accounts (matrix_signin.py)",
+   "use_case": "Employer console usable at 390px (no horizontal overflow)",
+   "pos_neg": "pos",
+   "role": "R08",
+   "types": [
+    "usability"
+   ],
+   "dimensions": "ie,uk × phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "Playwright",
+   "evidence_to_store": "scrollWidth ≤ 390",
+   "matrix_status": "OPEN",
+   "matrix_status_note": "15 Dec re-status: handoff 1.3 fault (console overflow at 390px) marked fixed in B5.4.1; release 3914b230915c has the narrow layout (routes/console.js:284 media query max-width 640px, table rows as blocks). The 390px runner decides PASS/FAIL. Previous note: known defect handoff 1.3 (console overflows at 390px; fixed in B5.4.1)",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Employer console usable at 390px (no horizontal overflow)"
+   ],
+   "expected": [
+    "Works end to end: scrollWidth ≤ 390"
+   ]
+  },
+  {
+   "id": "J2-JOBS-004",
+   "journey": "J2",
+   "spec": "2.3",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Add documents / reference field to a job",
+   "pos_neg": "pos",
+   "role": "R08",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "Playwright",
+   "evidence_to_store": "field on job page",
+   "matrix_status": "NOT-BUILT",
+   "matrix_status_note": "B5.5 documents + reference field not built. 15 Dec triage: real. No documents or reference field in validateJob (validate.js:188-283) or createJob at release 3914b230915c. Size M.",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Add documents / reference field to a job"
+   ],
+   "expected": [
+    "Works end to end: field on job page"
+   ]
+  },
+  {
+   "id": "J2-JOBS-005",
+   "journey": "J2",
+   "spec": "2.3",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Post to multiple regions",
+   "pos_neg": "pos",
+   "role": "R08",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "Playwright",
+   "evidence_to_store": "job on each region",
+   "matrix_status": "NOT-BUILT",
+   "matrix_status_note": "B5.5 multi-region not built. 15 Dec triage: real at the release SHA: facets.js validatePicks at 3914b230915c takes one region only (no input.regions). main already has it (facets.js validatePicks regions, MAX_REGIONS; multi_region_h21/req4 tests): Size S (carry into the release).",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Post to multiple regions"
+   ],
+   "expected": [
+    "Works end to end: job on each region"
+   ]
+  },
+  {
+   "id": "J2-JOBS-006",
+   "journey": "J2",
+   "spec": "2.3",
+   "priority": "P1",
+   "needs": "live_write",
+   "needs_reason": "card payments are not built; a live run would charge a card",
+   "phase": "pre_deploy",
+   "phase_reason": "payment surface is checked without charging; runs against staging the same way (matrix_signin.py)",
+   "use_case": "Buy credits by card",
+   "pos_neg": "pos",
+   "role": "R11",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "manual",
+   "evidence_to_store": "payment receipt; credit ledger row",
+   "matrix_status": "NOT-BUILT",
+   "matrix_status_note": "payments not built (awaits Gaia provider). 15 Dec triage: real. No payment provider code in release 3914b230915c src (no stripe/checkout/payment route); awaits Gaia's provider choice. Size L.",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Buy credits by card"
+   ],
+   "expected": [
+    "Works end to end: payment receipt; credit ledger row"
+   ]
+  },
+  {
+   "id": "J2-ISOLATION-001",
+   "journey": "J2",
+   "spec": "2.4",
+   "priority": "P1",
+   "needs": "live_signin",
+   "needs_reason": "needs a signed-in staff, employer or candidate session on live (credentials only the operator holds)",
+   "phase": "pre_deploy",
+   "phase_reason": "sign-in flows run on staging-gj with the staging Access service token and synthetic accounts (matrix_signin.py)",
+   "use_case": "Own company switcher shows only linked companies",
+   "pos_neg": "pos",
+   "role": "R09",
+   "types": [
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "Playwright",
+   "evidence_to_store": "company list vs employer_accounts",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Own company switcher shows only linked companies"
+   ],
+   "expected": [
+    "Works end to end: company list vs employer_accounts"
+   ]
+  },
+  {
+   "id": "J2-ISOLATION-002",
+   "journey": "J2",
+   "spec": "2.4",
+   "priority": "P0",
+   "needs": "live_signin",
+   "needs_reason": "needs a signed-in staff, employer or candidate session on live (credentials only the operator holds)",
+   "phase": "pre_deploy",
+   "phase_reason": "sign-in flows run on staging-gj with the staging Access service token and synthetic accounts (matrix_signin.py)",
+   "use_case": "Cannot see or change another employer's jobs or applications (IDOR on job, application, CV ids)",
+   "pos_neg": "neg",
+   "role": "R08; R09",
+   "types": [
+    "security"
+   ],
+   "dimensions": "ie,uk × www,apex",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 4,
+   "method": "API",
+   "evidence_to_store": "HTTP 403/404 per id",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Cannot see or change another employer's jobs or applications (IDOR on job, application, CV ids)"
+   ],
+   "expected": [
+    "Refused safely: HTTP 403/404 per id"
+   ]
+  },
+  {
+   "id": "J3-PROFILE-001",
+   "journey": "J3",
+   "spec": "3.1",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "production_only",
+   "phase_reason": "imported candidate's migrated profile data exists only in production D1; staging has no member data",
+   "use_case": "Imported candidate signs in via emailed link (real inbox); profile shows migrated data",
+   "pos_neg": "pos",
+   "role": "R05; R13",
+   "types": [
+    "functional",
+    "smoke"
+   ],
+   "dimensions": "ie,uk × www,apex × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 8,
+   "method": "real-inbox",
+   "evidence_to_store": "message id; profile text vs D1",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Imported candidate signs in via emailed link (real inbox); profile shows migrated data"
+   ],
+   "expected": [
+    "Works end to end: message id; profile text vs D1"
+   ]
+  },
+  {
+   "id": "J3-PROFILE-002",
+   "journey": "J3",
+   "spec": "3.1",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Edit profile, upload and replace CV, delete account",
+   "pos_neg": "pos",
+   "role": "R05; R24; R25",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 4,
+   "method": "Playwright",
+   "evidence_to_store": "account_cvs version; accounts status=deleted",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Edit profile, upload and replace CV, delete account"
+   ],
+   "expected": [
+    "Works end to end: account_cvs version; accounts status=deleted"
+   ]
+  },
+  {
+   "id": "J3-PROFILE-003",
+   "journey": "J3",
+   "spec": "3.1",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Sign-in refused for needs_recovery / deleted account; expired link refused",
+   "pos_neg": "neg",
+   "role": "R07; R25",
+   "types": [
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 400/410; page text",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Sign-in refused for needs_recovery / deleted account; expired link refused"
+   ],
+   "expected": [
+    "Refused safely: HTTP 400/410; page text"
+   ]
+  },
+  {
+   "id": "J3-PROFILE-004",
+   "journey": "J3",
+   "spec": "3.1",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Profile edit rejects over-long and hostile input",
+   "pos_neg": "neg",
+   "role": "R05",
+   "types": [
+    "security",
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 400; stored value unchanged",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Profile edit rejects over-long and hostile input"
+   ],
+   "expected": [
+    "Refused safely: HTTP 400; stored value unchanged"
+   ]
+  },
+  {
+   "id": "J3-SEARCH-001",
+   "journey": "J3",
+   "spec": "3.2",
+   "priority": "P0",
+   "needs": "live_ro",
+   "needs_reason": "runner checks run anonymously and read-only",
+   "phase": "pre_deploy",
+   "phase_reason": "read-only checks of the Worker and boards; matrix_run.py runs them on staging (--env staging/staging-gj)",
+   "use_case": "Search and filter jobs: keyword, sector, region, salary; open a job",
+   "pos_neg": "pos",
+   "role": "R03; R05",
+   "types": [
+    "functional",
+    "performance"
+   ],
+   "dimensions": "ie,uk × www,apex × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 8,
+   "method": "Playwright",
+   "evidence_to_store": "result count vs /api/stats; page timings",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "full",
+   "not_covered": null,
+   "steps": [
+    "Laptop: open /{ed}/jobs/, fill the keyword box, pick a sector, type a region, type a minimum salary, then open a job from the results",
+    "Laptop: open /{ed}/sectors/, follow a sector link (sector landing), then an employer link from a job page (company page)",
+    "Phone: fill and submit the home hero search, open the filter sheet, pick a sector, open a job",
+    "Both hosts (www, apex); counts recomputed independently from /api/jobs?view=board and /api/stats"
+   ],
+   "expected": [
+    "List total equals /api/jobs total",
+    "Keyword, sector and region counts equal the independent recompute (sector also equals /api/stats sector n)",
+    "Minimum-salary count is not above the unfiltered count and a higher minimum never returns more",
+    "Filters persist in the URL; a result opens a 200 job page with a heading",
+    "Sector landing count equals /api/stats sector n; company page lists at least one role"
+   ]
+  },
+  {
+   "id": "J3-SEARCH-002",
+   "journey": "J3",
+   "spec": "3.2",
+   "priority": "P0",
+   "needs": "live_ro",
+   "needs_reason": "runner checks run anonymously and read-only",
+   "phase": "pre_deploy",
+   "phase_reason": "read-only checks of the Worker and boards; matrix_run.py runs them on staging (--env staging/staging-gj)",
+   "use_case": "Apply on-site with CV and without CV; apply via external link; see own applications",
+   "pos_neg": "pos",
+   "role": "R05; R04",
+   "types": [
+    "functional",
+    "smoke"
+   ],
+   "dimensions": "ie,uk × www,apex × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 8,
+   "method": "Playwright",
+   "evidence_to_store": "application id; external URL HTTP 200",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "submitting an application with or without CV (staging_write) and 'see own applications' (sign-in)",
+   "steps": [
+    "Open sampled job pages on www and apex, laptop and phone; inspect the apply button and the on-site apply form without submitting it",
+    "For a job whose apply button leaves the site, GET the external target"
+   ],
+   "expected": [
+    "On-site apply: #apply-form posts to /api/apply with name, email, CV (.pdf/.doc/.docx) and consent required, fields visible, no horizontal overflow on phone",
+    "External apply link answers (2xx/3xx, or a bot wall 401/403/429/999), never 404/410/5xx or no answer"
+   ]
+  },
+  {
+   "id": "J3-SEARCH-003",
+   "journey": "J3",
+   "spec": "3.2",
+   "priority": "P1",
+   "needs": "live_ro",
+   "needs_reason": "runner checks run anonymously and read-only",
+   "phase": "pre_deploy",
+   "phase_reason": "read-only checks of the Worker and boards; matrix_run.py runs them on staging (--env staging/staging-gj)",
+   "use_case": "Search with no results / injection string; apply to closed job refused",
+   "pos_neg": "neg",
+   "role": "R03; R05",
+   "types": [
+    "functional",
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 200 empty; HTTP 410",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "the apply POST to a closed job (would write); refusal is shown by the 410 page with no form",
+   "steps": [
+    "Jobs page with a no-match keyword, a script/markup injection string and a SQL-style string in ?q=",
+    "GET /api/jobs?view=board with an injection string in q",
+    "Open a closed job (a seed id no longer live)"
+   ],
+   "expected": [
+    "No-match and injection searches answer 200 with 0 results and no injected script or element runs",
+    "API answers below 500 with valid JSON",
+    "Closed job answers 410 with no apply form"
+   ]
+  },
+  {
+   "id": "J3-SEARCH-004",
+   "journey": "J3",
+   "spec": "3.2",
+   "priority": "P1",
+   "needs": "live_ro",
+   "needs_reason": "runner checks run anonymously and read-only",
+   "phase": "pre_deploy",
+   "phase_reason": "read-only checks of the Worker and boards; matrix_run.py runs them on staging (--env staging/staging-gj)",
+   "use_case": "Home figures and sector cards update live from /api/stats",
+   "pos_neg": "pos",
+   "role": "R03",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "ie,uk × www,apex",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 4,
+   "method": "Playwright",
+   "evidence_to_store": "home figure = /api/stats",
+   "matrix_status": "OPEN",
+   "matrix_status_note": "15 Dec re-status: handoff 1.3 fault (live.js never fetches /api/stats) obsolete: live GET www.greenjobs.ie/js/live.js contains fetch(base + '/api/stats?site=' + ed) and fetch(base + '/api/home?site=' + ed); home n_jobs 141 (IE) / 152 (UK) equal /api/stats salary.n_jobs; release 3914b230915c also stamps the figures server-side (src/live_stamp.js, index.js:111-114). Runner decides PASS/FAIL. Previous note: known defect handoff 1.3 (live.js never fetches /api/stats)",
+   "coverage": "full",
+   "not_covered": null,
+   "steps": [
+    "Open the home page on www and apex; capture /api requests; read every [data-live], [data-stat] and [data-live-sector] figure"
+   ],
+   "expected": [
+    "The page requests /api/stats",
+    "Every [data-live] and [data-live-sector] figure equals /api/stats; every [data-stat] figure matches /api/stats"
+   ]
+  },
+  {
+   "id": "J3-ALERTS-001",
+   "journey": "J3",
+   "spec": "3.3",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "pre_deploy",
+   "phase_reason": "same Worker, mail path and Access on production-equivalent staging; a staging inbox receives the mail",
+   "use_case": "Save a job; create alert; receive alert in real inbox; unsubscribe",
+   "pos_neg": "pos",
+   "role": "R05; R22; R23",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "real-inbox",
+   "evidence_to_store": "alert message id; status=unsubscribed",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Save a job; create alert; receive alert in real inbox; unsubscribe"
+   ],
+   "expected": [
+    "Works end to end: alert message id; status=unsubscribed"
+   ]
+  },
+  {
+   "id": "J3-ALERTS-002",
+   "journey": "J3",
+   "spec": "3.3",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "pre_deploy",
+   "phase_reason": "same Worker, mail path and Access on production-equivalent staging; a staging inbox receives the mail",
+   "use_case": "Employer receives the application email with the CV attached",
+   "pos_neg": "pos",
+   "role": "R08; R05",
+   "types": [
+    "functional",
+    "smoke"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "real-inbox",
+   "evidence_to_store": "message id; attachment name and size",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Employer receives the application email with the CV attached"
+   ],
+   "expected": [
+    "Works end to end: message id; attachment name and size"
+   ]
+  },
+  {
+   "id": "J3-ALERTS-003",
+   "journey": "J3",
+   "spec": "3.3",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Unsubscribe link reused / tampered refused; pending alert not mailed; no alert after unsubscribe",
+   "pos_neg": "neg",
+   "role": "R22; R23",
+   "types": [
+    "security",
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 400; no list_mail_ledger row",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Unsubscribe link reused / tampered refused; pending alert not mailed; no alert after unsubscribe"
+   ],
+   "expected": [
+    "Refused safely: HTTP 400; no list_mail_ledger row"
+   ]
+  },
+  {
+   "id": "J4-ONBOARD-001",
+   "journey": "J4",
+   "spec": "4.1",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "pre_deploy",
+   "phase_reason": "same Worker, mail path and Access on production-equivalent staging; a staging inbox receives the mail",
+   "use_case": "Register company, pending state shown, staff approve, approval email arrives, first sign-in",
+   "pos_neg": "pos",
+   "role": "R16; R14; R01",
+   "types": [
+    "functional",
+    "smoke"
+   ],
+   "dimensions": "ie,uk × www,apex × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 8,
+   "method": "real-inbox",
+   "evidence_to_store": "registration status; approval message id",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Register company, pending state shown, staff approve, approval email arrives, first sign-in"
+   ],
+   "expected": [
+    "Works end to end: registration status; approval message id"
+   ]
+  },
+  {
+   "id": "J4-ONBOARD-002",
+   "journey": "J4",
+   "spec": "4.1",
+   "priority": "P0",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Receive credits from staff, post first job, job goes live and is searchable",
+   "pos_neg": "pos",
+   "role": "R14; R10",
+   "types": [
+    "functional",
+    "smoke"
+   ],
+   "dimensions": "ie,uk × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 4,
+   "method": "Playwright",
+   "evidence_to_store": "job id; search hit",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Receive credits from staff, post first job, job goes live and is searchable"
+   ],
+   "expected": [
+    "Works end to end: job id; search hit"
+   ]
+  },
+  {
+   "id": "J4-ONBOARD-003",
+   "journey": "J4",
+   "spec": "4.1",
+   "priority": "P1",
+   "needs": "live_write",
+   "needs_reason": "card payments are not built; a live run would charge a card",
+   "phase": "pre_deploy",
+   "phase_reason": "payment surface is checked without charging; runs against staging the same way (matrix_signin.py)",
+   "use_case": "Buy credits by card",
+   "pos_neg": "pos",
+   "role": "R14",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "manual",
+   "evidence_to_store": "payment receipt",
+   "matrix_status": "NOT-BUILT",
+   "matrix_status_note": "payments not built. 15 Dec triage: real (same as J2-JOBS-006: payments not built). Size L (with J2-JOBS-006).",
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Buy credits by card"
+   ],
+   "expected": [
+    "Works end to end: payment receipt"
+   ]
+  },
+  {
+   "id": "J4-ONBOARD-004",
+   "journey": "J4",
+   "spec": "4.1",
+   "priority": "P0",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Pending employer: sign-in shows pending state only, no console posting; approval email not sent before approval; expired sign-in link refused",
+   "pos_neg": "neg",
+   "role": "R16; R15",
+   "types": [
+    "security",
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "page text; no mail_events row; HTTP 410",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Pending employer: sign-in shows pending state only, no console posting; approval email not sent before approval; expired sign-in link refused"
+   ],
+   "expected": [
+    "Refused safely: page text; no mail_events row; HTTP 410"
+   ]
+  },
+  {
+   "id": "J4-NEG-001",
+   "journey": "J4",
+   "spec": "4.2",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Valid edge input accepted: company name with punctuation, plus-address email, near-match name of a different company",
+   "pos_neg": "pos",
+   "role": "R16",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 200; registration row",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Valid edge input accepted: company name with punctuation, plus-address email, near-match name of a different company"
+   ],
+   "expected": [
+    "Works end to end: HTTP 200; registration row"
+   ]
+  },
+  {
+   "id": "J4-NEG-002",
+   "journey": "J4",
+   "spec": "4.2",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Duplicate company registration refused or flagged",
+   "pos_neg": "neg",
+   "role": "R16",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 409 / near-match flag",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Duplicate company registration refused or flagged"
+   ],
+   "expected": [
+    "Refused safely: HTTP 409 / near-match flag"
+   ]
+  },
+  {
+   "id": "J4-NEG-003",
+   "journey": "J4",
+   "spec": "4.2",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Bad input refused (email, phone, website, length)",
+   "pos_neg": "neg",
+   "role": "R03",
+   "types": [
+    "functional",
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 400 field errors",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Bad input refused (email, phone, website, length)"
+   ],
+   "expected": [
+    "Refused safely: HTTP 400 field errors"
+   ]
+  },
+  {
+   "id": "J4-NEG-004",
+   "journey": "J4",
+   "spec": "4.2",
+   "priority": "P0",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Posting before approval or without credits refused",
+   "pos_neg": "neg",
+   "role": "R16; R15; R11",
+   "types": [
+    "security",
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 403 pending_approval before approval; HTTP 409 no_job_credits without credits (no job created, credit balance unchanged)",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Posting before approval or without credits refused"
+   ],
+   "expected": [
+    "Refused safely: HTTP 403 pending_approval before approval; HTTP 409 no_job_credits without credits (no job created, credit balance unchanged)"
+   ]
+  },
+  {
+   "id": "J5-REGISTER-001",
+   "journey": "J5",
+   "spec": "5.1",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "pre_deploy",
+   "phase_reason": "same Worker, mail path and Access on production-equivalent staging; a staging inbox receives the mail",
+   "use_case": "Register, sign-in link arrives in real inbox, create profile",
+   "pos_neg": "pos",
+   "role": "R06",
+   "types": [
+    "functional",
+    "smoke"
+   ],
+   "dimensions": "ie,uk × www,apex × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 8,
+   "method": "real-inbox",
+   "evidence_to_store": "message id; profile text",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Register, sign-in link arrives in real inbox, create profile"
+   ],
+   "expected": [
+    "Works end to end: message id; profile text"
+   ]
+  },
+  {
+   "id": "J5-REGISTER-002",
+   "journey": "J5",
+   "spec": "5.1",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Upload CV in each allowed type (pdf, doc, docx) at size limit; apply; receive alerts",
+   "pos_neg": "pos",
+   "role": "R06; R24; R22",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 4,
+   "method": "Playwright",
+   "evidence_to_store": "account_cvs row; application id; alert message id",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Upload CV in each allowed type (pdf, doc, docx) at size limit; apply; receive alerts"
+   ],
+   "expected": [
+    "Works end to end: account_cvs row; application id; alert message id"
+   ]
+  },
+  {
+   "id": "J5-REGISTER-003",
+   "journey": "J5",
+   "spec": "5.1",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "pre_deploy",
+   "phase_reason": "same Worker, mail path and Access on production-equivalent staging; a staging inbox receives the mail",
+   "use_case": "Confirmation link expired or reused refused; register with an address that already has an account sends a sign-in link instead (no enumeration)",
+   "pos_neg": "neg",
+   "role": "R06; R05",
+   "types": [
+    "security",
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "real-inbox",
+   "evidence_to_store": "identical page text; inbox message id",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Confirmation link expired or reused refused; register with an address that already has an account sends a sign-in link instead (no enumeration)"
+   ],
+   "expected": [
+    "Refused safely: identical page text; inbox message id"
+   ]
+  },
+  {
+   "id": "J5-NEG-001",
+   "journey": "J5",
+   "spec": "5.2",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Valid edge input accepted: plus-address email, CV exactly at 5 MB, apply once succeeds",
+   "pos_neg": "pos",
+   "role": "R06",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 200; one application row",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Valid edge input accepted: plus-address email, CV exactly at 5 MB, apply once succeeds"
+   ],
+   "expected": [
+    "Works end to end: HTTP 200; one application row"
+   ]
+  },
+  {
+   "id": "J5-NEG-002",
+   "journey": "J5",
+   "spec": "5.2",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Bad email refused at register",
+   "pos_neg": "neg",
+   "role": "R03",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 400",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Bad email refused at register"
+   ],
+   "expected": [
+    "Refused safely: HTTP 400"
+   ]
+  },
+  {
+   "id": "J5-NEG-003",
+   "journey": "J5",
+   "spec": "5.2",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Oversized (> MAX_CV_BYTES 5 MB) or wrong file type refused",
+   "pos_neg": "neg",
+   "role": "R06",
+   "types": [
+    "security",
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 413/415",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Oversized (> MAX_CV_BYTES 5 MB) or wrong file type refused"
+   ],
+   "expected": [
+    "Refused safely: HTTP 413/415"
+   ]
+  },
+  {
+   "id": "J5-NEG-004",
+   "journey": "J5",
+   "spec": "5.2",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Double apply to the same job refused or deduplicated",
+   "pos_neg": "neg",
+   "role": "R06; R04",
+   "types": [
+    "functional"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "one application row",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Double apply to the same job refused or deduplicated"
+   ],
+   "expected": [
+    "Refused safely: one application row"
+   ]
+  },
+  {
+   "id": "J5-NEG-005",
+   "journey": "J5",
+   "spec": "5.2",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Hostile input (script, SQL, header injection) in every form field neutralised",
+   "pos_neg": "neg",
+   "role": "R03; R06",
+   "types": [
+    "security"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "stored value escaped; no execution",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Hostile input (script, SQL, header injection) in every form field neutralised"
+   ],
+   "expected": [
+    "Refused safely: stored value escaped; no execution"
+   ]
+  },
+  {
+   "id": "J5-NEG-006",
+   "journey": "J5",
+   "spec": "5.2",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Apply rate limit (RATE_APPLY_PER_10MIN=5) returns 429 past the limit",
+   "pos_neg": "neg",
+   "role": "R04",
+   "types": [
+    "security",
+    "performance"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "HTTP 429",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Apply rate limit (RATE_APPLY_PER_10MIN=5) returns 429 past the limit"
+   ],
+   "expected": [
+    "Refused safely: HTTP 429"
+   ]
+  },
+  {
+   "id": "J6-EMAIL-001",
+   "journey": "J6",
+   "spec": "6.email",
+   "priority": "P0",
+   "needs": "inbox",
+   "needs_reason": "needs a real mailbox to receive the code, link or email (operator-held inbox access)",
+   "phase": "pre_deploy",
+   "phase_reason": "same Worker, mail path and Access on production-equivalent staging; a staging inbox receives the mail",
+   "use_case": "Every outbound email type delivered (staff code, sign-in link, approval, application+CV, alert, confirm, unsubscribe confirm, ops alert) with Resend id and real-inbox receipt",
+   "pos_neg": "pos",
+   "role": "R01; R05; R06; R08; R14; R22",
+   "types": [
+    "functional",
+    "smoke"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "real-inbox",
+   "evidence_to_store": "Resend message id + inbox message id per type",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Every outbound email type delivered (staff code, sign-in link, approval, application+CV, alert, confirm, unsubscribe confirm, ops alert) with Resend id and real-inbox receipt"
+   ],
+   "expected": [
+    "Works end to end: Resend message id + inbox message id per type"
+   ]
+  },
+  {
+   "id": "J6-EMAIL-002",
+   "journey": "J6",
+   "spec": "6.email",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Bounced / suppressed address not re-sent; daily cap enforced; no duplicate send on retry cron",
+   "pos_neg": "neg",
+   "role": "R22; R23",
+   "types": [
+    "functional",
+    "non-functional"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "mail_events row; no second send",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Bounced / suppressed address not re-sent; daily cap enforced; no duplicate send on retry cron"
+   ],
+   "expected": [
+    "Refused safely: mail_events row; no second send"
+   ]
+  },
+  {
+   "id": "J6-PERF-001",
+   "journey": "J6",
+   "spec": "6.perf",
+   "priority": "P0",
+   "needs": "live_ro",
+   "needs_reason": "runner checks run anonymously and read-only",
+   "phase": "pre_deploy",
+   "phase_reason": "read-only checks of the Worker and boards; matrix_run.py runs them on staging (--env staging/staging-gj)",
+   "use_case": "Page and API timings under load (home, search, job, apply, admin list) within budget",
+   "pos_neg": "pos",
+   "role": "R03; R01",
+   "types": [
+    "performance",
+    "non-functional"
+   ],
+   "dimensions": "ie,uk × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 4,
+   "method": "API",
+   "evidence_to_store": "p95 per endpoint",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "'under load' (load generation is J6-PERF-002, staging) and the admin list (staff sign-in)",
+   "steps": [
+    "Laptop and phone: navigation timing for home, jobs, a job page (apply form) on www",
+    "3 sequential GETs each of /api/stats, /api/jobs?view=board, /api/config"
+   ],
+   "expected": [
+    "Page load (loadEventEnd) <= 3000 ms laptop, <= 4000 ms phone; TTFB <= 800 ms",
+    "API max <= 800 ms (bar from PERF_TEST_2026-11-22: p95 < 800 ms)"
+   ]
+  },
+  {
+   "id": "J6-PERF-002",
+   "journey": "J6",
+   "spec": "6.perf",
+   "priority": "P1",
+   "needs": "staging_write",
+   "needs_reason": "creates, edits or deletes data or sends mail: staging only, never on live",
+   "phase": "pre_deploy",
+   "phase_reason": "writes data or sends mail: staging is the only place it may run",
+   "use_case": "Load beyond limits degrades with 429, not 5xx",
+   "pos_neg": "neg",
+   "role": "R03",
+   "types": [
+    "performance"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "HTTP 429 count; 0 5xx",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Load beyond limits degrades with 429, not 5xx"
+   ],
+   "expected": [
+    "Refused safely: HTTP 429 count; 0 5xx"
+   ]
+  },
+  {
+   "id": "J6-SEC-001",
+   "journey": "J6",
+   "spec": "6.sec",
+   "priority": "P0",
+   "needs": "live_ro",
+   "needs_reason": "runner checks run anonymously and read-only",
+   "phase": "pre_deploy",
+   "phase_reason": "read-only checks of the Worker and boards; matrix_run.py runs them on staging (--env staging/staging-gj)",
+   "use_case": "Security headers, HTTPS only, HSTS, CSP on every host",
+   "pos_neg": "pos",
+   "role": "R03",
+   "types": [
+    "security"
+   ],
+   "dimensions": "ie,uk × www,apex",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 4,
+   "method": "API",
+   "evidence_to_store": "response headers",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "full",
+   "not_covered": null,
+   "steps": [
+    "GET home, jobs, a job page, account page and /api/stats on www and apex (and the apex redirect itself)"
+   ],
+   "expected": [
+    "HSTS max-age >= 31536000 with includeSubDomains on every response, the apex redirect included",
+    "X-Content-Type-Options nosniff, Referrer-Policy, Permissions-Policy on every response",
+    "HTML responses carry a CSP with frame-ancestors and X-Frame-Options DENY/SAMEORIGIN"
+   ]
+  },
+  {
+   "id": "J6-SEC-002",
+   "journey": "J6",
+   "spec": "6.sec",
+   "priority": "P0",
+   "needs": "live_ro",
+   "needs_reason": "runner checks run anonymously and read-only",
+   "phase": "pre_deploy",
+   "phase_reason": "read-only checks of the Worker and boards; matrix_run.py runs them on staging (--env staging/staging-gj)",
+   "use_case": "Plain HTTP refused/redirected; CV storage not publicly readable; no secrets in code or logs (scan)",
+   "pos_neg": "neg",
+   "role": "R03",
+   "types": [
+    "security"
+   ],
+   "dimensions": "ie,uk × www,apex",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 4,
+   "method": "API",
+   "evidence_to_store": "HTTP 301; R2 HTTP 403; scan report",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "the secret scan of code and logs (CI, ci need)",
+   "steps": [
+    "Plain-HTTP GET of /, /{ed}/jobs/, /{ed}/account/ on www and apex (no redirects followed)",
+    "Anonymous GET of the employer CV and application routes"
+   ],
+   "expected": [
+    "Every plain-HTTP request answers 301/308 to the https:// URL, never 200",
+    "CV and application routes answer 401/403 anonymously"
+   ]
+  },
+  {
+   "id": "J6-UX-001",
+   "journey": "J6",
+   "spec": "6.usab",
+   "priority": "P1",
+   "needs": "live_ro",
+   "needs_reason": "runner checks run anonymously and read-only",
+   "phase": "pre_deploy",
+   "phase_reason": "read-only checks of the Worker and boards; matrix_run.py runs them on staging (--env staging/staging-gj)",
+   "use_case": "Labels exactly as told to clients ('Email me a sign-in link', 'Send login code'); phone layout on every page",
+   "pos_neg": "pos",
+   "role": "R03; R05; R08",
+   "types": [
+    "usability"
+   ],
+   "dimensions": "ie,uk × www,apex × laptop,phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 8,
+   "method": "Playwright",
+   "evidence_to_store": "page text; scrollWidth",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "full",
+   "not_covered": null,
+   "steps": [
+    "Open /{ed}/account/ and read the sign-in button label",
+    "Follow /admin/ to the Cloudflare Access login page and read its button label (no code requested)",
+    "Phone: open the public pages and measure horizontal overflow"
+   ],
+   "expected": [
+    "Account page button reads exactly 'Email me a sign-in link'",
+    "Access page offers 'Send login code'",
+    "No public page is wider than the 390 px viewport"
+   ]
+  },
+  {
+   "id": "J6-UX-002",
+   "journey": "J6",
+   "spec": "6.usab",
+   "priority": "P1",
+   "needs": "live_ro",
+   "needs_reason": "runner checks run anonymously and read-only",
+   "phase": "pre_deploy",
+   "phase_reason": "read-only checks of the Worker and boards; matrix_run.py runs them on staging (--env staging/staging-gj)",
+   "use_case": "No horizontal overflow or clipped labels at 390px; 'Hide closed roles' toggle removed or meaningful",
+   "pos_neg": "neg",
+   "role": "R03",
+   "types": [
+    "usability",
+    "regression"
+   ],
+   "dimensions": "ie,uk × phone",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "Playwright",
+   "evidence_to_store": "scrollWidth; toggle effect",
+   "matrix_status": "OPEN",
+   "matrix_status_note": "15 Dec re-status: cited fault (meaningless 'Hide closed roles' toggle, pages.js:282) is gone: no such text in release 3914b230915c platform_worker/src, and live GET /ie/jobs/ and /uk/jobs/ carry no 'Hide closed' toggle. 390px overflow part still to be proven by the runner. Previous note: known defect handoff 1.3 (toggle meaningless, pages.js:282)",
+   "coverage": "partial",
+   "not_covered": "clipped labels are judged by eye; only overflow is measured",
+   "steps": [
+    "Phone (390 px): open home, jobs, a job page, sectors, employers, account and measure overflow",
+    "Phone: open the filter sheet, choose 'Hide closed roles' and compare the result count"
+   ],
+   "expected": [
+    "No page is wider than 390 px",
+    "'Hide closed roles' is absent or changes the count"
+   ]
+  },
+  {
+   "id": "J6-SMOKE-001",
+   "journey": "J6",
+   "spec": "6.smoke",
+   "priority": "P0",
+   "needs": "live_ro",
+   "needs_reason": "runner checks run anonymously and read-only",
+   "phase": "production_only",
+   "phase_reason": "every production host (www, apex, legacy domains via routes and DNS) and /api/stats against live counts; staging has no custom domains or routes",
+   "use_case": "Smoke: every host 200, /api/stats equals live counts, admin reachable for staff",
+   "pos_neg": "pos",
+   "role": "R03; R01",
+   "types": [
+    "smoke"
+   ],
+   "dimensions": "ie,uk × www,apex",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 4,
+   "method": "API",
+   "evidence_to_store": "HTTP 200; counts",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "admin reachable *for staff* needs a staff sign-in; the Access gate answering is checked",
+   "steps": [
+    "GET every public route on www and apex (home, jobs, sectors, employers, account, a job page)",
+    "Legacy sector domains (bare and www) follow to their map target; the target lists roles",
+    "/api/stats live_jobs vs the paginated /api/jobs?view=board count",
+    "/admin/ reaches the Access login; robots.txt, sitemap.xml, sitemap-jobs.xml and the RSS feed parse",
+    "A sample of internal links from the home page answers below 400"
+   ],
+   "expected": [
+    "Every host and route ends 200",
+    "Legacy domains end at the map target with 200, a valid certificate, and at least one role listed",
+    "live_jobs equals the /api/jobs count",
+    "Feeds are well-formed XML with at least one entry"
+   ]
+  },
+  {
+   "id": "J6-SMOKE-002",
+   "journey": "J6",
+   "spec": "6.smoke",
+   "priority": "P0",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling (config diff, deploy record, alert), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline assertions on the release tooling at this sha; no production dependency",
+   "use_case": "Smoke detects a broken route and fails the run (alerts operator)",
+   "pos_neg": "neg",
+   "role": "R03",
+   "types": [
+    "smoke",
+    "non-functional"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "failing run + alert message id",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Smoke detects a broken route and fails the run (alerts operator)"
+   ],
+   "expected": [
+    "Refused safely: failing run + alert message id"
+   ]
+  },
+  {
+   "id": "J6-SANITY-001",
+   "journey": "J6",
+   "spec": "6.sanity",
+   "priority": "P1",
+   "needs": "live_signin",
+   "needs_reason": "needs a signed-in staff, employer or candidate session on live (credentials only the operator holds)",
+   "phase": "pre_deploy",
+   "phase_reason": "sign-in flows run on staging-gj with the staging Access service token and synthetic accounts (matrix_signin.py)",
+   "use_case": "Sanity after each deploy: sign-in, search, apply, admin list on both boards",
+   "pos_neg": "pos",
+   "role": "R01; R05; R08",
+   "types": [
+    "sanity"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "Playwright",
+   "evidence_to_store": "run report",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Sanity after each deploy: sign-in, search, apply, admin list on both boards"
+   ],
+   "expected": [
+    "Works end to end: run report"
+   ]
+  },
+  {
+   "id": "J6-SANITY-002",
+   "journey": "J6",
+   "spec": "6.sanity",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling (config diff, deploy record, alert), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline assertions on the release tooling at this sha; no production dependency",
+   "use_case": "Sanity on a rollback target restores the previous behaviour",
+   "pos_neg": "neg",
+   "role": "R01",
+   "types": [
+    "sanity",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "deploy record; version id",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Sanity on a rollback target restores the previous behaviour"
+   ],
+   "expected": [
+    "Refused safely: deploy record; version id"
+   ]
+  },
+  {
+   "id": "J6-REGR-001",
+   "journey": "J6",
+   "spec": "6.regr",
+   "priority": "P0",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling (config diff, deploy record, alert), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline assertions on the release tooling at this sha; no production dependency",
+   "use_case": "Full regression daily in production and on every release via CI; failure blocks release",
+   "pos_neg": "pos",
+   "role": "all",
+   "types": [
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "CI run id; evidence store",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Full regression daily in production and on every release via CI; failure blocks release"
+   ],
+   "expected": [
+    "Works end to end: CI run id; evidence store"
+   ]
+  },
+  {
+   "id": "J6-REGR-002",
+   "journey": "J6",
+   "spec": "6.regr",
+   "priority": "P0",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling (config diff, deploy record, alert), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline assertions on the release tooling at this sha; no production dependency",
+   "use_case": "Release with a failing case is blocked and the operator alerted",
+   "pos_neg": "neg",
+   "role": "all",
+   "types": [
+    "regression",
+    "non-functional"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "blocked CI run id; alert message id",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": null,
+   "not_covered": null,
+   "steps": [
+    "Release with a failing case is blocked and the operator alerted"
+   ],
+   "expected": [
+    "Refused safely: blocked CI run id; alert message id"
+   ]
+  }
+ ]
+}

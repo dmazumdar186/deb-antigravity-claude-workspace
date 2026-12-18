@@ -1,0 +1,4 @@
+Hi Diana,
+
+1. Sectors, yes. Each job needs one sector, chosen from a list of 15 on the form (for example Wind energy, Water & flood, or Sustainability & ESG). If a job spans more than one, you can add a second and a third sector.
+2. Job categories, no. The new form has no category field. The sector takes its place: the new websites group and filter jobs by sector.

@@ -1,0 +1,1 @@
+UPDATE jobs SET closing_at='2026-12-05T23:59:59Z', closed_at='2026-12-04T17:07:39Z', updated_at='2026-12-04T17:07:39Z', version=2 WHERE id='uk:gj:35072729-2b1b-4526-b79c-ac826984ed2c' AND status='closed' AND version=4

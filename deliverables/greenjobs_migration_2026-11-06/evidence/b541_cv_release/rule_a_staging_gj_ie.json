@@ -1,0 +1,87 @@
+{
+ "site": "ie",
+ "today": "2026-12-04",
+ "api_jobs": 133,
+ "stats_live_jobs": 133,
+ "pages": {
+  "compass": {
+   "http": 200,
+   "jobs": 133,
+   "closed": 0,
+   "not_in_api": 0,
+   "not_in_api_sample": []
+  },
+  "sectors": {
+   "http": 200,
+   "jobs": 133,
+   "closed": 0,
+   "not_in_api": 0,
+   "not_in_api_sample": []
+  },
+  "insights": {
+   "http": 200,
+   "jobs": 133,
+   "closed": 0,
+   "not_in_api": 0,
+   "not_in_api_sample": []
+  }
+ },
+ "home_jobs_json": {
+  "jobs": 133,
+  "closed": 0,
+  "not_in_api": 0
+ },
+ "suggestions": {
+  "road": {
+   "roles": [
+    "[Test data] Assistant Road Engineer",
+    "[Test data] Project/Senior Project Engineer \u2013 Roads and Transportation",
+    "Senior Roads Engineer"
+   ],
+   "all_live": true
+  },
+  "ecolog": {
+   "roles": [
+    "[Test data] Senior Ecologist \u2013 Ornithology",
+    "[Test data] Principal Ecologist",
+    "Ecologist",
+    "[Test data] Senior Ecologist",
+    "[Test data] Ecological / Environmental Clerk of Works",
+    "[Test data] Senior Ecologist \u2013 Freshwater / Aquatic Specialist",
+    "Senior/Principal Ecologist"
+   ],
+   "all_live": true
+  },
+  "energy": {
+   "roles": [
+    "[Test data] Principal Engineer \u2013 Energy",
+    "[Test data] Energy Consultant",
+    "[Test data] Principal EIA Consultant \u2013 Energy"
+   ],
+   "all_live": true
+  },
+  "manager": {
+   "roles": [
+    "[Test data] Principal Project Manager \u2013 Sustainable Infrastructure",
+    "[Test data] Principal Project Manager \u2013 Civil & Environmental Engineering",
+    "[Test data] Project Manager \u2013 Environment & Planning",
+    "Markets Regulation Manager",
+    "[Test data] Operations Manager",
+    "[Test data] Construction Quality Manager",
+    "[Test data] Consents Manager"
+   ],
+   "all_live": true
+  }
+ },
+ "figures": {
+  "home_jobs_json_vs_stats": [
+   133,
+   133
+  ],
+  "home_salary_n_jobs_vs_stats": [
+   "133",
+   133
+  ]
+ },
+ "pass": true
+}

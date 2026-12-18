@@ -32,6 +32,13 @@
     if (from === 'EUR' && to === 'GBP') return n / FX_GBP_EUR;
     return n;
   }
+  /* Round a converted equivalent by its magnitude (mirrors build_site.fx_round): < 100 to the whole
+     unit, < 1,000 to the nearest 10, else the nearest 100, so hourly figures never read 'about £0/hr'. */
+  function fxRound(v) {
+    var a = Math.abs(v);
+    var f = a >= 1000 ? 100 : a >= 100 ? 10 : 1;
+    return Math.round(v / f) * f;
+  }
   function money(n, cur) {
     if (n == null || isNaN(n)) return '';
     var s = SYM[cur] || '';
@@ -51,15 +58,11 @@
     }
     var label = fmt(j.sal_min, j.sal_max, j.cur);
     if (edCur && j.cur && j.cur !== edCur && fxConvert(1, j.cur, edCur) !== 1) {
-      var lo = j.sal_min != null ? Math.round(fxConvert(j.sal_min, j.cur, edCur) / 100) * 100 : null;
-      var hi = j.sal_max != null ? Math.round(fxConvert(j.sal_max, j.cur, edCur) / 100) * 100 : null;
+      var lo = j.sal_min != null ? fxRound(fxConvert(j.sal_min, j.cur, edCur)) : null;
+      var hi = j.sal_max != null ? fxRound(fxConvert(j.sal_max, j.cur, edCur)) : null;
       label += ' (advertised in ' + (CUR_NAME[j.cur] || j.cur) + ', about ' + fmt(lo, hi, edCur) + ')';
     }
     return label;
-  }
-  function currencyNote(j, edCur) {
-    if (!j.cur || j.cur === edCur || (j.sal_min == null && j.sal_max == null)) return '';
-    return 'Advertised in ' + (CUR_NAME[j.cur] || j.cur);
   }
   /* Annualised {lo, hi, mid} or null. Hourly/daily rates are annualised on
      standard full-time hours; that assumption is stated on the insights page.
@@ -134,8 +137,6 @@
   function daysUntil(iso, now) { return dayDiff(iso, now); }
   /* Closing within n days: 0..n inclusive (today counts). */
   function closingWithin(iso, n, now) { var d = dayDiff(iso, now); return d != null && d >= 0 && d <= n; }
-  /* Posted in the last 7 days: 0..6 days ago (today counts, day 7 does not). */
-  function newThisWeek(iso, now) { var d = daysAgo(iso, now); return d != null && d <= 6 && dayDiff(iso, now) <= 0; }
   function ago(iso, now) {
     var d = daysAgo(iso, now);
     if (d == null) return '';
@@ -170,14 +171,17 @@
     });
     return parts.length ? '?' + parts.join('&') : '';
   }
+  /* The Worker's norm (board.js): lower-case, whitespace collapsed and trimmed; no accent folding. q / loc / sector /
+     type filter with it, so the client lists exactly the ids the server rendered (F24). */
+  function snorm(s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+  /* The searchable text: the Worker's applyFilters fields in its order, the description (`text`) included. */
   function haystack(j) {
-    return j._h || (j._h = norm([j.title, j.employer, j.location, (j.sectors || []).join(' '), j.type, j.summary].join(' ')));
+    return j._h || (j._h = snorm([j.title, j.employer, j.location, j.summary, (j.sectors || []).join(' '), j.type, j.text].join(' ')));
   }
+  /* As on the server: every whitespace word of q is a substring of the haystack (stopwords, punctuation kept). */
   function matchesQ(j, q) {
-    if (!q) return true;
-    var h = haystack(j), words = tokens(q);
-    if (!words.length) return h.indexOf(norm(q)) >= 0;
-    return words.every(function (w) { return h.indexOf(w) >= 0; });
+    var h = haystack(j);
+    return snorm(q).split(' ').every(function (w) { return h.indexOf(w) >= 0; });
   }
   /* opts: { cur: edition currency for the salary range, home: loc classes
      the "Hide X/abroad-only roles" toggle keeps, now: ms for the closing-date
@@ -190,7 +194,7 @@
   function normaliseState(st) {
     var out = {};
     Object.keys(st || {}).forEach(function (k) { if (st[k] != null && st[k] !== '') out[k] = st[k]; });
-    var typ = norm(out.type);
+    var typ = snorm(out.type);
     if (!typ) return out;
     if (typ === 'home based' || typ === 'home-based' || typ === 'remote') { if (!out.wp) out.wp = 'remote'; delete out.type; }
     else if (TYPE_ALIAS[typ]) { if (!out.ct) out.ct = TYPE_ALIAS[typ]; delete out.type; }
@@ -204,23 +208,27 @@
   }
   function filterJobs(jobs, st, opts) {
     opts = opts || {};
+    var raw = st || {}, typ = snorm(raw.type);
     st = normaliseState(st);
-    var loc = norm(st.loc), typ = norm(st.type);
+    var loc = snorm(st.loc);
+    /* ?type= is exactly the Worker's rule (board.js applyFilters: the scraped type, or the contract tag); the ct / wp
+       facet its alias set is display only, never a second filter (F24). */
+    var tyWp = typ && !raw.wp, tyCt = typ && !raw.ct;
     /* sector accepts several values joined with "|" (any-of), as the multi-sector landing pages link */
-    var secs = norm(st.sector).split('|').map(function (x) { return x.trim(); }).filter(Boolean);
+    var secs = snorm(st.sector).split('|').map(function (x) { return x.trim(); }).filter(Boolean);
     var smin = st.smin ? parseFloat(st.smin) : null, smax = st.smax ? parseFloat(st.smax) : null;
     if (smin != null && isNaN(smin)) smin = null;
     if (smax != null && isNaN(smax)) smax = null;
     var home = opts.home || ['ie', 'cross', 'remote'];
     var out = jobs.filter(function (j) {
       if (!matchesQ(j, st.q)) return false;
-      if (loc && !(norm(j.location).indexOf(loc) >= 0 || (j.regions || []).some(function (r) { return norm(r) === loc; }))) return false;
-      if (secs.length && !(j.sectors || []).some(function (s) { return secs.indexOf(norm(s)) >= 0; })) return false;
-      if (typ && norm(j.type) !== typ) return false;
+      if (loc && !(snorm(j.location).indexOf(loc) >= 0 || (j.regions || []).some(function (r) { return snorm(r) === loc; }))) return false;
+      if (secs.length && !(j.sectors || []).some(function (s) { return secs.indexOf(snorm(s)) >= 0; })) return false;
+      if (typ && snorm(j.type) !== typ && (j.contract || []).indexOf(typ.replace(/ /g, '-')) < 0) return false;
       if (st.sal && j.sal_min == null && j.sal_max == null) return false;
-      if (st.wp && (j.workplace || 'unspecified') !== st.wp) return false;
+      if (st.wp && !tyWp && (j.workplace || 'unspecified') !== st.wp) return false;
       if (st.level && j.level !== st.level) return false;
-      if (st.ct && contractTags(j).indexOf(st.ct) < 0) return false;
+      if (st.ct && !tyCt && contractTags(j).indexOf(st.ct) < 0) return false;
       if (smin != null || smax != null) {
         var a = annual(j, opts.cur);
         if (!a) return false;
@@ -228,11 +236,8 @@
         if (smax != null && a.lo > smax) return false;
       }
       if (st.only && home.indexOf(j.loc_class) < 0) return false;
-      if (st.close) {
-        var d = daysUntil(j.closing, opts.now);
-        if (st.close === 'open') { if (d != null && d < 0) return false; }
-        else if (!closingWithin(j.closing, parseInt(st.close, 10), opts.now)) return false;
-      }
+      var cn = parseInt(st.close, 10);
+      if (cn && !closingWithin(j.closing, cn, opts.now)) return false;
       if (st.emp === 'agency' && !j.agency) return false;
       if (st.emp === 'direct' && j.agency) return false;
       return true;
@@ -254,7 +259,14 @@
     }
     return a;
   }
-  function suggest(jobs, q, limit) {
+  /* rule A: drop closed jobs by the browser's UTC date */
+  function utcToday(n) { return new Date(n == null ? Date.now() : n).toISOString().slice(0, 10); }
+  function liveJobs(jobs, n) {
+    var t = utcToday(n);
+    return (jobs || []).filter(function (j) { return j && (!j.status || j.status === 'live') && !(j.closing && String(j.closing).slice(0, 10) < t); });
+  }
+  function suggest(jobs, q, limit, n) {
+    jobs = liveJobs(jobs, n);
     var w = norm(q), out = [], seen = {};
     if (!w) return out;
     function add(kind, text, sub) {
@@ -275,34 +287,6 @@
       add(k.slice(0, i), k.slice(i + 1), cnt[k] + ' roles');
     });
     return out;
-  }
-
-  /* ---------------------------------------------------------- smart match (TF-IDF) */
-  function buildIndex(jobs) {
-    var df = {}, docs = jobs.map(function (j) {
-      var tf = {}, n = 0;
-      tokens([j.title, j.title, (j.sectors || []).join(' '), j.summary, j.text].join(' ')).forEach(function (w) { tf[w] = (tf[w] || 0) + 1; n++; });
-      Object.keys(tf).forEach(function (w) { df[w] = (df[w] || 0) + 1; });
-      return { tf: tf, n: n || 1 };
-    });
-    var N = jobs.length, idf = {};
-    Object.keys(df).forEach(function (w) { idf[w] = Math.log(1 + N / df[w]); });
-    return { docs: docs, idf: idf };
-  }
-  function smartMatch(query, jobs, idx, limit) {
-    var qt = {};
-    tokens(query).forEach(function (w) { qt[w] = (qt[w] || 0) + 1; });
-    var words = Object.keys(qt).filter(function (w) { return idx.idf[w]; });
-    var res = jobs.map(function (j, i) {
-      var d = idx.docs[i], score = 0, hits = [];
-      words.forEach(function (w) {
-        if (d.tf[w]) { var s = (d.tf[w] / d.n) * idx.idf[w] * Math.sqrt(qt[w]); score += s; hits.push({ w: w, s: s }); }
-      });
-      hits.sort(function (a, b) { return b.s - a.s; });
-      return { job: j, score: score, terms: hits.slice(0, 5).map(function (h) { return h.w; }) };
-    }).filter(function (r) { return r.score > 0; });
-    res.sort(function (a, b) { return b.score - a.score; });
-    return res.slice(0, limit || 5);
   }
 
   /* ---------------------------------------------------------- compass scoring */
@@ -336,7 +320,8 @@
   function dedupeJobs(list) {
     var seen = {}, out = [];
     (list || []).forEach(function (j) {
-      var k = norm(j.title).trim() + '|' + norm(j.employer).trim();  // norm lower-cases; trim so ' Title ' and 'title' are one advert
+      // norm lower-cases; trim so ' Title ' and 'title' are one advert
+      var k = norm(j.title).trim() + '|' + norm(j.employer).trim();
       if (seen[k]) return;
       seen[k] = 1;
       out.push(j);
@@ -478,26 +463,15 @@
     try { return decodeURIComponent(m[1]).split('.').filter(Boolean).join(' '); } catch (e) { return ''; }
   }
 
-  /* ---------------------------------------------------------- motion maths (film scrub, count-up) */
+  /* ---------------------------------------------------------- motion maths (count-up) */
   function easeOutQuart(t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return 1 - Math.pow(1 - t, 4); }
-  /* Scroll progress p (0..1) over a film of `last`+1 states: which state is
-     shown, the within-leg progress g (15% hold, 70% travel, 15% hold) and
-     the rail fills. The last 8% of scroll is a hold on the final state. */
-  function filmScrub(p, last) {
-    p = p < 0 ? 0 : p > 1 ? 1 : p;
-    var t = Math.min(last, (p / 0.92) * last), s = Math.floor(Math.min(t, last - 0.001)), f = t - s;
-    var g = Math.min(1, Math.max(0, (f - 0.15) / 0.7));
-    var fills = [];
-    for (var i = 0; i <= last; i++) fills.push(Math.min(1, Math.max(0, t - i)));
-    return { t: t, s: s, f: f, g: g, show: f < 0.5 ? s : Math.min(last, s + 1), fills: fills };
-  }
   function countAt(from, to, u) { return Math.round(from + (to - from) * easeOutQuart(u)); }
   return {
     stem: stem, fitIndex: fitIndex, fitMatch: fitMatch, salaryPosition: salaryPosition, encodeFit: encodeFit, decodeFit: decodeFit,
-    easeOutQuart: easeOutQuart, filmScrub: filmScrub, countAt: countAt,
-    norm: norm, tokens: tokens, esc: esc, sepPair: sepPair, money: money, salaryLabel: salaryLabel, currencyNote: currencyNote, fxConvert: fxConvert, FX_GBP_EUR: FX_GBP_EUR, locLabel: locLabel, daysUntil: daysUntil, closingWithin: closingWithin, newThisWeek: newThisWeek, setToday: setToday, today: today, annual: annual, median: median,
+    easeOutQuart: easeOutQuart, countAt: countAt,
+    norm: norm, tokens: tokens, esc: esc, sepPair: sepPair, money: money, salaryLabel: salaryLabel, fxConvert: fxConvert, FX_GBP_EUR: FX_GBP_EUR, locLabel: locLabel, daysUntil: daysUntil, closingWithin: closingWithin, setToday: setToday, today: today, utcToday: utcToday, liveJobs: liveJobs, annual: annual, median: median,
     histogram: histogram, daysAgo: daysAgo, ago: ago, parseState: parseState, toQuery: toQuery, filterJobs: filterJobs,
-    sortJobs: sortJobs, suggest: suggest, buildIndex: buildIndex, smartMatch: smartMatch, scoreSectors: scoreSectors,
+    sortJobs: sortJobs, suggest: suggest, scoreSectors: scoreSectors,
     encodeAnswers: encodeAnswers, decodeAnswers: decodeAnswers, treemap: treemap, haystack: haystack, jobUrl: jobUrl,
     normaliseState: normaliseState, dedupeJobs: dedupeJobs, orderSectors: orderSectors, suggestSectors: suggestSectors
   };

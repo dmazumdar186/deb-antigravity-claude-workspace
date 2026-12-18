@@ -38,3 +38,14 @@ Plain URL after close: 410 from the edge at 22:23:30 (Chrome's earlier 200 was a
 Cleanup: both rows deleted with job_flags, job_facets, job_counters (2 each); audit_log kept; 0 left, 209 live jobs.
 Before this re-test, the B3 deploy had emptied the staging-gj Access vars (503 auth_unavailable on /admin); fixed by
 cherry-picking cf3b67a3 (staging sections only) into B3 = 036a296b.
+
+## Final staging checks on B3 `1d5fd927` (3 Dec 00:0x UTC, Claude in Chrome, verified in staging D1)
+
+B3b (on e26746cd): description formatting kept (paragraph-before-list renders as h3: pre-existing heading rule, B2
+identical); close from IE -> both 410. Found `form.reset is not a function` (button id="reset" inside the form,
+pre-existing in B2): fixed in 1d5fd927.
+B3c/B3d (on 1d5fd927): post both sites PASS; edit PASS (both rows version 3, same title); New job clears the form
+(heading, every field, hidden job_id) PASS; B3d posted as a separate IE job, B3c not overwritten PASS; close both PASS
+(D1: all 3 rows closed). No site console errors. A 4-character description is refused (rule: min 20 characters;
+the message "invalid_input (description)" does not say so: low, post-switch).
+Cleanup: all test rows deleted (job_flags, job_facets, job_counters); audit_log kept; 209 live jobs.

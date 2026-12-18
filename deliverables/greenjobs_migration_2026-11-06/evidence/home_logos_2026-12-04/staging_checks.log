@@ -1,0 +1,52 @@
+ie home job links: 8, all 200: true, legacy index.html links: 0
+  200 https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/11501460/
+  200 https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/11501646/
+  200 https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/11501648/
+  200 https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/11501012/
+  200 https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/11501040/
+  200 https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/11501034/
+  200 https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/11501045/
+  200 https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/11501029/
+ie /api/stats n_jobs=133 n_disc=28 disc_pct=21 median=€62.9k; page fetched stats: true
+ie home figures checked 10, mismatches []
+ie sector cards checked 9, mismatches []
+  sector "Sustainable infrastructure & transport": page "43roles · no disclosed salaries yet" | api 43 · no disclosed salaries yet
+  sector "Environmental science & consulting": page "38roles · median disclosed €60.9k" | api 38 · median disclosed €60.9k
+  sector "Policy, planning & advisory": page "25roles · median disclosed €58.5k" | api 25 · median disclosed €58.5k
+  sector "Ecology, nature recovery & biodiversity": page "22roles · median disclosed €58.5k" | api 22 · median disclosed €58.5k
+  sector "Built environment & energy efficiency": page "19roles · median disclosed €55.6k" | api 19 · median disclosed €55.6k
+  sector "Health, safety & environment": page "13roles · median disclosed €65.4k" | api 13 · median disclosed €65.4k
+  sector "Water & flood": page "13roles · no disclosed salaries yet" | api 13 · no disclosed salaries yet
+  sector "Environmental engineering": page "9roles · 1 disclosed salary" | api 9 · 1 disclosed salary
+  sector "Sustainability & ESG": page "7roles · median disclosed €46.8k" | api 7 · median disclosed €46.8k
+uk home job links: 8, all 200: true, legacy index.html links: 0
+  200 https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/11502133/
+  200 https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/11501461/
+  200 https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/11501639/
+  200 https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/11501644/
+  200 https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/11501402/
+  200 https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/11501574/
+  200 https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/11501026/
+  200 https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/11500759/
+uk /api/stats n_jobs=81 n_disc=50 disc_pct=62 median=£50k; page fetched stats: true
+uk home figures checked 10, mismatches []
+uk sector cards checked 9, mismatches []
+  sector "Environmental science & consulting": page "20roles · median disclosed £42k" | api 20 · median disclosed £42k
+  sector "Policy, planning & advisory": page "18roles · median disclosed £50k" | api 18 · median disclosed £50k
+  sector "Sustainable infrastructure & transport": page "18roles · median disclosed £45k" | api 18 · median disclosed £45k
+  sector "Ecology, nature recovery & biodiversity": page "17roles · median disclosed £50k" | api 17 · median disclosed £50k
+  sector "Built environment & energy efficiency": page "16roles · median disclosed £47.5k" | api 16 · median disclosed £47.5k
+  sector "Water & flood": page "14roles · median disclosed £57.4k" | api 14 · median disclosed £57.4k
+  sector "Health, safety & environment": page "8roles · median disclosed £53.8k" | api 8 · median disclosed £53.8k
+  sector "Renewable energy & storage": page "8roles · median disclosed £41k" | api 8 · median disclosed £41k
+  sector "Climate & carbon": page "5roles · median disclosed £41k" | api 5 · median disclosed £41k
+logo uk job 11517430: page 200, <img> true https://greenjobs-gj-stg-uk.pages.dev/assets/logos/Logo_83526.png -> 200 image/png, decoded false
+logo uk job 11517723: page 200, <img> true https://greenjobs-gj-stg-uk.pages.dev/assets/logos/Logo_83527.png -> 200 image/png, decoded false
+logo uk job 11518256: page 200, <img> true https://greenjobs-gj-stg-uk.pages.dev/assets/logos/Logo_83441.png -> 200 image/png, decoded false
+logo ie job 11519144: page 200, <img> true https://greenjobs-gj-stg-ie.pages.dev/assets/logos/Logo_81237.png -> 200 image/png, decoded false
+logo uk job 11518978: page 200, <img> true https://greenjobs-gj-stg-uk.pages.dev/assets/logos/Logo_79953.png -> 200 image/png, decoded false
+Logo_83526.png served sha256 96c09157afa3539057900f12bd6fa612c6cd291f3cc5937517b6eaaf04dac019 repo 96c09157afa3539057900f12bd6fa612c6cd291f3cc5937517b6eaaf04dac019
+Logo_83527.png served sha256 2c110df9da264a6424a0436204810727f7d8c78e1dcddcf18fc1fcc30f27c4dc repo 2c110df9da264a6424a0436204810727f7d8c78e1dcddcf18fc1fcc30f27c4dc
+Logo_83441.png served sha256 d49c8110bf9fa5bc1826acb9df5aa62b001c710eeabffebd3bcdd766053cd7b6 repo d49c8110bf9fa5bc1826acb9df5aa62b001c710eeabffebd3bcdd766053cd7b6
+Logo_81237.png served sha256 3913385c9ca721af7907aa400e86ad92d427bcf441a8619af932285a2492504c repo 3913385c9ca721af7907aa400e86ad92d427bcf441a8619af932285a2492504c
+Logo_79953.png served sha256 745b83dc648680ee697888c67ca24151dac7f52a07aef075bf199d094212d77c repo 745b83dc648680ee697888c67ca24151dac7f52a07aef075bf199d094212d77c

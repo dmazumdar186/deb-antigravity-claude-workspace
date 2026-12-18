@@ -188,3 +188,24 @@ def test_deploy_gate_accepts_the_overlaid_build_and_rejects_tampering(built):
         assert validate_site.main([str(filled)]) == 1
     finally:
         dash.write_text(raw, encoding="utf-8")
+
+
+def test_b5_titles_and_every_count_follow_stats_json(built):
+    """B5 (panel 3 Dec): with --stats-json no page prints the snapshot count anywhere a visitor reads it: the home,
+    jobs, sectors, guides and employers pages' body counts AND their <title> / description carry salary.n_jobs."""
+    plain, filled, stats = built
+    for ed in ("ie", "uk"):
+        n_api = str(stats[ed]["salary"]["n_jobs"])
+        for page in ("index.html", "jobs/index.html", "sectors/index.html", "guides/index.html", "employers/index.html"):
+            before = (plain / ed / page).read_text(encoding="utf-8")
+            after = (filled / ed / page).read_text(encoding="utf-8")
+            built_n = next(t for k, t in MARK.findall(before) if k == "salary.n_jobs")
+            assert built_n != n_api
+            assert [t for k, t in MARK.findall(after) if k == "salary.n_jobs"] == [n_api] * len([1 for k, _ in MARK.findall(after) if k == "salary.n_jobs"])
+            head = after.split("</head>")[0]
+            assert re.search(rf"(?<![\d.,]){built_n} live\b", head) is None, (ed, page, "snapshot count left in <head>")
+            if re.search(rf"(?<![\d.,]){built_n} live\b", before.split("</head>")[0]):
+                assert f"{n_api} live" in head, (ed, page)
+        emp = (filled / ed / "employers" / "index.html").read_text(encoding="utf-8")
+        assert f'data-stat="salary.n_jobs">{n_api}</span> live roles' in emp
+        assert 'src="../../js/live.js"' in emp or "js/live.js" in emp, "the employers page refreshes the count live"

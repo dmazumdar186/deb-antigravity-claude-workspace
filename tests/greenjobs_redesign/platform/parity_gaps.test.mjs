@@ -16,7 +16,7 @@ const KEY = 'test-account-signing-key-0123456789abcdef';
 const LIST_KEY = 'test-signing-key-0123456789abcdef-not-real';
 const FX = resolve(REPO, 'tests/greenjobs_redesign/fixtures/strategies/accounts');
 const IMPORT = resolve(REPO, 'execution/gtm_client_workflows/greenjobs_redesign/strategies_import.py');
-const { cvVisible } = await workerModule('accounts/entitlements.js');
+const { cvVisible, cvFolderAddAllowed } = await workerModule('accounts/entitlements.js');
 
 let sqlCache = null;
 function importSql() {
@@ -24,7 +24,7 @@ function importSql() {
   const dir = mkdtempSync(join(tmpdir(), 'gj-parity-'));
   const out = join(dir, 'ie.sql');
   const r = spawnSync('python3', [IMPORT, '--report', 'accounts', '--site', 'ie', '--registration-csv', `${FX}/ie_registration.csv`, '--profiles-csv', `${FX}/ie_profiles.csv`,
-    '--alerts-csv', `${FX}/ie_alerts.csv`, '--saved-jobs-csv', `${FX}/ie_saved_jobs.csv`, '--recruiters-csv', `${FX}/ie_recruiters.csv`, '--emit-sql', out], { encoding: 'utf-8' });
+    '--alerts-csv', `${FX}/ie_alerts.csv`, '--saved-jobs-csv', `${FX}/ie_saved_jobs.csv`, '--recruiters-csv', `${FX}/ie_recruiters.csv`, '--skip-cross-site-gate', '--emit-sql', out], { encoding: 'utf-8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   sqlCache = readFileSync(out, 'utf8');
   return sqlCache;
@@ -256,6 +256,8 @@ test('CV search: CV access on and not expired; anonymous / inactive candidates n
   assert.equal((await w.fetch(xs)).status, 403, 'a cross-site link cannot spend a CV credit');
   assert.equal(ent(w).cv_credits, 2);
   r = await emp(w, s, 'GET', `/api/employer/cvs/${ana.me.account.id}`);
+  const asBrowser = await emp(w, s, 'GET', `/api/employer/cvs/${encodeURIComponent(ana.me.account.id)}`); // the Open CV link is built encoded
+  assert.equal(asBrowser.status, r.status, 'the encoded id (as the page links it) opens the same CV');
   assert.equal(r.status, 200);
   assert.deepEqual(new Uint8Array(await r.arrayBuffer()), PDF_BYTES);
   assert.equal(ent(w).cv_credits, 1);
@@ -277,13 +279,23 @@ test('CV search: CV access on and not expired; anonymous / inactive candidates n
   assert.equal(w.db.q("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'cv.view'")[0].n, 1);
 });
 
-test('CV visibility rule: listed only when not anonymous and not inactive (unknown = the export flag absent)', () => {
+test('CV visibility rule: listed only when not anonymous and not inactive (unknown = the export flag absent); folder add also needs an explicit answer (GJ-ADR-R19)', () => {
+  // base predicate: production semantics for CV search and CV view
   assert.equal(cvVisible({ anon: null, active: null }), true);
+  assert.equal(cvVisible({ anon: '', active: null }), true);
   assert.equal(cvVisible({ anon: '0', active: '1' }), true);
+  assert.equal(cvVisible({ anon: 'false', active: null }), true);
   assert.equal(cvVisible({ anon: '1', active: '1' }), false);
   assert.equal(cvVisible({ anon: 'True', active: null }), false);
   assert.equal(cvVisible({ anon: '0', active: '0' }), false);
   assert.equal(cvVisible({ anon: '', active: 'false' }), false);
+  // the strict reading survives as the one named folder-add condition: no answer / blank is not explicit
+  assert.equal(cvFolderAddAllowed({ anon: null, active: null }), false);
+  assert.equal(cvFolderAddAllowed({ anon: '', active: null }), false);
+  assert.equal(cvFolderAddAllowed({ anon: '0', active: '1' }), true);
+  assert.equal(cvFolderAddAllowed({ anon: 'false', active: null }), true);
+  assert.equal(cvFolderAddAllowed({ anon: '1', active: '1' }), false);
+  assert.equal(cvFolderAddAllowed({ anon: '0', active: '0' }), false);
 });
 
 // ---------- 3. alerts: daily, up to 10 ----------

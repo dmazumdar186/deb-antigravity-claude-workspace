@@ -26,7 +26,7 @@ function importSql() {
   };
   sqlCache = [
     run(['--site', 'ie', '--registration-csv', `${FX}/ie_registration.csv`, '--profiles-csv', `${FX}/ie_profiles.csv`, '--alerts-csv', `${FX}/ie_alerts.csv`,
-      '--saved-jobs-csv', `${FX}/ie_saved_jobs.csv`, '--recruiters-csv', `${FX}/ie_recruiters.csv`], 'ie.sql'),
+      '--saved-jobs-csv', `${FX}/ie_saved_jobs.csv`, '--recruiters-csv', `${FX}/ie_recruiters.csv`, '--skip-cross-site-gate'], 'ie.sql'),
     run(['--site', 'uk', '--registration-csv', `${FX}/uk_registration.csv`], 'uk.sql'),
   ];
   return sqlCache;
@@ -137,7 +137,7 @@ test('token expiry, tampering and a token for another key are refused', async ()
   assert.match(await html.text(), /not valid, has expired or was already used/);
 });
 
-test('no account enumeration: unknown, known and needs-recovery addresses get the same answer; only a real account is mailed', async () => {
+test('no account enumeration: unknown, known and needs-recovery addresses get the same answer; every address is mailed, only a real account gets a link', async () => {
   const w = await world();
   const ans = [];
   for (const email of ['ana.test@example.com', 'nobody@example.com', 'jobs@acme-ecology.example']) {
@@ -149,7 +149,11 @@ test('no account enumeration: unknown, known and needs-recovery addresses get th
   const html = await Promise.all(['ana.test@example.com', 'nobody@example.com'].map(async (email, i) =>
     (await w.fetch(req('POST', '/ie/account/sign-in', { body: { email }, json: false, ip: `198.51.100.${20 + i}` }))).headers.get('Location')));
   assert.equal(html[0], html[1]);
-  assert.equal(w.mail.calls.filter((c) => c.payload.to[0] === 'nobody@example.com').length, 0);
+  // B5 (operator 3 Dec): "we have emailed" is true for every address: nobody@ gets the create-an-account mail (twice:
+  // two requests), never a usable link
+  const nobody = w.mail.calls.filter((c) => c.payload.to[0] === 'nobody@example.com');
+  assert.equal(nobody.length, 2);
+  assert.ok(nobody.every((c) => c.payload.subject === 'Create your GreenJobs account' && !/verify\?t=/.test(c.payload.text)));
   assert.equal(w.db.q('SELECT COUNT(*) AS n FROM account_login_tokens WHERE account_id IS NULL')[0].n, 2); // same work, never usable
 });
 
@@ -374,7 +378,10 @@ test('delete my account: data gone, tombstone kept, session ended, the address n
   assert.equal((await (await w.fetch(req('GET', '/ie/account/', { cookie: s.cookie }))).json()).signed_in, false);
   const n = w.mail.calls.length;
   await w.fetch(req('POST', '/ie/account/sign-in', { body: { email: 'ana.test@example.com' }, ip: '198.51.100.99' }));
-  assert.equal(w.mail.calls.length, n);
+  // B5 (operator 3 Dec): the address no longer signs in; it gets the "create an account" mail, never a sign-in link
+  assert.equal(w.mail.calls.length, n + 1);
+  assert.equal(w.mail.calls.at(-1).payload.subject, 'Create your GreenJobs account');
+  assert.doesNotMatch(w.mail.calls.at(-1).payload.text, /verify\?t=/);
   // a re-import never resurrects it
   for (const sql of importSql()) w.db.sqlite.exec(sql);
   assert.equal(w.db.q('SELECT status FROM accounts WHERE id = ?1', s.me.account.id)[0].status, 'deleted');
@@ -488,3 +495,65 @@ test('legacy URL: /ie/account (no slash) 301s to the sign-in page', async () => 
 });
 
 void signToken;
+
+test('one-click apply with CV_STORAGE r2: the application keeps its own CV copy (listed for the employer), mail still attaches it', async () => {
+  const w = await world({ CV_STORAGE: 'r2' });
+  const s = await signIn(w, 'old.timer@example.org');
+  await w.fetch(req('POST', '/ie/account/cv', { cookie: s.cookie, form: cvForm(s, PDF_BYTES) }));
+  const n = w.mail.calls.length;
+  const r = await post(w, '/ie/account/apply', { job_id: 'ie:strat:1002', consent: 'yes' }, s);
+  assert.equal(r.status, 201);
+  const { application_id: id } = await r.json();
+  const key = w.db.q('SELECT cv_key FROM applications WHERE id = ?1', id)[0].cv_key;
+  assert.match(key, /^cv\/ie\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.pdf$/);
+  assert.deepEqual(w.r2.objects.get(key).bytes, PDF_BYTES);
+  assert.equal(w.mail.calls[n].payload.attachments[0].filename, 'cv.pdf');
+  // the account's CV can be deleted without losing the application's copy
+  const accountKeys = w.db.q("SELECT store_key FROM account_cvs WHERE status = 'current'").map((x) => x.store_key);
+  assert.ok(!accountKeys.includes(key));
+  // a duplicate stores nothing new
+  const before = w.r2.objects.size;
+  assert.equal((await (await post(w, '/ie/account/apply', { job_id: 'ie:strat:1002', consent: 'yes' }, s)).json()).status, 'already_received');
+  assert.equal(w.r2.objects.size, before);
+});
+
+test('recovery keeps employer links staff added by hand (9 Dec CHM incident: no account_sources row for them)', async () => {
+  const w = await world();
+  const acct = w.db.q("SELECT id FROM accounts WHERE email_norm = 'jobs@acme-ecology.example'")[0];
+  const other = w.db.q("SELECT id FROM employers WHERE id <> 'ie:strat:900' ORDER BY id LIMIT 1")[0];
+  assert.ok(acct && other, 'fixture has the employer account and a second employer');
+  w.db.q("INSERT INTO employer_accounts (email_norm, employer_id, status, expires_at, created_by, created_at, updated_at) VALUES ('jobs@acme-ecology.example', ?1, 'active', NULL, 'staff:ops', '2026-12-09T10:00:00Z', '2026-12-09T10:00:00Z')", other.id);
+  const body = { account_id: acct.id, ticket: 'GJ-777', kind: 'email', new_email: 'owner2@acme.example' };
+  assert.equal((await w.fetch(await adminRequest('POST', '/api/admin/accounts/recover', { body }))).status, 201);
+  assert.equal((await w.fetch(req('POST', '/ie/account/verify', { body: { t: tokenFrom(w.mail) } }))).status, 200);
+  const links = w.db.q("SELECT employer_id, status FROM employer_accounts WHERE email_norm = 'owner2@acme.example' ORDER BY employer_id").map((x) => [x.employer_id, x.status]);
+  assert.deepEqual(links, [['ie:strat:900', 'active'], [other.id, 'active']].sort((a, b) => a[0].localeCompare(b[0])));
+  assert.equal(w.db.q("SELECT COUNT(*) n FROM employer_accounts WHERE email_norm = 'jobs@acme-ecology.example' AND status = 'active'")[0].n, 0);
+});
+
+test('recovery never widens access: expired links are not carried, time-limited links keep their expiry', async () => {
+  const w = await world();
+  const acct = w.db.q("SELECT id FROM accounts WHERE email_norm = 'jobs@acme-ecology.example'")[0];
+  const others = w.db.q("SELECT id FROM employers WHERE id <> 'ie:strat:900' ORDER BY id LIMIT 2");
+  assert.equal(others.length, 2, 'fixture has two more employers');
+  const ins = "INSERT INTO employer_accounts (email_norm, employer_id, status, expires_at, created_by, created_at, updated_at) VALUES ('jobs@acme-ecology.example', ?1, 'active', ?2, 'staff:ops', '2026-12-01T10:00:00Z', '2026-12-01T10:00:00Z')";
+  w.db.q(ins, others[0].id, '2000-01-01T00:00:00Z');
+  w.db.q(ins, others[1].id, '2999-01-01T00:00:00Z');
+  const body = { account_id: acct.id, ticket: 'GJ-778', kind: 'email', new_email: 'owner3@acme.example' };
+  assert.equal((await w.fetch(await adminRequest('POST', '/api/admin/accounts/recover', { body }))).status, 201);
+  assert.equal((await w.fetch(req('POST', '/ie/account/verify', { body: { t: tokenFrom(w.mail) } }))).status, 200);
+  const got = Object.fromEntries(w.db.q("SELECT employer_id, expires_at FROM employer_accounts WHERE email_norm = 'owner3@acme.example'").map((x) => [x.employer_id, x.expires_at]));
+  assert.ok(!(others[0].id in got), 'expired link not carried');
+  assert.equal(got[others[1].id], '2999-01-01T00:00:00Z');
+});
+
+test('recovery never re-enables an imported employer link that staff disabled on purpose', async () => {
+  const w = await world();
+  const acct = w.db.q("SELECT id FROM accounts WHERE email_norm = 'jobs@acme-ecology.example'")[0];
+  assert.equal(w.db.q("SELECT COUNT(*) n FROM account_sources WHERE account_id = ?1 AND kind = 'employer' AND employer_id = 'ie:strat:900'", acct.id)[0].n, 1, 'fixture: link comes from the import');
+  w.db.q("UPDATE employer_accounts SET status = 'disabled', updated_at = '2026-12-09T11:00:00Z' WHERE email_norm = 'jobs@acme-ecology.example' AND employer_id = 'ie:strat:900'");
+  const body = { account_id: acct.id, ticket: 'GJ-779', kind: 'email', new_email: 'owner4@acme.example' };
+  assert.equal((await w.fetch(await adminRequest('POST', '/api/admin/accounts/recover', { body }))).status, 201);
+  assert.equal((await w.fetch(req('POST', '/ie/account/verify', { body: { t: tokenFrom(w.mail) } }))).status, 200);
+  assert.equal(w.db.q("SELECT COUNT(*) n FROM employer_accounts WHERE email_norm = 'owner4@acme.example' AND status = 'active'")[0].n, 0, 'disabled import link not re-enabled');
+});

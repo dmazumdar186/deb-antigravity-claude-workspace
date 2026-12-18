@@ -36,6 +36,8 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
+
+import defusedxml.ElementTree as DefusedET
 from pathlib import Path
 from typing import Any, Callable
 
@@ -94,21 +96,30 @@ def http_get_json(url: str) -> tuple[Any, dict[str, str]]:
 def fetch_paged(
     get: Getter, path: str, params: dict[str, str], sleep_s: float = PAGE_SLEEP_S
 ) -> list[dict]:
-    """Every page of a WP collection. Fails loud if the rows do not add up to X-WP-Total."""
+    """Every page of a WP collection. Fails loud unless the rows match X-WP-Total across X-WP-TotalPages.
+
+    A response without both pagination headers is refused: page 1 alone would look like a complete list.
+    """
+
     rows: list[dict] = []
-    page, pages, total = 1, 1, None
+    page, pages, total = 1, 1, 0
     while page <= pages:
         q = urllib.parse.urlencode({**params, "per_page": 100, "page": page})
         data, hdrs = get(f"{API}/{path}?{q}")
         if not isinstance(data, list):
             raise RuntimeError(f"{path} page {page}: expected a list")
+        if page == 1:
+            if not hdrs.get("x-wp-total") or not hdrs.get("x-wp-totalpages"):
+                raise GateError(
+                    f"{path}: response has no X-WP-Total / X-WP-TotalPages header; cannot prove the list is complete"
+                )
+            pages = int(hdrs["x-wp-totalpages"])
+            total = int(hdrs["x-wp-total"])
         rows.extend(data)
-        pages = int(hdrs.get("x-wp-totalpages", pages) or pages)
-        total = int(hdrs["x-wp-total"]) if hdrs.get("x-wp-total") else total
         page += 1
         if page <= pages and sleep_s:
             time.sleep(sleep_s)
-    if total is not None and len(rows) != total:
+    if len(rows) != total:
         raise GateError(f"{path}: fetched {len(rows)} rows but X-WP-Total says {total}")
     return rows
 
@@ -125,11 +136,18 @@ def fetch_live(
         t: fetch_paged(get, t, {"_fields": "id,name,slug,parent"}, sleep_s)
         for t in TAXONOMIES
     }
-    return snapshot(jobs, tax)
+    return snapshot(jobs, tax, complete=True)
 
 
-def snapshot(jobs: list[dict], tax: dict[str, list[dict]]) -> dict[str, Any]:
-    """Trim raw WP rows to what the sync reads (drops the Yoast payload); this is the fixture format."""
+def snapshot(
+    jobs: list[dict], tax: dict[str, list[dict]], *, complete: bool = False
+) -> dict[str, Any]:
+    """Trim raw WP rows to what the sync reads (drops the Yoast payload); this is the fixture format.
+
+    ``complete`` is True only when fetch_live() paged every authoritative catalogue to its X-WP-Total.
+    Anything else (a fixture, a partial or hand-made snapshot) is partial by default: run() then writes
+    full_feed false, so no job is closed from it.
+    """
     keep = ("id", "date_gmt", "modified_gmt", "slug", "status", "link", *TAXONOMIES)
     out = []
     for j in sorted(jobs, key=lambda r: r["id"]):
@@ -150,6 +168,7 @@ def snapshot(jobs: list[dict], tax: dict[str, list[dict]]) -> dict[str, Any]:
     return {
         "source": API + "/jobs",
         "total": len(out),
+        "complete": complete is True,
         "jobs": out,
         "taxonomies": {
             t: sorted(
@@ -753,7 +772,8 @@ def is_gaia(employer: str | None) -> bool | None:
 def load_board(path: Path, site: str | None = None) -> list[dict]:
     """Board jobs from scrape_greenjobs JSON ({site, jobs}), a plain list, or a GreenJobs RSS file."""
     if path.suffix.lower() == ".xml":
-        root = ET.parse(path).getroot()
+        # defusedxml blocks XXE and entity-expansion ("billion laughs") attacks on the feed file.
+        root = DefusedET.parse(path).getroot()
         out = []
         for it in root.iter("item"):
             link = it.findtext("link") or ""
@@ -1208,6 +1228,9 @@ def run(
                 "source": "gaiatalent.com",
                 "generated": generated,
                 "count": len(feed),
+                # full_feed is derived from the fetch, never assumed: only a complete, header-verified
+                # catalogue may close jobs downstream (gaia_d1_sync.build_batches reads this flag).
+                "full_feed": snap.get("complete") is True,
                 "jobs": feed,
             }
         ),

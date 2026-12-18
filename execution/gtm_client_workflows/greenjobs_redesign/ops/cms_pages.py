@@ -25,6 +25,11 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
+try:  # imported as ops.cms_pages (build_site.py) or as cms_pages with ops/ on sys.path (tests, CLI)
+    from . import privacy_notice
+except ImportError:
+    import privacy_notice  # type: ignore[no-redef]
+
 HERE = Path(__file__).resolve().parent
 STORE = HERE / "cms_pages.json"
 EDITIONS = {"ie": "https://www.greenjobs.ie", "uk": "https://www.greenjobs.co.uk"}
@@ -240,6 +245,21 @@ def bodies(ed: str, short: str = "") -> dict[str, tuple[str, str, str, dict[str,
     tail = f" | GreenJobs {short}" if short else " | GreenJobs"
     out = {}
     for slug, (_old, title, desc, _label) in PAGES.items():
+        if slug == "privacy":
+            # B5.2: the captured Strategies-era privacy text described the retired site; the new platform's own
+            # notice (every sentence traced to code / DPA in ops/privacy_notice.py) replaces it.
+            out[slug] = (
+                f"{slug}/index.html",
+                title + tail,
+                desc,
+                {
+                    "cms_h1": html.escape(title),
+                    "cms_body": render_blocks(privacy_notice.blocks(ed)),
+                    "cms_source": html.escape(privacy_notice.SOURCE_LABEL),
+                    "cms_fetched": html.escape(privacy_notice.UPDATED),
+                },
+            )
+            continue
         page = (store.get(ed) or {}).get(slug)
         if not page or not page.get("blocks"):
             raise ValueError(

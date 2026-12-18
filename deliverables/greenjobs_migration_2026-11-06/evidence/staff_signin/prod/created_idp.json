@@ -1,0 +1,32 @@
+{
+ "result": {
+  "id": "745a6768-e905-4347-9e79-21567d39e828",
+  "type": "oidc",
+  "uid": "745a6768-e905-4347-9e79-21567d39e828",
+  "name": "GreenJobs email code",
+  "version": "b57151d14b08c7c465db302b779d4372",
+  "config": {
+   "auth_url": "https://www.greenjobs.ie/api/staff-idp/authorize",
+   "certs_url": "https://www.greenjobs.ie/api/staff-idp/jwks",
+   "client_id": "cloudflare-access-production",
+   "email_claim_name": "email",
+   "pkce_enabled": true,
+   "redirect_url": "https://misty-sea-a24f.cloudflareaccess.com/cdn-cgi/access/callback",
+   "scopes": [
+    "openid",
+    "email",
+    "profile"
+   ],
+   "token_url": "https://www.greenjobs.ie/api/staff-idp/token"
+  },
+  "scim_config": {
+   "enabled": false,
+   "user_deprovision": false,
+   "seat_deprovision": false,
+   "group_member_deprovision": false
+  }
+ },
+ "success": true,
+ "errors": [],
+ "messages": []
+}

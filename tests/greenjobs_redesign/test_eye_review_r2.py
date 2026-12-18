@@ -48,6 +48,7 @@ def board():
     """A staging board build of the seeded data, as release.py builds it: --board-site uk, --api-base <IE Worker>."""
     seed = REPO / ".tmp" / "test_r2_seed"
     ss.prepare("staging", SEED, seed, SRC / "data", GAIA_FIXTURE)
+    _as_live(seed / "data")
     site = REPO / ".tmp" / "test_r2_board"
     shutil.rmtree(site, ignore_errors=True)
     old = bs.API_BASE
@@ -366,3 +367,13 @@ def test_m4_mid_sentence_break_is_joined_in_the_sanitiser():
     html = bs.sanitise_html(arb["description_html"], arb["url"])
     assert "arboricultural and ecological advice to clients across Ireland." in html
     assert not re.search(r"arboricultural and\s*</p>", html)
+
+
+def _as_live(data_dir):
+    """Rule A (operator 4 Dec): a board build reads only the live D1 dataset. In production release.py writes it from
+    D1 (fetch_live_dataset); here the staging seed (what staging D1 holds) stands in, marked as that live dataset."""
+    for f in Path(data_dir).glob("*.json"):
+        if f.name in ("ie.json", "uk.json"):
+            d = json.loads(f.read_text(encoding="utf-8"))
+            d["live_source"] = bs.LIVE_SOURCE
+            f.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")

@@ -33,6 +33,7 @@ BUSINESS_DOMAINS = {
     "mail.greenjobs.ie",
     "send.greenjobs.ie",  # client staff/system
     "gaiatalent.com",  # the Gaia jobs-feed partner
+    "strategies.co.uk",  # the legacy platform vendor (role address jobboard@, switch evidence 3 Dec)
 }
 RESERVED = re.compile(
     r"(^|\.)(example(\.(com|net|org|ie|co\.uk))?|test|invalid|localhost)$"

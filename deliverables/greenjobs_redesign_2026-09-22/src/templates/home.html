@@ -13,15 +13,23 @@
     <p class="hero__facts"><span><b class="num"><span data-live="n_jobs" data-stat="salary.n_jobs">{{n_jobs}}</span></b> live roles</span>{{hero_facts}}</p>
     <div class="hero__trust">
       {{hero_bcorp}}
-      <p>B Corps are businesses independently certified for social and environmental performance, accountability and transparency.</p>
+      <p>B Corp Certification is a globally recognised benchmark for businesses that meet independently verified standards of social and environmental performance, accountability and transparency.</p>
     </div>
   </div>
   <a class="hero__alerts" href="#h-alert"><span><b>Job alerts:</b> up to ten job alerts by email, free.</span><span class="arw" aria-hidden="true">→</span></a>
 </section>
 
+<section class="band band--tight band--clients" id="clients" aria-labelledby="h-clients">
+  <div class="wrap">
+    <h2 class="emp__sub" id="h-clients">{{emp_title}}</h2>
+    <p class="muted" style="margin:6px 0 18px;max-width:60ch">{{emp_sub}}</p>
+    {{employers}}
+  </div>
+</section>
+
 <section class="band band--tight band--list" id="latest" aria-labelledby="h-latest">
   <div class="wrap">
-    <div class="sec-head"><div><h2 id="h-latest">{{latest_title}}</h2><p>The newest vacancies on the board. Save any of them and they wait for you on this device.</p></div><a class="btn btn--ghost" href="jobs/index.html">See all <span data-live="n_jobs" data-stat="salary.n_jobs">{{n_jobs}}</span> roles<span class="arw" aria-hidden="true">→</span></a></div>
+    <div class="sec-head"><div><h2 id="h-latest">{{latest_title}}</h2><p>The newest vacancies on the board. Save any of them and they wait for you on this device, and in your account on any device once you sign in.</p></div><a class="btn btn--ghost" href="jobs/index.html">See all <span data-live="n_jobs" data-stat="salary.n_jobs">{{n_jobs}}</span> roles<span class="arw" aria-hidden="true">→</span></a></div>
     <div class="list list--home">{{latest_rows}}</div>
     <p class="list__more"><a class="btn btn--big" href="jobs/index.html">See all <span data-live="n_jobs" data-stat="salary.n_jobs">{{n_jobs}}</span> roles<span class="arw" aria-hidden="true">→</span></a></p>
   </div>
@@ -50,8 +58,7 @@
 
 <section class="band band--alt" aria-labelledby="h-why">
   <div class="wrap">
-    <div class="sec-head"><div><h2 id="h-why">Why GreenJobs</h2><p>A job board wholly dedicated to the green industry sector, since 2008. Carries the B Corp mark.</p></div></div>
-    <div class="facts stagger">{{facts}}</div>
+    <div class="sec-head"><div><h2 id="h-why">Why GreenJobs</h2><p class="why__lede"><b>We are the longest running specialist jobsboard and network for the Environmental, Sustainability and Renewables sectors.</b> Since 2008, we have successfully connected employers and jobseekers helping fill 1000's of jobs across the environmental, sustainability and renewable energy sectors. GreenJobs is also proud to be a <b>Certified B Corporation.</b></p></div></div>
   </div>
 </section>
 
@@ -59,9 +66,6 @@
   <div class="wrap">
     <div class="sec-head"><div><h2 id="h-emp">{{emp_heading}}</h2><p><b>Advertise once. Reach candidates across the GreenJobs specialist network.</b> Your vacancy is automatically distributed to the most relevant environmental, ecology, renewable-energy, water, waste, wind and solar job sites.</p></div><a class="btn btn--lime" href="employers/index.html" data-ev="request_rates">Request advertising rates<span class="arw" aria-hidden="true">→</span></a></div>
     <div class="inside"><div><h3>The network</h3><ul class="inside__net">{{inside_net}}</ul></div></div>
-    <h3 class="emp__sub">{{emp_title}}</h3>
-    <p class="muted" style="margin:6px 0 18px;max-width:60ch">{{emp_sub}}</p>
-    {{employers}}
   </div>
 </section>
 

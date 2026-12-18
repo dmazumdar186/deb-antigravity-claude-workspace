@@ -371,6 +371,22 @@ def test_feed_never_overwrites_a_strategies_or_console_row(tmp_path, capsys):
     ]
 
 
+def test_flagless_feed_is_partial_and_closes_nothing(tmp_path, capsys):
+    # a feed.json without full_feed (hand-made or pre-flag) is partial: it upserts, never closes
+    _, _, sql1 = emit(tmp_path, capsys)
+    con = fresh_db()
+    con.executescript(sql1)
+    feed = json.loads((G / "feed_small.json").read_text(encoding="utf-8"))
+    feed.pop("full_feed")
+    feed["jobs"] = [j for j in feed["jobs"] if j["source_id"] != "gaia:104"]
+    p = tmp_path / "partial.json"
+    p.write_text(json.dumps(feed), encoding="utf-8")
+    code, _, sql2 = emit(tmp_path, capsys, p, "g2.sql")
+    assert code == 0
+    con.executescript(sql2)
+    assert table(con, "SELECT status FROM jobs WHERE id='ie:gaia:104'") == [("live",)]
+
+
 def test_empty_or_all_rejected_feed_is_refused(tmp_path, capsys):
     p = tmp_path / "empty.json"
     p.write_text(json.dumps({"jobs": []}), encoding="utf-8")

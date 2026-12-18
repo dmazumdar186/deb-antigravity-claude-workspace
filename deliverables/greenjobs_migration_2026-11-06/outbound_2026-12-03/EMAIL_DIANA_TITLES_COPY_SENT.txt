@@ -1,0 +1,10 @@
+(sent by the operator, 3 Dec ~11:40 UTC, thread "Re: GreenJobs: Thursday's switch...", to accounts@gaiatalent.com cc keith@gaiatalent.com, rashieda@greenjobs.ie)
+OPEN COMMITMENT: confirm in this thread when the Copy button is live (B4 promote + production browser check).
+
+Hi Diana,
+
+1. Job titles: thank you for spotting this. Some job titles came across from the old system with codes such as "&amp;" instead of "&". This is now being fixed on every job.
+2. Copying a job: not yet. Today you can reopen a closed job by giving it a new closing date. A Copy button is built and tested; I will confirm in this thread when it is live.
+3. The job at greenjobs.co.uk/uk/jobs/10000250/ was a test job from the old system's test account (Strategies) that came across with the other jobs. It is no longer on the website.
+
+I am still running tests on the new websites. If you spot anything else that looks wrong, please forward it to me and I will fix it.

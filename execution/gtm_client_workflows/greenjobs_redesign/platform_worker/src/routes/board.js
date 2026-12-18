@@ -14,13 +14,14 @@
 
 import { descriptionHtml, redactContacts, stripTags } from '../render/sanitise.js';
 import { TAXONOMY, UNVERIFIED_SOURCE, dashboardKpis, displayLocation, edition, salaryStats, sectorColor, sectorStat, tallies } from '../render/lib.js';
-import { datasetFacets, employerPage, employerSlug, gonePage, jobPage, listPage, sitemap, slim } from '../render/pages.js';
-import { err, json, SECURITY_HEADERS, todayUtc } from '../util.js';
+import { datasetFacets, employerPage, employerSlug, employersIndexSection, gonePage, homeEmployersStrip, homeRow, jobPage, listPage, sitemap, slim } from '../render/pages.js';
+import { err, json, nowIso, SECURITY_HEADERS, todayUtc } from '../util.js';
 import { boardOrigin } from '../formpage.js';
 import { renderDescription } from '../validate.js';
 import { isLive, liveWhere } from '../live.js';
 import { isOldPlatformUrl } from '../oldplatform.js';
-import { logoFor } from '../render/brand.js';
+import { employerLogo } from '../render/brand.js';
+import { r2Logo } from '../render/logo_key.js';
 
 export const PAGE_SIZE = 25;
 export const CACHE_SECONDS = 300; // edge TTL: a console write is public within 5 minutes
@@ -87,7 +88,7 @@ export function toJob(r, site, origin) {
   const hide = r.hide_contact === 1 || r.hide_contact === true;
   const text = hide ? d.text() : r.f_text != null ? r.f_text : d.text(); // search_text is unredacted: never shown when hidden
   const sectors = parseList(r.f_sectors);
-  const lg = logoFor(site, slug, r.employer_norm, r.employer);
+  const lg = employerLogo(site, slug, r.employer_norm, r.employer, r.logo_key);
   // Render-time guard: a link into the retired Strategies platform is never rendered (email mode instead).
   const link = r.apply_mode === 'link' && typeof r.apply_url === 'string' && r.apply_url.startsWith('https://') && !isOldPlatformUrl(r.apply_url);
   return {
@@ -110,10 +111,10 @@ export function toJob(r, site, origin) {
 }
 
 /** Every live, unexpired job of a site: featured first, then newest (normalise()'s sort: posted desc, then title desc). */
-export async function liveJobs(env, site, today, origin) {
+export async function liveJobs(env, site, at, origin) {
   const { results } = await env.DB.prepare(`${SELECT} WHERE j.site = ?1 AND ${liveWhere('j', '?2')} LIMIT ?3`)
-    .bind(site, today, MAX_LIVE).all();
-  const jobs = results.filter((r) => isLive(r, today)).map((r) => toJob(r, site, origin));
+    .bind(site, at, MAX_LIVE).all();
+  const jobs = results.filter((r) => isLive(r, at)).map((r) => toJob(r, site, origin));
   // featured first (GAP 7: the live search results list featured adverts first), then normalise()'s order
   jobs.sort((a, b) => (Number(b.featured) - Number(a.featured)) || (a.posted < b.posted ? 1 : a.posted > b.posted ? -1 : a.title < b.title ? 1 : a.title > b.title ? -1 : 0));
   return jobs;
@@ -139,11 +140,11 @@ export function applyFilters(jobs, f) {
 }
 
 /** Each edition's board origin (CANONICAL_ORIGIN_<SITE>) for the edition switch (UX audit M2); null entries = relative. */
-const edOrigins = (env) => ({ ie: boardOrigin(env, 'ie'), uk: boardOrigin(env, 'uk') });
+export const edOrigins = (env) => ({ ie: boardOrigin(env, 'ie'), uk: boardOrigin(env, 'uk') });
 
 export const PAGE_REFERRER_POLICY = 'strict-origin-when-cross-origin';
 
-function htmlResponse(body, status, extra = {}) {
+export function htmlResponse(body, status, extra = {}) {
   return new Response(body, {
     status,
     headers: {
@@ -201,7 +202,7 @@ export async function boardRoute(request, env, hostSite, now, ctx = null) {
   const today = todayUtc(now);
   const origin = canonicalOrigin(env, site, url);
   const indexable = env.ROBOTS_INDEX === '1';
-  const jobs = await liveJobs(env, site, today, origin);
+  const jobs = await liveJobs(env, site, nowIso(now), origin);
 
   if (kind === 'jobs' && slug) {
     const id = idOfSlug(site, slug);
@@ -239,29 +240,117 @@ export async function boardRoute(request, env, hostSite, now, ctx = null) {
   const html = listPage({
     site, today, all: jobs, shown, page: pageNo, pages, filters: { ...filters, total: matched.length, ...(kind === 'sectors' ? { sector: '' } : {}) },
     tally, canonical, indexable, heading, samePath, reqHost: url.hostname, edOrigins: edOrigins(env),
+    baseSector: kind === 'sectors' ? filters.sector : '',
   });
   return htmlResponse(html, 200);
 }
 
 // E15 / D-15: the public profile page per employer (live: /browse-jobs/<employer>/ = the name and its live jobs; the
 // company profile text from employer_profiles, migration 0011, when Strategies held one). <slug> = employerSlug(name).
-// An employer with no live job and no profile text is a 404 (nothing to show, as on the live board).
+// An employer with >= 1 live job is always a 200 (its jobs come from the live set, so a console employer created after
+// the last build has a page: P0 9 Dec, uk/chm-recruit was a 404). With no live job: 200 only when it has profile text,
+// else 404 (nothing to show, as on the live board; unchanged).
 export const EMPLOYER_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,118}[a-z0-9])?$/;
+// D1 caps a LIKE pattern at 50 bytes (SQLITE_LIMIT_LIKE_PATTERN_LENGTH): a longer one throws "LIKE or GLOB pattern too
+// complex" and the page fell back to a 522 (A2 staging-gj 10 Dec: the 9-word DHLGH name built a 61-char pattern).
+// Prefilter on the first 3 slug words, capped at 50 chars; the exact employerSlug filter below decides the match.
+export const EMPLOYER_LIKE_MAX = 50;
+export function employerLikePattern(slug) {
+  const core = slug.split('-').filter(Boolean).slice(0, 3).join('%').slice(0, EMPLOYER_LIKE_MAX - 2).replace(/%+$/, '');
+  return `%${core}%`;
+}
+// An employer staff created in the console (create-company), or a self-registration staff approved: pending = 0. A
+// pending or rejected registration (pending stays 1) is never public.
+const APPROVED_CONSOLE = `(e.source = 'console' AND EXISTS (SELECT 1 FROM employer_entitlements t WHERE t.employer_id = e.id AND t.pending = 0))`;
+export const EMPLOYER_INDEX_MAX = 500;
+export const HOME_LATEST_N = 8;
+export const HOME_EMPLOYERS_MAX = 24;
+
+/**
+ * F25 A/F/G: the site's employers from the live job set (same liveJobs, same employerSlug as employerRoute, so a count
+ * here equals the employer page's), plus approved console companies with no live job yet (site-scoped, LIMIT 500).
+ * -> { hiring: [{ name, slug, n, logo, lw, lh }] by name, waiting: [{ name, slug, n: 0, logo, lw, lh }] by name }
+ */
+export async function liveEmployers(env, site, jobs) {
+  const by = new Map();
+  for (const j of jobs) {
+    const slug = employerSlug(j.employer);
+    if (!EMPLOYER_SLUG_RE.test(slug)) continue; // its page would be a 404: never link to it
+    let e = by.get(slug);
+    if (!e) by.set(slug, (e = { name: j.employer, slug, n: 0, logo: '', lw: 0, lh: 0 }));
+    e.n += 1;
+    if (!e.logo && j.logo) Object.assign(e, { logo: j.logo, lw: j.lw, lh: j.lh });
+  }
+  const byName = (a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || (a.slug < b.slug ? -1 : 1);
+  const hiring = [...by.values()].sort(byName).slice(0, EMPLOYER_INDEX_MAX);
+  const { results } = await env.DB.prepare(
+    `SELECT e.name, e.name_norm, e.logo_key FROM employers e WHERE e.site = ?1 AND ${APPROVED_CONSOLE} ORDER BY e.name, e.id LIMIT ?2`,
+  ).bind(site, EMPLOYER_INDEX_MAX).all();
+  const waiting = [];
+  const seen = new Set(by.keys());
+  for (const r of results || []) {
+    const slug = employerSlug(r.name);
+    if (!EMPLOYER_SLUG_RE.test(slug) || seen.has(slug)) continue;
+    seen.add(slug);
+    // a staff-uploaded logo (employers.logo_key) wins over the BRAND capture, same as the employer page
+    waiting.push({ name: r.name, slug, n: 0, ...employerLogo(site, '', r.name_norm, r.name, r.logo_key) });
+  }
+  return { hiring, waiting: waiting.sort(byName).slice(0, Math.max(0, EMPLOYER_INDEX_MAX - hiring.length)) };
+}
+
+/** F25 A: the live section for the static /{site}/employers/ page (index.js injects it). Throws when D1 does. */
+export async function employersIndexHtml(env, site, now, url) {
+  const jobs = await liveJobs(env, site, nowIso(now), canonicalOrigin(env, site, url));
+  const { hiring, waiting } = await liveEmployers(env, site, jobs);
+  return employersIndexSection(site, hiring, waiting);
+}
+
+/**
+ * F25 B/G: GET /api/home?site=ie|uk: the home page's live blocks, rendered here with build_site.py's markup so a job
+ * or a company staff add after the last build shows without a rebuild (live.js inserts them; the build-time HTML
+ * stays as the no-JS / offline fallback). latest: the newest HOME_LATEST_N live jobs (posted desc, as the build's
+ * LATEST_JOBS); employers: up to HOME_EMPLOYERS_MAX employers with >= 1 live job. Edge-cached <= 300 s.
+ */
+export async function homeRoute(env, site, now, url, cors) {
+  if (site !== 'ie' && site !== 'uk') return err('invalid_site', 400, cors);
+  const today = todayUtc(now);
+  const jobs = await liveJobs(env, site, nowIso(now), canonicalOrigin(env, site, url));
+  const ed = edition(site);
+  const latest = [...jobs].sort((a, b) => (a.posted < b.posted ? 1 : a.posted > b.posted ? -1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).slice(0, HOME_LATEST_N);
+  const { hiring } = await liveEmployers(env, site, jobs);
+  const strip = hiring.slice(0, HOME_EMPLOYERS_MAX);
+  return json({
+    site, today,
+    latest: { ids: latest.map((j) => j.slug), html: latest.map((j) => homeRow(j, site, today, ed.currency)).join('') },
+    employers: { n: hiring.length, html: homeEmployersStrip(site, strip) },
+  }, 200, { ...cors, 'Cache-Control': `public, max-age=60, s-maxage=${CACHE_SECONDS}` });
+}
+
 async function employerRoute(env, site, slug, jobs, { today, origin, indexable, reqHost, edOrigins: eo }) {
   const notFound = () => htmlResponse(gonePage({ site, today, status: 404, title: '', nJobs: jobs.length, indexable, reqHost, edOrigins: eo, jobs }), 404);
   if (!EMPLOYER_SLUG_RE.test(slug)) return notFound();
-  const { results } = await env.DB.prepare(
-    `SELECT e.id, e.name, e.website, p.profile_text FROM employers e LEFT JOIN employer_profiles p ON p.employer_id = e.id
-     WHERE e.site = ?1 ORDER BY e.source = 'strategies' DESC, e.id LIMIT 5000`,
-  ).bind(site).all();
-  const rows = (results || []).filter((r) => employerSlug(r.name) === slug);
-  if (!rows.length) return notFound();
-  const name = rows[0].name;
-  const profile = (rows.find((r) => r.profile_text) || {}).profile_text || '';
   const own = jobs.filter((j) => employerSlug(j.employer) === slug);
-  if (!own.length && !profile) return notFound();
+  // Narrowed by the slug's tokens (in order; LIKE is ASCII case-insensitive, tokens are [a-z0-9] so no wildcards),
+  // not a capped full-site scan that could miss an employer created after the first 5,000 rows.
+  const { results } = await env.DB.prepare(
+    `SELECT e.id, e.name, e.name_norm, e.logo_key, p.profile_text, ${APPROVED_CONSOLE} AS listed
+     FROM employers e LEFT JOIN employer_profiles p ON p.employer_id = e.id
+     WHERE e.site = ?1 AND e.name LIKE ?2 ORDER BY e.source = 'strategies' DESC, e.id LIMIT 2000`,
+  ).bind(site, employerLikePattern(slug)).all();
+  const rows = (results || []).filter((r) => employerSlug(r.name) === slug);
+  const profile = (rows.find((r) => r.profile_text) || {}).profile_text || '';
+  // F25 E: an approved console company (staff-created, or a registration staff approved) with no live job is a 200
+  // (noindex) page, not a 404; any other employer with no live job and no profile text stays a 404.
+  const consoleRow = rows.find((r) => r.listed === 1);
+  const emptyConsole = !own.length && !profile && Boolean(consoleRow);
+  if (!own.length && !profile && !emptyConsole) return notFound();
+  const name = emptyConsole ? consoleRow.name : rows.length ? rows[0].name : own[0].employer;
+  const head = emptyConsole ? consoleRow : rows[0];
+  // the page's logo: a staff upload on any row of this name, else the BRAND capture by name (render/brand.js)
+  const upload = rows.find((r) => r2Logo(site, r.logo_key));
+  const logo = employerLogo(site, '', head ? head.name_norm : '', name, upload ? upload.logo_key : null);
   const canonical = `${origin}/${site}/employers/${slug}/`;
-  return htmlResponse(employerPage({ site, today, name, profile, jobs: own, all: jobs, canonical, indexable, reqHost, edOrigins: eo }), 200);
+  return htmlResponse(employerPage({ site, today, name, logo, profile, jobs: own, all: jobs, canonical, indexable, reqHost, edOrigins: eo, emptyConsole }), 200);
 }
 
 // GAP J16: the live boards' footer "RSS Feed" link, /jobboard/xmlfeeds/jobfeed.asp?type=RSS, same path on both boards
@@ -314,13 +403,13 @@ export function rssFeed(jobs, site, origin, today) {
 async function rssResponse(env, site, now, url) {
   const origin = canonicalOrigin(env, site, url);
   const today = todayUtc(now);
-  const jobs = await liveJobs(env, site, today, origin);
+  const jobs = await liveJobs(env, site, nowIso(now), origin);
   return new Response(rssFeed(jobs, site, origin, today), { status: 200, headers: { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': `public, max-age=60, s-maxage=${CACHE_SECONDS}`, ...SECURITY_HEADERS } });
 }
 
 async function sitemapResponse(env, site, now, url) {
   const origin = canonicalOrigin(env, site, url);
-  const jobs = await liveJobs(env, site, todayUtc(now), origin);
+  const jobs = await liveJobs(env, site, nowIso(now), origin);
   const urls = [{ loc: `${origin}/${site}/jobs/` }, ...jobs.map((j) => ({ loc: j.url, lastmod: (j.updated_at || '').slice(0, 10) }))];
   return new Response(sitemap(urls), { status: 200, headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': `public, max-age=60, s-maxage=${CACHE_SECONDS}`, ...SECURITY_HEADERS } });
 }
@@ -335,7 +424,7 @@ export async function statsRoute(env, hostSite, now, url, cors) {
   const site = url.searchParams.get('site') || hostSite;
   if (site !== 'ie' && site !== 'uk') return err('invalid_site', 400, cors);
   const today = todayUtc(now);
-  const jobs = await liveJobs(env, site, today, canonicalOrigin(env, site, url));
+  const jobs = await liveJobs(env, site, nowIso(now), canonicalOrigin(env, site, url));
   const ed = edition(site);
   const t = tallies(jobs, site);
   const salary = salaryStats(jobs, ed);
@@ -344,6 +433,9 @@ export async function statsRoute(env, hostSite, now, url, cors) {
     // live_jobs: the count the paginated /api/jobs list returns (same live filter); the release smoke compares them
     site, asof: today, taxonomy_version: TAXONOMY.version, live_jobs: jobs.length, salary, sectors, regions: t.regions,
     kpis: dashboardKpis(jobs, t.sectors, t.regions, site, today),
+    // live_ids: every live job's public slug, so the static home "Latest roles" block can drop a row staff closed
+    // after the last build (live.js dropNotLive; P0 9 Dec)
+    live_ids: jobs.map((j) => j.slug),
     measures: { applications_30d: null, alert_signups_30d: null, advertiser_enquiries_30d: null },
   }, 200, { ...cors, 'Cache-Control': `public, max-age=60, s-maxage=${CACHE_SECONDS}` });
 }
@@ -369,7 +461,7 @@ export async function boardJobsRoute(env, site, now, url, cors) {
   if (after !== null && !SLUG_RE.test(after)) return err('invalid_cursor', 400, cors);
   const text = q.get('text') !== '0';
   const today = todayUtc(now);
-  const all = await liveJobs(env, site, today, canonicalOrigin(env, site, url));
+  const all = await liveJobs(env, site, nowIso(now), canonicalOrigin(env, site, url));
   let start = 0;
   if (after !== null) {
     const i = all.findIndex((j) => j.slug === after);

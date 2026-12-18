@@ -47,11 +47,14 @@ FORBIDDEN = [
 ]
 EXEMPT_RE = re.compile(r"^(?:ie|uk)/for-keith/index\.html$")
 CSS_BUDGET = (
-    84 * 1024
-)  # 2026-11-20 r2: +2 KB for the labelled apply form, phone tap targets and the chart scroller (eye review r2 N2/m2/N7)
+    85 * 1024
+)  # 2026-11-20 r2: +2 KB for the labelled apply form, phone tap targets and the chart scroller (eye review r2 N2/m2/N7); 2026-12-03 B5.4 +1 KB: the hero B Corp link is an unshrinkable 44px flex item (the mark was squeezed to 12px)
 JS_BUDGET = (
-    136 * 1024
-)  # 2026-11-20: +7 KB for api.js (live job set + alert/newsletter sign-ups) and analytics.js (production builds); r2 +4 KB: the apply form client (eye review r2 N1/N2)
+    141 * 1024
+)  # 2026-12-13 +2 KB: request 9 specialist board logo kept across pages (main.js BOARDS) and request 2 copy fallback
+#   message, client asks of 9 and 11 Dec; production builds also carry analytics.js; 2026-12-04b +1 KB: rule A runtime guard (lib.js liveJobs on the browser's UTC date in suggest, GJData, compass,
+#   explore); 2026-12-04 +1 KB: CV required on the apply form (client check + cv_required answer) and rule A (live.js drops a
+#   home row whose closing date passed); 2026-11-20: +7 KB for api.js (live job set + alert/newsletter sign-ups) and analytics.js (production builds); r2 +4 KB: the apply form client (eye review r2 N1/N2); 2026-12-03 B5 +1 KB: saved roles sync with the signed-in account, live <title> count (panel items 9-10)
 HERO_BUDGET_FILE = 2 * 1024 * 1024  # per hero file (mp4, portrait mp4, poster)
 HERO_BUDGET_TOTAL = 6 * 1024 * 1024  # every hero file together
 HERO_REQUIRED = ("{ed}.mp4", "{ed}-m.mp4")  # plus a poster: {ed}-poster.webp|jpg
@@ -309,6 +312,11 @@ def norm_org(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", n)
 
 
+# Job pages the Worker serves (/{ed}/jobs/<slug>/ is a Worker route on every board) that a home "Latest roles" row from
+# the live export (build_site --latest-json) links although the static build has no file for them. Resolved paths.
+WORKER_PAGES: set[Path] = set()
+
+
 def validate(site: Path, jobs_by_edition: dict[str, list[dict[str, Any]]], data_by_edition: dict[str, dict[str, Any]] | None = None, dashboard_kpis: Any = None) -> list[str]:
     """Return a list of human-readable failures. Empty list means the build passes."""
     fails: list[str] = []
@@ -361,7 +369,7 @@ def validate(site: Path, jobs_by_edition: dict[str, list[dict[str, Any]]], data_
             target = page.resolve() if not path_part else (page.parent / path_part).resolve()
             if not _inside(target, site):
                 fails.append(f"{rel}: {attr}=\"{stripped}\" escapes the site root")
-            elif not target.exists():
+            elif not target.exists() and target not in WORKER_PAGES:
                 fails.append(f"{rel}: {attr}=\"{stripped}\" does not resolve to a file")
         for img in doc.images:
             src = img.get("src", "?")
@@ -577,6 +585,11 @@ def main(argv: list[str] | None = None) -> int:
     overlay_file = site / build_site.STATS_OVERLAY
     overlay = json.loads(overlay_file.read_text(encoding="utf-8")) if overlay_file.is_file() else None
     kpis = build_site.overlay_kpis(overlay) if overlay else build_site.dashboard_kpis
+    wp_file = site / build_site.WORKER_PAGES_FILE  # rule A: Latest rows from the live export link Worker-served job pages
+    WORKER_PAGES.clear()
+    if wp_file.is_file():
+        WORKER_PAGES.update((site / rel).resolve() for rel in json.loads(wp_file.read_text(encoding="utf-8"))
+                            if isinstance(rel, str) and re.fullmatch(r"(ie|uk)/jobs/[A-Za-z0-9-]+", rel))
     fails = build_site.check_built_js(site) + validate(site, {k: d["jobs"] for k, d in data_by_ed.items()}, data_by_ed, kpis)
     for line in fails[:80]:
         print(f"  - {line}", file=sys.stderr)

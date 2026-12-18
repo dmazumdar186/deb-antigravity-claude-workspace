@@ -126,7 +126,7 @@ job (Access service token), poll until public (15 min ceiling, 30 s poll), apply
 - Access (enabled 2026-11-21): Zero Trust team `prodcraft.cloudflareaccess.com`, one Access app on the staging
   admin paths, staff by email OTP, and a smoke service token whose Client ID is on `ACCESS_SERVICE_TOKEN_IDS`.
   Token values live outside the repo; export `GREENJOBS_SMOKE_ACCESS_CLIENT_ID/_SECRET` before `stage.sh --execute`.
-  CVs are attached to the application email by default (R2 storage only with `CV_STORAGE=r2`).
+  CVs are attached to the application email and, with `CV_STORAGE=r2` (every env since 4 Dec, old-site parity) and a CVS binding, also stored with the application so the employer's applicants page lists them; without a binding (staging today) attach only.
 - The staging BUILD_TOKEN secret is set on the Worker; its value is held outside the repo (pass it to smoke as
   `GREENJOBS_SMOKE_BUILD_TOKEN`).
 
@@ -171,6 +171,50 @@ run: FAIL (record `.tmp/greenjobs_release/staging-gj`): 23 pass incl. `health[ie
 77 jobs, stats = list), `export_auth`, all 12 `admin_fail_closed` probes; 1 skip (`write_flow`); 26 fail, every one
 a board check answering 522 because the Pages projects have no deployment yet.
 
+## staging-gj at prod scale (6 Dec 2026)
+
+**Data (done).** `ops/staging_synthetic_seed.py --env staging-gj --execute` loaded generated rows at production's
+row counts (read-only COUNTs on D1 `greenjobs`, 6 Dec): jobs 19,499 IE / 53,678 UK (all `closed`, as 99.7% of prod,
+so the public boards and stats are unchanged) + one job_facets and job_flags row each; employers 423 / 1,626;
+applications 24,113 / 254,248; accounts 171,527 + 180,075 account_sources. Every address is `@example.com`, every id
+carries `syn`; no production value was read or copied. 11 files, ~490 MB, loaded with `wrangler d1 execute --file`
+(D1 serves no queries while a file imports). Marker: `audit_log` action `staging.synthetic_seed`, entity_id
+`syn-v1-2026-12-06`; a re-run with the marker and 73,177 synthetic jobs present is a no-op. Re-run it after any
+fresh staging D1. Migration 0016 (`jobs_site_updated`) is applied on staging-gj; the console list SQL on this data,
+IE + UK x5 all at once straight against D1: 10/10 ok, burst 0.95 s, page 204 rows read, count 19,638 / 53,762 rows
+(covering index). Deployed + smoked at `ae400a7` (stage.sh, 6 Dec): `smoke staging-gj (full_no_access): PASS`,
+55 PASS / 2 SKIP (`write_flow`, `admin_list_concurrency`: both need the service token) / 0 FAIL; public boards
+unchanged by the synthetic rows (stats 133 IE / 81 UK = list).
+
+**Access with a service token (DONE 6 Dec, `access: board_service_token`, `smoke_mode: full`).** Access app
+`e41ed8c2…` (pages.dev `/admin`, `/api/admin` of both boards; staff OIDC IdP + PIN for people) has a Service Auth
+policy for the staging-only smoke service token. Since 15 Dec that is `greenjobs-staging-gj-github-actions`
+(client id `77fce93529c875b10d5f39cbc79dcaa9.access`, Access policy "GreenJobs staging GitHub Actions" on the
+STAGING-GJ app only, expires 15 Dec 2027); its pair lives only in the GitHub `staging-gj` environment secrets
+`GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID` / `_SECRET` and must override the env's ProdCraft `GREENJOBS_SMOKE_ACCESS_*`.
+No script rotates it (MISTAKES_LEDGER 22). The earlier token `bf831f2c…c88cef8.access` stays in Access but is no
+longer allowlisted. `[env.staging-gj]` + `[env.staging-gj-uk]` list that id
+in `ACCESS_SERVICE_TOKEN_IDS` (the Worker still limits it to `SERVICE_SCOPES`: create / read / close a job, the
+console list, the smoke sign-in hook, the CV manifest; staff routes answer 403); `ACCOUNT_DEBUG_HOOK = "1"` on IE
+only (the account flow runs on the IE board; `debugHookOn` also needs DRY_RUN + MAIL_PROVIDER none). Production's
+`ACCESS_SERVICE_TOKEN_IDS` stays `""`. `release.py` check-config: `board_service_token` needs team domain, AUD,
+staff list and exactly one `<id>.access`, goes with `smoke_mode: full`, and is refused on a production-kind or
+live-mail environment. `smoke.py`: for that kind the write flow's admin calls and the account sign-in hook go
+through the board hosts (Access is there; workers.dev keeps refusing every admin request); public reads and API
+applies stay on workers.dev; ProdCraft staging is unchanged.
+
+**Smoke full (6 Dec, 20:08 CET).** `stage.sh --execute` at `8f248ab` (code `61124c5`): `smoke staging-gj (full):
+PASS`, 63 PASS / 0 SKIP / 0 FAIL, first run. `admin_list_concurrency` 10/10 200 (IE + UK x5), burst 0.7 s
+(budget 15 s); admin create/close (email + link), job visible after 0 s, account sign-in on the IE board host, save
+job, CV upload, stored-CV apply, sign-out all pass. Record `.tmp/greenjobs_release/staging-gj/deploy_record.json`
+(+ `smoke.json`). Promote no longer needs `--accept-no-access-staging` for a staging-gj record.
+
+**Mail (unchanged, gap).** DRY_RUN=1, MAIL_PROVIDER none: `apply[email]` and `account_apply_stored_cv` pass on
+`delivery: dry_run` (recorded, never sent), so the full smoke proves no mail delivery. No test inbox the smoke can read exists (Resend's
+`delivered@resend.dev` sink accepts mail but proves no inbox placement), `debugHookOn` (smoke sign-in hook) requires
+MAIL_PROVIDER none, and the operator ruled on 2 Dec: no staging live-mail window. Real mail is first proven at the
+prod release checklist (STANDING.md rule 3).
+
 ## Placeholders to fill before the first live run
 
 `REPLACE_WORKERS_SUBDOMAIN` (environments.json + wrangler.toml), `REPLACE_WITH_STAGING_D1_ID`,
@@ -182,8 +226,40 @@ a board check answering 522 because the Pages projects have no deployment yet.
 bash execution/gtm_client_workflows/greenjobs_redesign/deploy/stage.sh
 bash execution/gtm_client_workflows/greenjobs_redesign/deploy/promote.sh --staging-record <staging deploy_record.json>
 bash execution/gtm_client_workflows/greenjobs_redesign/deploy/rollback.sh --record <deploy_record.json>
-# live: GREENJOBS_RELEASE_TARGET=<env> ... --execute (clean tree, HEAD = the sha)
+# live: CI only (below). --execute outside GitHub Actions on main / release/* exits 3.
 ```
+
+## CI-only deploys and hard gates (operator, 7 Dec 2026)
+
+Staging and production are deployed only by GitHub Actions. `release.py stage|promote --execute` refuses unless
+`GITHUB_ACTIONS=true` and `GITHUB_REF` is `refs/heads/main` or `refs/heads/release/*`; dry runs work anywhere.
+Each prevents one failure seen on 7 Dec:
+
+| Failure | Prevented by |
+|---|---|
+| (a) a stale branch's sha deployed by hand from a session | CI-only `--execute` (`ci_deploy_problem`); cd-staging checks the sha is on `origin/main` |
+| (b) two sessions deployed one staging at once | primary: `concurrency: greenjobs-deploy-<env>` (cancel-in-progress false). Secondary guard only, against runs outside that group: R2 lock `release/<env>/deploy.lock` (`release_ledger_r2.py lock/unlock`, ttl 120 min, read-back; get→put→read-back is not atomic, so it is not a mutex; an unreadable lock fails closed: lock refuses, unlock exits 1) |
+| (c) the stage chain exited 0 over a failed smoke | `smoke.py`: any SKIP in mode `full` fails; `record-smoke` exits 1 unless the smoke passed; `stage.sh` exits non-zero on either; `verify-promotable` needs 0 FAIL / 0 SKIP |
+| (d) deploy records lost with the container | every run pushes `deploy_record.json` + `smoke.json` to R2 `greenjobs-backups/release/<env>/` and `<env>/<sha>/`; promote pulls the staging pair by sha inside its `production` job (fallback: the cd-staging artifact, flagged as an `::error::`; neither = promote stops) |
+| (e) smoke Access token not the one staging-gj's policy allows | `release.py preflight --env <env>` (also run inside `stage/promote --execute`): toml pins, required secret NAMES, and the smoke client id must be in that env's `ACCESS_SERVICE_TOKEN_IDS` (reported by last 7 chars only) |
+
+cd-staging order: sha on main → preflight → lock → deploy → full smoke → record-smoke → sanity
+(`verify-promotable`) → R2 push → unlock. Promote: verify (sha on main) → `production` approval (once) → R2 pull of
+the staging record (else the cd-staging artifact as an error; neither = stop) → `verify-promotable` (0 FAIL / 0 SKIP
+for this sha) → preflight → lock → promote → read-only smoke (+canary) → automatic rollback on failure → R2 push →
+unlock. The R2 pull sits in the `production` job because the ledger token exists only in environments.
+
+Concurrency: a running deploy is never cancelled, but GitHub keeps only ONE pending run per group; a newer run
+replaces (cancels) the pending one. Acceptable: each newer main sha contains the older ones, so cd-staging ships
+the skipped sha's changes with the newer one; for promote, re-dispatch the sha you want if yours was replaced.
+
+Target staging: repository variable `GREENJOBS_STAGING_ENV` (`staging` default, or `staging-gj`); the GitHub
+environment of that name holds its secrets, so each environment's `GREENJOBS_SMOKE_ACCESS_CLIENT_ID/_SECRET` is
+its own service token. Extra secrets: `GREENJOBS_LEDGER_R2_API_TOKEN` (R2 read/write on `greenjobs-backups` in
+GreenJobs' account; in both `staging*` and `production` environments, never repository-level, so only jobs with an
+`environment:` can use it); for `staging-gj`:
+`GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN`, `GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID`,
+`GREENJOBS_SMOKE_ACCESS_CLIENT_ID/_SECRET` (the `…c88cef8` token), `GREENJOBS_STAGING_BUILD_TOKEN`.
 
 ## Board figures from /api/stats (staging, 2026-11-20)
 
@@ -195,8 +271,9 @@ uk=...`; the build writes those values into every `data-stat` slot and the dashb
 (after validation, before `_headers`, so the CSP hashes cover the final HTML). The no-JS page then shows what
 the live scripts show, and smoke `stats_parity` re-checks every marked figure. A figure that changes after the
 deploy (a job closes, the date rolls over) fails the next smoke until the next deploy: the static fallback is
-stale then, which is what the check is for. Production keeps `board_stats_from_api: false` (no behaviour
-change); decide at go-live whether its boards take the same step.
+stale then, which is what the check is for. Production takes the same step since B5.3 (3 Dec 2026: the raw
+HTML title said 168 / 92 live while the list showed 106 / 84): `board_stats_from_api: true` with `stats_base`
+= the www origins, read right after the Worker deploy.
 
 ## Retired staging Pages projects (2026-11-21)
 
@@ -359,3 +436,18 @@ deployed.
   `mail.greenjobs.co.uk` are the existing mail-server hosts (A 185.43.232.13; `mail.greenjobs.co.uk` is the .co.uk
   MX). `MAIL_FROM`, `LIST_FROM_IE`, `LIST_FROM_UK` (e.g. `GreenJobs.ie <alerts@send.greenjobs.ie>`) are checked by
   `release.py check-config`: any other sender domain fails the release. CUTOVER_RUNBOOK T-2 carries the DNS step.
+
+## Release branches (release/*, operator approval 14 Dec 2026)
+
+Completed fixes can ship from a `release/<name>` branch without shipping unrelated work on main.
+
+1. Authorize on main first. `deploy/release_branches.json` on main lists the branch and the EXACT 40-hex shas allowed to
+   deploy (`{"releases": {"release/<name>": ["<sha>"]}}`). Pinning the sha is the review of everything the branch
+   controls: its own `greenjobs_ci.yml`, tests and `platform_worker/package-lock.json`.
+2. Push the branch. greenjobs-ci runs from the branch; greenjobs-cd-staging (always main's YAML) runs the `authorize`
+   job (no secrets, no deploy queue), then the staging deploy and full smoke for that sha.
+3. Promote from main with `release_branch=release/<name>` and `sha=<sha>`. The verify step runs
+   `release_branch_gate.py` from main: branch allowlisted, sha authorized and on the branch, and the 11 release-tooling
+   files identical to main. Production environment approval, the R2 deploy lock and automatic rollback are unchanged.
+4. Staging is shared: main and release/* use one concurrency group and one staging database; evidence is keyed by sha.
+5. After the production release, reconcile the fixes forward into main by a normal PR.

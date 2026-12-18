@@ -94,11 +94,11 @@ test('d: an allow-listed service token runs the smoke flow: create, read back, c
   assert.deepEqual(actors, [`service:${SVC}`]);
 });
 
-test('d: service tokens are scoped: console, list, edit, review, newsletter and employer paths are 403', async () => {
+test('d: service tokens are scoped: console, edit, review, newsletter and employer paths are 403', async () => {
   const w = await makeWorld({ ACCESS_SERVICE_TOKEN_IDS: SVC, NEWSLETTER_ENABLED: '1', EMPLOYER_POSTING_ENABLED: '1' });
   seedJob(w, { id: 'ie:strat:777' });
   const denied = [
-    ['GET', '/admin/'], ['GET', '/api/admin/jobs'], ['GET', '/api/admin/review'], ['GET', '/admin/review'],
+    ['GET', '/admin/'], ['GET', '/api/admin/review'], ['GET', '/admin/review'],
     ['PUT', '/api/admin/jobs/ie:strat:777', { version: 1, title: 'Hijacked title' }], ['GET', '/api/admin/newsletters'],
     ['GET', '/api/admin/list-measures'], ['POST', '/api/admin/review/ie:strat:777/approve', {}],
   ];
@@ -106,6 +106,9 @@ test('d: service tokens are scoped: console, list, edit, review, newsletter and 
     const r = await w.fetch(await adminRequest(m, p, { body, claims: svcClaims() }));
     assert.equal(r.status, 403, `${m} ${p}`);
   }
+  // the console list is read-only for the smoke's admin_list_concurrency check (6 Dec)
+  const list = await w.fetch(await adminRequest('GET', '/api/admin/jobs?limit=50&offset=0&q=&status=&employer=', { claims: svcClaims() }));
+  assert.equal(list.status, 200);
   const emp = await w.fetch(await adminRequest('GET', '/api/employer/jobs', { claims: svcClaims() }));
   assert.equal(emp.status, 403);
   assert.equal(w.db.q("SELECT title FROM jobs WHERE id='ie:strat:777'")[0].title, 'Senior Wind Engineer');
@@ -153,9 +156,10 @@ test('d: /api/admin/import accepts a service token or a staff JWT as well as BUI
 test('d: the service scope is exactly the smoke paths (unit)', async () => {
   const { serviceAllowed } = await workerModule('index.js');
   assert.equal(serviceAllowed('POST', '/api/admin/jobs'), true);
+  assert.equal(serviceAllowed('GET', '/api/admin/jobs'), true); // smoke admin_list_concurrency (read-only console list)
   assert.equal(serviceAllowed('GET', '/api/admin/jobs/ie:gj:1'), true);
   assert.equal(serviceAllowed('POST', '/api/admin/jobs/ie:gj:1/close'), true);
-  for (const [m, p] of [['GET', '/api/admin/jobs'], ['PUT', '/api/admin/jobs/ie:gj:1'], ['GET', '/admin/'], ['POST', '/api/admin/review/x/approve'], ['POST', '/api/admin/newsletters']]) {
+  for (const [m, p] of [['PUT', '/api/admin/jobs/ie:gj:1'], ['GET', '/admin/'], ['POST', '/api/admin/review/x/approve'], ['POST', '/api/admin/newsletters']]) {
     assert.equal(serviceAllowed(m, p), false, `${m} ${p}`);
   }
 });

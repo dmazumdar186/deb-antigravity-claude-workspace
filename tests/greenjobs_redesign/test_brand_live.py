@@ -52,9 +52,13 @@ def test_manifest_complete_and_hash_true():
         data = (SRC / rel).read_bytes()
         assert hashlib.sha256(data).hexdigest() == meta["sha256"], rel
         assert meta["w"] > 0 and meta["h"] > 0, rel
+        # captured from the live boards, or (4 Dec, the Strategies host unreachable) from the employer's own site
         assert re.match(
             r"^https://www\.greenjobs\.(ie|co\.uk)/jobboard/public/510[45]/(clientlogos|banners)/",
             meta["source"],
+        ) or (meta.get("page") and meta["source"].startswith("https://") and rel.startswith("assets/logos/Logo_")) or (
+            # 4 Dec: a client logo sent by email (Rashieda Ely), the original file's sha256 kept
+            meta["source"].startswith("client email, ") and re.fullmatch(r"[0-9a-f]{64}", meta["original"]["sha256"])
         ), rel
     for ed in ("ie", "uk"):
         s = BRAND["sites"][ed]
@@ -182,8 +186,13 @@ def test_every_banner_slot_renders_with_its_link(site):
                         ed,
                         "",
                     )
+                    # operator 3 Dec 2026: a Featured Employers tile stays on GreenJobs (the board's employer search),
+                    # live roles or not; never the employer's own site
+                    if slot == "featured":
+                        assert href.endswith(f"{ed}/jobs/index.html?q=" + bs.quote(b["alt"])), (b["alt"], href)
+                        assert not href.startswith(("https://", "http://")), href
                     # eye r5 R5-3: the employer's search only while it has live roles, else the advertiser's own site
-                    if (
+                    elif (
                         b["href_rule"] == "employer_search"
                         and bs.name_norm(b["alt"]) in live
                     ):
@@ -295,3 +304,66 @@ def test_banner_shows_before_its_end_date_and_hides_after():
     phases = bs.banner_phases(brand, "ie", "/")
     assert [p["until"] for p in phases] == ["2028-01-01T00:00:00Z", ""]
     assert img in phases[0]["banner_top"] and img not in phases[1]["banner_top"]
+
+
+def test_featured_tile_never_off_site():
+    """Operator 3 Dec 2026: a Featured Employers tile with no live roles links to the board's employer search, not the
+    employer's own website; the leaderboards keep the advertiser's site (paid ads)."""
+    brand = {
+        "sites": {"ie": {"banners": {
+            "top": [{"id": "t1", "file": "x.png", "alt": "Acme Energy", "website": "https://acme.example/"}],
+            "featured": [{"id": "f1", "file": "x.png", "alt": "Acme Energy", "website": "https://acme.example/", "href_rule": "employer_search"},
+                         {"id": "f2", "file": "x.png", "alt": "Beta & Co", "website": "https://beta.example/"}],
+        }}},
+        "files": {"assets/banners/x.png": {"w": 120, "h": 60}},
+    }
+    out = bs.banner_slots(brand, "ie", "/", live_norms=frozenset())
+    tiles = re.findall(r'<a class="ad ad--fea" href="([^"]+)"', out["banner_fea"])
+    assert [unescape(h) for h in tiles] == ["/ie/jobs/index.html?q=Acme%20Energy", "/ie/jobs/index.html?q=Beta%20%26%20Co"]
+    assert 'href="https://acme.example/"' in out["banner_top"]
+
+
+LINKEDIN_GROUP = "https://www.linkedin.com/groups/2052280/"  # the live boards' own LinkedIn tile (brand_live.json)
+LINKEDIN = "https://www.linkedin.com/company/365837"  # Rashieda, 11 Dec 2026: the footer links the company page
+
+
+def test_footer_links_linkedin_on_both_editions(site):
+    """GRE-10 (ticket 179), changed by Rashieda on 11 Dec 2026: the static footer links the GreenJobs LinkedIn company
+    page on IE and UK, and no other LinkedIn URL (the group stays only as the boards' own tile). The Worker side: tests/greenjobs_redesign/platform/footer_linkedin.test.mjs."""
+    for ed in ("ie", "uk"):
+        tiles = [b["href"] for slot in BRAND["sites"][ed]["banners"].values() for b in slot
+                 if b.get("href_rule") == "social_profile" and "linkedin.com" in b.get("href", "")]
+        assert tiles == [LINKEDIN_GROUP], ed
+        assert [u for u in bs.social_links(SRC, ed) if "linkedin" in u] == [LINKEDIN], ed
+        for page in ("index.html", "employers/index.html", "jobs/index.html"):
+            html = (site / ed / page).read_text(encoding="utf-8")
+            social = re.search(r'<div class="ftr__social">(.*?)</div>', html, re.S)
+            assert social, (ed, page)
+            links = re.findall(r'href="([^"]+)"', social.group(1))
+            assert [u for u in links if "linkedin" in u] == [LINKEDIN], (ed, page, links)
+            assert 2 <= len(links) <= 4, (ed, page, links)
+
+
+def test_employer_mailto_links_show_the_address_with_a_copy_button(site):
+    """GRE-9 (ticket 178): "Request advertising rates" and "Email your job details" keep their mailto and show the
+    address as text with a Copy button next to each; the copy runs from main.js (no inline script, CSP 'self')."""
+    for ed in ("ie", "uk"):
+        html = (site / ed / "employers" / "index.html").read_text(encoding="utf-8")
+        groups = re.findall(r'<span class="mailcopy">(.*?</button>)</span>', html, re.S)
+        kinds = [("rates" if "Advertising%20rates" in g else "details" if "Job%20posting" in g else "?") for g in groups]
+        assert kinds.count("details") == 1 and kinds.count("rates") >= 2 and "?" not in kinds, (ed, kinds)
+        for g in groups:
+            to = re.search(r'href="mailto:([^"?]+)\?subject=', g).group(1)
+            assert "@" in to, g
+            assert f'<span class="mailcopy__to">{to}</span>' in g, g
+            assert f'<button type="button" class="mailcopy__btn" data-copy="{to}">Copy email address</button>' in g, g
+            # Rashieda 11 Dec 2026: a webmail route for Gmail / Google Workspace users, same address and subject.
+            subj = re.search(r'href="mailto:[^"?]+\?subject=([^"]+)"', g).group(1)
+            gm = f'href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to={to}&amp;su={subj}" target="_blank" rel="noopener"'
+            assert g.count(gm) == 1 and "Open in Gmail" in g, g
+        assert "onclick" not in html and html.count("<script>") <= 1, ed  # CSP: the one hashed inline script only
+    js = (site / "js" / "main.js").read_text(encoding="utf-8")
+    assert "[data-copy]" in js and "clipboard" in js
+    assert "Email address copied: " in js and "Could not copy. The address is " in js  # both outcomes are announced
+    handler = js.split("[data-copy]")[1].split("else no();")[0]
+    assert "blur" not in handler and "visibilitychange" not in handler and "setTimeout" not in handler  # no guessing whether a mail app opened

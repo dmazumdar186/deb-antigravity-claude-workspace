@@ -39,19 +39,25 @@ test('GET /api/jobs lists only live, unexpired jobs in the data/jobs.json shape'
   const data = await body(await w.fetch(get('greenjobs.ie', '/api/jobs')));
   assert.equal(data.today, '2026-11-07');
   assert.deepEqual(data.jobs.map((j) => j.id).sort(), ['ie:strat:1', 'ie:strat:5', 'ie:strat:6']);
-  assert.deepEqual(Object.keys(data.jobs[0]).sort(), ['closing', 'employer', 'id', 'location', 'posted', 'sal_text', 'sectors', 'summary', 'title', 'type']);
+  assert.deepEqual(Object.keys(data.jobs[0]).sort(), ['closing', 'employer', 'id', 'location', 'posted', 'region', 'regions', 'sal_text', 'sectors', 'summary', 'title', 'type']);
   const j = data.jobs.find((x) => x.id === 'ie:strat:1');
   assert.deepEqual(j.sectors, ['Wind']);
   assert.equal(j.employer, 'Acme Renewables Ltd');
   assert.equal(j.closing, '2026-12-31');
 });
 
-test('GET /api/jobs/:id: live 200 with escaped description, closed 410, draft 404, traversal 400, cross-site 404', async () => {
+test('GET /api/jobs/:id: live 200 with sanitised description, closed 410, draft 404, traversal 400, cross-site 404', async () => {
   const w = await makeWorld();
   seedJob(w, { id: 'ie:strat:1', description: '<img src=x onerror=alert(1)> plenty of words here' });
   seedJob(w, { id: 'ie:strat:2', status: 'closed' });
   const r = await body(await w.fetch(get('greenjobs.ie', '/api/jobs/ie:strat:1')));
-  assert.ok(r.description_html.startsWith('<p>&lt;img'));
+  assert.ok(!/<img|<script/i.test(r.description_html), 'hostile markup never rendered as a tag (escaped as text)');
+  assert.ok(r.description_html.includes('plenty of words here'));
+  // GRE-5: editor-saved HTML comes back as clean markup, not escaped tags
+  seedJob(w, { id: 'ie:strat:4', description: '<p>We need a <b>wind</b> engineer.</p><ul><li>Cork</li><li>Hybrid</li></ul><p><a href="javascript:alert(1)">x</a></p>' });
+  const e = await body(await w.fetch(get('greenjobs.ie', '/api/jobs/ie:strat:4')));
+  assert.ok(e.description_html.includes('<b>wind</b>') && e.description_html.includes('<li>Cork</li>'), e.description_html);
+  assert.ok(!e.description_html.includes('&lt;p&gt;') && !/javascript:/i.test(e.description_html), e.description_html);
   assert.equal(r.apply_mode, 'email');
   assert.equal(r.apply_url, null);
   assert.equal('apply_email' in r, false);
@@ -274,7 +280,7 @@ test('dry run is the default: zero transport calls and zero ledger spend', async
 });
 
 test('live only with DRY_RUN=0 AND LIVE_CONFIRM=send-applications: one send, one ledger row, daily cap', async () => {
-  const w = await makeWorld({ DRY_RUN: '0', LIVE_CONFIRM: 'send-applications', MAIL_DAILY_CAP: '1' });
+  const w = await makeWorld({ DRY_RUN: '0', LIVE_CONFIRM: 'send-applications', MAIL_DAILY_CAP: '1', CV_STORAGE: 'r2' });
   seedJob(w, { id: 'ie:strat:1', title: 'Wind\r\nBcc: evil@example.com' });
   seedJob(w, { id: 'ie:strat:2' });
   const r = await w.fetch(applyRequest({ job_id: 'ie:strat:1', cover_note: 'Hello' }, { cv: PDF_BYTES }));

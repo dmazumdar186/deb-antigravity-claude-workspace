@@ -10,7 +10,9 @@
     "CLAUDE_MEM_TIER_SIMPLE_MODEL": "claude-sonnet-5-5",
     "CLAUDE_MEM_TIER_FAST_MODEL": "claude-sonnet-5-5",
     "CLAUDE_MEM_TIER_SMART_MODEL": "claude-sonnet-5-5",
-    "CLAUDE_MEM_WORK_VIEW_CLAUDE_MODEL": "claude-sonnet-5-5"
+    "CLAUDE_MEM_WORK_VIEW_CLAUDE_MODEL": "claude-sonnet-5-5",
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "200000",
+    "HANDOFF_TOKENS": "170000"
   },
   "autoMemoryEnabled": true,
   "extraKnownMarketplaces": {
@@ -203,6 +205,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "mcp__claude-code-remote__send_later|ScheduleWakeup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/cache_warm_wake.py\"",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -303,6 +315,15 @@
             "timeout": 60
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/context-handoff.sh\" stop",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SubagentStop": [
@@ -349,6 +370,34 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/brain.sh\" prompt",
             "timeout": 8
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/greenjobs-context.sh\""
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/context-handoff.sh\"",
+            "timeout": 8
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/pre-compact.sh\"",
+            "timeout": 5
           }
         ]
       }

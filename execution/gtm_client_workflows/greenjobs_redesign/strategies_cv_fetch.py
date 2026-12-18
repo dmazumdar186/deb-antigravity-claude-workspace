@@ -8,7 +8,8 @@ description: Streams the file behind Strategies' CV link into this run's gj_run_
   <site>/_unmatched/ so nothing is lost, and it is counted. The run folder is deleted afterwards on every exit path.
   Dry run by default: it checks the arguments and prints the plan, with no network and no file written.
 inputs: --url (https; http only for localhost; file:// only inside the run folder or a test fixture), --site ie|uk,
-  --live, --r2 (required with --live), --r2-prefix (default cv_inbox), --member ID|EMAIL (a single non-zip file);
+  --live, --r2 (required with --live), --r2-prefix (default cv_inbox), --member ID|EMAIL (a single non-zip file),
+  --progress-every N (default 500; resume: keys already in R2 with the same size are skipped);
   the zip password from env GJ_CV_ZIP_PASSWORD or --password-stdin (never an argument; ZipCrypto zips; AES refused);
   R2 env as for strategies_export_bot.py (R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ENDPOINT or
   CLOUDFLARE_ACCOUNT_ID); the signed-DPA marker .tmp/greenjobs_dpa_signed.json for --live.
@@ -30,6 +31,7 @@ import re
 import shutil
 import sys
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -49,13 +51,27 @@ import dpa_guard  # noqa: E402
 import strategies_export_bot as bot  # noqa: E402  (its R2 client and redacting Out)
 
 EXIT_OK, EXIT_USAGE, EXIT_DATA, EXIT_TRANSPORT = 0, 2, 3, 5
-MAX_DOWNLOAD = 4 * 1024**3  # 4 GiB: the whole CV archive of one site
+MAX_DOWNLOAD = 12 * 1024**3  # 12 GiB: one site archive (5105.zip = 7.7 GiB, 7 Dec)
 MAX_FILE = 25 * 1024**2  # one CV
 MAX_MEMBERS = 200_000
-CV_EXT = {".pdf", ".doc", ".docx", ".rtf", ".odt", ".txt"}
+# .wps (MS Works), .htm/.html (CV saved as a web page) and .dotx (Word template) were in the 7 Dec UK zip: 29 files
+# the first list dropped. Any document type a member could have uploaded is kept; staff sort the odd ones by hand.
+CV_EXT = {".pdf", ".doc", ".docx", ".rtf", ".odt", ".txt", ".wps", ".htm", ".html", ".dotx"}
+# Never store a member file as something a browser renders (stored XSS if R2 ever serves it inline).
+NO_RENDER = {".htm", ".html"}
 ID_RE = re.compile(r"^[0-9]{1,12}$")
 EMAIL_RE = re.compile(r"^[^\s@/\\]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$")
 SITES = ("ie", "uk")
+
+
+def already_stored(obj: dict | None, f: Path) -> bool:
+    """Size must match; a single-part ETag (32 hex) must also equal the local MD5."""
+    if not obj or obj["size"] != f.stat().st_size:
+        return False
+    etag = (obj.get("etag") or "").strip('"').lower()
+    if re.fullmatch(r"[0-9a-f]{32}", etag):
+        return etag == hashlib.md5(f.read_bytes()).hexdigest()
+    return True
 
 
 class DataError(Exception):
@@ -195,8 +211,14 @@ def run(a: argparse.Namespace, out: bot.Out) -> int:
             one.parent.mkdir(parents=True)
             dl.rename(one)
             files, base = [one], d / "x"
-        matched = unmatched = size = 0
-        for f in files:
+        # Resume by key: list what is already in R2 for this site once (paginated), then skip any key already
+        # stored with the same size, so a re-run after an interruption uploads only what is missing.
+        existing = {o["rel"]: o for o in r2.list_objects(f"{a.site}/")}
+        matched = unmatched = size = skipped = failed = 0
+        every = max(1, a.progress_every)
+
+        def one(f: Path) -> tuple[str, bool, int]:
+            """Upload one file; returns (status, keyed_by_member, bytes)."""
             parts = list(f.relative_to(base).parts)
             m = member_of(parts, a.site)
             rel = (
@@ -204,16 +226,42 @@ def run(a: argparse.Namespace, out: bot.Out) -> int:
                 if m
                 else f"{a.site}/_unmatched/{hashlib.sha256('/'.join(parts).encode()).hexdigest()[:12]}{f.suffix.lower()}"
             )
+            if already_stored(existing.get(rel), f):  # already uploaded (resume / idempotent re-run)
+                return "skipped", bool(m), 0
             body = f.read_bytes()
-            ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
-            r2.put_file(rel, f, hashlib.sha256(body).hexdigest(), ctype)
-            matched += bool(m)
-            unmatched += not m
-            size += len(body)
+            digest = hashlib.sha256(body).hexdigest()
+            ctype = (
+                "application/octet-stream"
+                if f.suffix.lower() in NO_RENDER
+                else mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+            )
+            try:
+                r2.put_file(rel, f, digest, ctype)
+            except bot.TransportError:  # counted and reported; the re-run resumes it
+                return "failed", bool(m), 0
+            return "ok", bool(m), len(body)
+
+        # Uploads run in parallel (--workers); R2 calls are stateless requests with their own retries.
+        with ThreadPoolExecutor(max_workers=max(1, a.workers)) as pool:
+            for idx, (status, keyed, n) in enumerate(pool.map(one, files), 1):
+                if status == "skipped":
+                    skipped += 1
+                elif status == "failed":
+                    failed += 1
+                else:
+                    matched += keyed
+                    unmatched += not keyed
+                    size += n
+                if idx % every == 0:
+                    out.say(f"progress {a.site}: {idx}/{len(files)} done, {skipped} skipped, {failed} failed, {size} bytes")
         out.say(
             f"{a.site}: {len(files)} CV file(s), {size} bytes uploaded to R2 {a.r2_prefix}/{a.site}/: "
-            f"{matched} keyed by member, {unmatched} under _unmatched/ (staff match them by hand)"
+            f"{matched} keyed by member, {unmatched} under _unmatched/ (staff match them by hand), "
+            f"{skipped} already in R2 (skipped), {failed} failed"
         )
+        if failed:
+            out.say(f"FAIL (transport): {failed} upload(s) failed; re-run the same command to resume")
+            return EXIT_TRANSPORT
     return EXIT_OK
 
 
@@ -227,6 +275,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--r2", action="store_true")
     ap.add_argument("--r2-prefix", default="cv_inbox")
     ap.add_argument("--member")
+    ap.add_argument("--workers", type=int, default=8, help="parallel R2 uploads (default 8)")
+    ap.add_argument("--progress-every", type=int, default=500, help="log a progress line every N files")
     ap.add_argument("--password-stdin", action="store_true",
                     help="read the zip password from stdin (one line); else env GJ_CV_ZIP_PASSWORD. Never an argument")
     a = ap.parse_args(argv)

@@ -108,7 +108,7 @@ def test_reconcile_counts_legacy_pending_recruiters_granted(tmp_path):
 def _cv_args(cv_dir: Path, extra: list[str] | None = None) -> list[str]:
     a = list(T.IE_ARGS)
     a[a.index("--cv-dir") + 1] = str(cv_dir)
-    return a + (extra or [])
+    return a + ["--skip-cross-site-gate"] + (extra or [])  # single-site fixture; not a cross-site test
 
 
 def test_cv_never_linked_by_bare_file_name(tmp_path):

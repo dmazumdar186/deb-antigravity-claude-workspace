@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -154,13 +155,13 @@ def call_claude_print(prompt: str, model: str = DEFAULT_MODEL, timeout: int = 36
     for attempt in range(retries + 1):
         try:
             r = subprocess.run(
-                ["claude", "--print", "--model", model],
+                # full path (claude.cmd on Windows via PATHEXT) instead of shell=True: no shell parsing of --model
+                [shutil.which("claude") or "claude", "--print", "--model", model],
                 input=prompt,
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                shell=True,
                 timeout=timeout,
             )
             if r.returncode != 0:
@@ -168,8 +169,15 @@ def call_claude_print(prompt: str, model: str = DEFAULT_MODEL, timeout: int = 36
                 continue  # retry on non-zero too
             return r.stdout
         except subprocess.TimeoutExpired:
-            last_err = f"subprocess.TimeoutExpired after {timeout}s (attempt {attempt+1})"
+            last_err = (
+                f"subprocess.TimeoutExpired after {timeout}s (attempt {attempt+1})"
+            )
             continue
+        except (
+            OSError
+        ) as exc:  # claude not on PATH: same RuntimeError contract as the old shell exit 127
+            last_err = f"launch failed: {exc}"
+            break
     raise RuntimeError(f"claude --print failed after {retries+1} attempts: {last_err}")
 
 

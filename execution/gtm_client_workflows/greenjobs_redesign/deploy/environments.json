@@ -23,7 +23,7 @@
       "_extra_workers_note": "A workers.dev host is per script, so UK gets a second deployment of the same Worker (wrangler [env.staging-uk]: same D1, HOST_SITE_MAP -> uk, no cron, no Access app). release.py deploys it right after the primary; check-config pins it. Staging only.",
       "d1": "greenjobs-staging",
       "r2": "",
-      "_r2_note": "R2 is not enabled on our account yet (API code 10042): staging runs without CV storage. CVs are not stored anywhere (eye r3 R3-1): the Worker validates the CV and attaches it to the application mail (CV_STORAGE=attach, the default in every env); DRY_RUN logs its metadata only. Storing CVs in R2 needs CV_STORAGE=r2 plus a bucket here and the wrangler binding.",
+      "_r2_note": "R2 is not enabled on our account yet (API code 10042): staging runs without CV storage. CVs are not stored anywhere (eye r3 R3-1): the Worker validates the CV and attaches it to the application mail (CV_STORAGE=r2 in every env since 4 Dec degrades to attach where no CVS binding exists; production stores it in greenjobs-cvs too); DRY_RUN logs its metadata only. Storing CVs in R2 needs CV_STORAGE=r2 plus a bucket here and the wrangler binding.",
       "backup_bucket": "",
       "pages": {
         "ie": "greenjobs-stg-ie",
@@ -62,7 +62,7 @@
     },
     "staging-gj": {
       "kind": "staging",
-      "_doc": "Staging in GreenJobs' OWN Cloudflare account (2026-11-30), so the switch-day promote needs nothing from ProdCraft's account. Same code, pins and seed as `staging`; workers.dev + pages.dev hosts only (no route, no custom domain, no DNS). Access: access=board_otp (see _access_note; was none until 2 Dec), the smoke runs full_no_access (admin write flow SKIPPED, admin fail-closed probes required) and promote accepts that record only with --accept-no-access-staging. ENVIRONMENTS.md 'Staging in GreenJobs' account'.",
+      "_doc": "Staging in GreenJobs' OWN Cloudflare account (2026-11-30), so the switch-day promote needs nothing from ProdCraft's account. Same code, pins and seed as `staging`; workers.dev + pages.dev hosts only (no route, no custom domain, no DNS). Access: access=board_service_token since 6 Dec (see _access_note; board_otp 2-6 Dec, none before): the smoke runs full (admin write flow, account sign-in hook and console-list load check through the board hosts, where Access is). ENVIRONMENTS.md 'Staging in GreenJobs' account' and 'staging-gj at prod scale'.",
       "wrangler_env": "staging-gj",
       "worker": "greenjobs-platform-staging",
       "extra_workers": [
@@ -73,7 +73,7 @@
         }
       ],
       "d1": "greenjobs-staging",
-      "r2": "",
+      "r2": "greenjobs-cvs-staging",
       "backup_bucket": "",
       "pages": {
         "ie": "greenjobs-gj-stg-ie",
@@ -95,8 +95,8 @@
       "_account_id_note": "GreenJobs' account (the one production uses): release.py --execute refuses unless the account env var equals this id; no name here collides with production's (Worker greenjobs-platform, D1 greenjobs, Pages greenjobs-ie/uk).",
       "account_id_env": "GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID",
       "api_token_env": "GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN",
-      "access": "board_otp",
-      "_access_note": "2 Dec 2026: staging-only Access app 'GreenJobs staff console STAGING-GJ (staging only)' (id e41ed8c2-2168-4feb-b476-99c37f7d604b, One-time PIN only, policy = the operator) on the two pages.dev board hosts' /admin and /api/admin paths; nothing in front of the workers.dev hosts, where the Worker's own JWT check refuses every admin request (the smoke's fail-closed probes run there). No service token on this account, so the smoke stays full_no_access. Production's Access app is separate and untouched.",
+      "access": "board_service_token",
+      "_access_note": "staging-only Access app 'GreenJobs staff console STAGING-GJ (staging only)' (id e41ed8c2-2168-4feb-b476-99c37f7d604b) on the two pages.dev board hosts' /admin and /api/admin paths: staff IdP + One-time PIN for people (2 Dec) and, since 6 Dec, a Service Auth policy for the staging smoke service token; since 15 Dec that is the dedicated token 'greenjobs-staging-gj-github-actions' (client id 77fce93529c875b10d5f39cbc79dcaa9.access, policy 'GreenJobs staging GitHub Actions', expires 15 Dec 2027), whose pair lives only in the GitHub staging-gj environment secrets GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID/_SECRET (never ProdCraft's token; never rotated by scripts). The earlier token bf831f2c...c88cef8.access and its policy remain in Access but are no longer allowlisted. The Worker lists that id in ACCESS_SERVICE_TOKEN_IDS (staging-gj + staging-gj-uk only) and limits it to SERVICE_SCOPES. Nothing in front of the workers.dev hosts, where the Worker refuses every admin request. Production's Access app is separate and untouched.",
       "require_dry_run": true,
       "seed_public_jobs": true,
       "robots_index": false,
@@ -106,7 +106,7 @@
         "uk": "https://greenjobs-platform-staging-uk.greenjobs.workers.dev"
       },
       "analytics": "off",
-      "smoke_mode": "full_no_access",
+      "smoke_mode": "full",
       "board_stats_from_api": true
     },
     "production": {
@@ -139,8 +139,22 @@
       },
       "analytics": "production",
       "smoke_mode": "read_only",
-      "board_stats_from_api": false,
-      "kind": "production"
+      "board_stats_from_api": true,
+      "stats_base": {
+        "ie": "https://www.greenjobs.ie",
+        "uk": "https://www.greenjobs.co.uk"
+      },
+      "kind": "production",
+      "smoke_origins": {
+        "board_urls": {
+          "ie": "https://www.greenjobs.ie",
+          "uk": "https://www.greenjobs.co.uk"
+        },
+        "worker_urls": {
+          "ie": "https://www.greenjobs.ie",
+          "uk": "https://www.greenjobs.co.uk"
+        }
+      }
     }
   },
   "smoke": {
@@ -176,6 +190,12 @@
         "x-frame-options",
         "referrer-policy"
       ]
+    },
+    "admin_list_concurrency": {
+      "_doc": "6 Dec P0 class: the console list (exact console query) on IE + UK at once, x rounds, service token; all 200 inside budget_s (smoke.py check_admin_list_concurrency).",
+      "path": "/api/admin/jobs?limit=50&offset=0&q=&status=&employer=",
+      "rounds": 5,
+      "budget_s": 15
     }
   },
   "staging": {

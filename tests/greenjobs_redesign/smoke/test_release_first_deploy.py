@@ -28,6 +28,7 @@ from test_release import (
     mk,
     no_toml_placeholders,
     resolved,
+    seed_stored_lkg,
     staging_pass,
 )  # noqa: E402,F401
 
@@ -102,6 +103,7 @@ def test_first_promote_records_first_deploy_and_deploys(
     cfg, tmp_path, no_toml_placeholders
 ):
     rel, fake = mk(resolved(cfg), "production", tmp_path, FirstDeployCF(pending=""))
+    seed_stored_lkg(rel, fake)
     rec = rel.promote(staging_pass(), allow_destructive=False)
     assert rec["status"] == "deployed" and rec["worker_version_id"] == V_NEW
     assert rec["previous"]["worker_version_id"] is None
@@ -112,7 +114,8 @@ def test_first_promote_records_first_deploy_and_deploys(
 def test_promote_with_an_existing_worker_is_not_first_deploy(
     cfg, tmp_path, no_toml_placeholders
 ):
-    rel, _ = mk(resolved(cfg), "production", tmp_path, FakeCF(pending=""))
+    rel, fake = mk(resolved(cfg), "production", tmp_path, FakeCF(pending=""))
+    seed_stored_lkg(rel, fake)
     rec = rel.promote(staging_pass(), allow_destructive=False)
     assert (
         rec["previous"]["first_deploy"] is False
@@ -206,8 +209,12 @@ def test_unroute_removes_only_our_routes_on_both_zones_and_is_idempotent(
     rec = deployed_record()
     rec["previous"].update(worker_version_id=None, first_deploy=True)
     out = rel.unroute(rec)
+    # 62 = 38 + 20 (P0 9 Dec: /{ed}/employers/* and the 4 landing routes per edition, www + apex)
+    #      + 4 (10 Dec logo upload: /assets/logos/r2/* per edition, www + apex)
+    # 66 = 62 + 4 (11 Dec live job counter: /{ed}/* per edition, www + apex)
+    # 68 = 66 + 2 (14 Dec P0 sign-in 405 containment: www.greenjobs.ie/uk/* and www.greenjobs.co.uk/ie/*, www only)
     assert (
-        out["status"] == "unrouted" and len(out["unroute"]["removed"]) == n_ours == 38
+        out["status"] == "unrouted" and len(out["unroute"]["removed"]) == n_ours == 68
     )
     assert out["unroute"]["zones"] == ["greenjobs.co.uk", "greenjobs.ie"]
     assert all(
@@ -367,11 +374,8 @@ def test_golive_refuses_mail_provider_none_and_the_repo_today(cfg, tmp_path):
         cfg
     )  # 30 Nov pm: Zero Trust live (ops/access_setup.py), every value set; commit B flips MAIL_PROVIDER and (1 Dec,
     # alerts live) LIST_MAIL_PROVIDER + LIST_FROM_* on alerts.*
-    assert [x for x in today if "is empty" in x] == [], today
-    assert len(today) == 6 and 'MAIL_PROVIDER is "none"' in today[0], today
-    assert sum("DRY_RUN" in x or "LIVE_CONFIRM" in x for x in today) == 2, today
-    assert sum("LIST_MAIL_PROVIDER" in x for x in today) == 1, today
-    assert sum("LIST_FROM_" in x and "alerts.greenjobs" in x for x in today) == 2, today
+    # 3 Dec switch done: the toml equals the live Worker (DRY_RUN 0, resend), so go-live reports nothing
+    assert today == [], today
 
 
 @pytest.mark.parametrize(
@@ -411,11 +415,7 @@ def test_quota_shared_by_both_streams():
 
 def test_golive_cli_exit_codes_and_plain_check_unchanged():
     r = _run([sys.executable, str(RELEASE), "check-config", "--golive"])
-    assert (
-        r.returncode == 2
-        and "production (go-live):" in r.stdout
-        and "MAIL_PROVIDER" in r.stdout
-    )
+    assert r.returncode == 0, r.stdout  # post-switch toml = deployed production Worker (6 Dec parity)
     plain = _run([sys.executable, str(RELEASE), "check-config"])
     assert (
         plain.returncode == 0
@@ -435,18 +435,12 @@ def test_production_senders_and_cap(cfg):
     v = release.tomllib.loads(TOML.read_text(encoding="utf-8"))["env"]["production"][
         "vars"
     ]
-    assert v["MAIL_PROVIDER"] == "none" and v["DRY_RUN"] == "1"
-    assert (
-        v["MAIL_FROM_IE"]
-        == v["MAIL_FROM"]
-        == v["LIST_FROM_IE"]
-        == "GreenJobs <no-reply@send.greenjobs.ie>"
-    )
-    assert (
-        v["MAIL_FROM_UK"]
-        == v["LIST_FROM_UK"]
-        == "GreenJobs <no-reply@send.greenjobs.co.uk>"
-    )
+    assert v["MAIL_PROVIDER"] == "resend" and v["DRY_RUN"] == "0"  # live since the 3 Dec switch (= deployed Worker)
+    assert v["MAIL_FROM_IE"] == v["MAIL_FROM"] == "GreenJobs <no-reply@send.greenjobs.ie>"
+    assert v["MAIL_FROM_UK"] == "GreenJobs <no-reply@send.greenjobs.co.uk>"
+    # list stream on alerts.* (1 Dec, live; = deployed Worker)
+    assert v["LIST_FROM_IE"] == "GreenJobs <alerts@alerts.greenjobs.ie>"
+    assert v["LIST_FROM_UK"] == "GreenJobs <alerts@alerts.greenjobs.co.uk>"
     # one Resend Pro team, both streams (1 Dec): 31 x (transactional + list) <= 50,000/month
     assert 31 * (int(v["MAIL_DAILY_CAP"]) + int(v["LIST_MAIL_DAILY_CAP"])) <= 50_000
     tx, ops, app = int(v["MAIL_DAILY_CAP"]), int(v["OPS_ALERT_MAIL_RESERVE"]), int(v["APPLY_MAIL_RESERVE"])

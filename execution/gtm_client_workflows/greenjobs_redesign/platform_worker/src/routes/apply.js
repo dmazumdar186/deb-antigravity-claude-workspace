@@ -89,6 +89,9 @@ export function isLinkMode(job) {
  * and lose the CV bytes. Both apply paths refuse with 503 mail_not_ready before anything is stored, rate-counted or
  * audited; the candidate keeps the filled form and tries again. Staging / DRY_RUN "1" is unchanged (dry_run accepted).
  */
+/** Operator 4 Dec: the on-site application form needs a CV (one-click apply already requires a stored one). */
+export const CV_REQUIRED_MESSAGE = 'Please attach your CV (PDF or Word, up to 5 MB).';
+
 export const MAIL_NOT_READY_MESSAGE = "We're finishing an update. Please try again in a minute.";
 
 export function mailNotReady(env) {
@@ -119,12 +122,16 @@ export async function apply(ctx) {
   const limit = intVar(env, 'RATE_APPLY_PER_10MIN', 5);
   const nowMs = now.getTime();
   const ipKey = await sha256Hex(clientIp(request));
-  const [ipOk, form] = await Promise.all([
-    rate(env, { scope: 'apply-ip', key: ipKey, limit, windowSec: 600, nowMs, binding: env.APPLY_LIMITER }),
-    request.formData().catch(() => null),
-  ]);
-  if (!ipOk) return err('rate_limited', 429, { ...cors, 'Retry-After': '600' });
+  const form = await request.formData().catch(() => null);
   if (!form) return err('invalid_form', 400, cors);
+  // CV required (operator 4 Dec): a form with no CV file is refused before the rate counters, so a candidate who
+  // forgot the file is not locked out of the retry by the 5 / 10 min limit.
+  const cvPart = form.get('cv');
+  const hasCv = cvPart && typeof cvPart === 'object' && typeof cvPart.arrayBuffer === 'function' && (cvPart.size > 0 || cvPart.name);
+  if (!hasCv) return json({ error: 'cv_required', message: CV_REQUIRED_MESSAGE, fields: ['cv'] }, 400, cors);
+  if (!(await rate(env, { scope: 'apply-ip', key: ipKey, limit, windowSec: 600, nowMs, binding: env.APPLY_LIMITER }))) {
+    return err('rate_limited', 429, { ...cors, 'Retry-After': '600' });
+  }
   if ((field(form, 'website') || '') !== '') return err('rejected', 400, cors);
   const ts = checkRenderTs(field(form, 'ts'), nowMs);
   if (!ts.ok) return err(ts.error, 400, cors);
@@ -147,7 +154,7 @@ export async function apply(ctx) {
   const [emailKey, dkey] = await Promise.all([sha256Hex(v.value.email), dedupeKey(site, jid.value, v.value.email)]);
   const [job, emailOk, dup] = await Promise.all([
     env.DB.prepare(SQL_APPLY_JOB)
-      .bind(jid.value, site, todayUtc(now))
+      .bind(jid.value, site, nowIso(now))
       .first(),
     rate(env, { scope: 'apply-email', key: emailKey, limit, windowSec: 600, nowMs, binding: env.APPLY_LIMITER }),
     env.DB.prepare('SELECT id FROM applications WHERE dedupe_key = ?1').bind(dkey).first(),
@@ -163,8 +170,8 @@ export async function apply(ctx) {
     return err('routing_not_configured', 503, cors);
   }
 
-  // CV: optional; validated (size, magic bytes) and ATTACHED to the application mail (eye r3 R3-1: CV storage is not
-  // required). Nothing is persisted unless CV_STORAGE="r2" AND an R2 binding (CVS) exists; then the key is built from
+  // CV: REQUIRED (operator 4 Dec): no file, or the browser's unnamed empty part, is refused with cv_required before
+  // anything is stored; validated (size, magic bytes) and ATTACHED to the application mail (eye r3 R3-1). Nothing is persisted unless CV_STORAGE="r2" AND an R2 binding (CVS) exists; then the key is built from
   // site/date/uuid only (never the client file name). Only metadata (type, size) is ever logged, never content.
   let cv = null;
   const file = form.get('cv');
@@ -172,6 +179,9 @@ export async function apply(ctx) {
   // is the unnamed empty part a browser sends for an optional file input left blank: that is genuinely no CV.
   if (file && typeof file === 'object' && typeof file.arrayBuffer === 'function' && file.size === 0 && file.name) {
     return err('cv_empty', 400, cors);
+  }
+  if (!file || typeof file !== 'object' || typeof file.arrayBuffer !== 'function' || file.size === 0) {
+    return json({ error: 'cv_required', message: CV_REQUIRED_MESSAGE, fields: ['cv'] }, 400, cors);
   }
   if (file && typeof file === 'object' && typeof file.arrayBuffer === 'function' && file.size > 0) {
     if (file.size > maxCv) return err('cv_too_large', 413, cors);
@@ -227,12 +237,10 @@ export async function apply(ctx) {
 
 /** Send one stored application and record its delivery_status. Used by POST /api/apply and the cron retry. */
 export async function deliverApplication(env, mailer, appId, job, cv, now) {
-  const app = await env.DB.prepare('SELECT id, applicant_name, applicant_email, phone, cover_note, routed_to FROM applications WHERE id = ?1').bind(appId).first();
+  const app = await env.DB.prepare('SELECT a.id, a.applicant_name, a.applicant_email, a.phone, a.cover_note, a.routed_to, a.submitted_at, (SELECT m.job_ref FROM job_strategies_meta m WHERE m.job_id = a.job_id) AS job_ref FROM applications a WHERE a.id = ?1').bind(appId).first();
   if (!app) return 'failed';
   const payload = buildApplicationEmail(env, { app, job, cv });
   const r = await mailer.deliver(env, env.DB, payload, { idempotencyKey: appId, now, kind: 'application' });
-  // 'refused' (staging recipient guard, mail.js refusedRecipients): the mail never left, like dry_run; the audit_log
-  // 'mail.refused' row is its ledger (the column's CHECK has no 'refused', and a refusal must not be retried).
   await env.DB.prepare("UPDATE applications SET delivery_status = ?2, updated_at = ?3 WHERE id = ?1 AND delivery_status IN ('pending','failed')")
     .bind(appId, r.status === 'refused' ? 'dry_run' : r.status, nowIso(now))
     .run();

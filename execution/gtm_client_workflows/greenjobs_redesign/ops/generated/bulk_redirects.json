@@ -7,7 +7,7 @@
   {
    "redirect": {
     "source_url": "conservationjobsuk.com/",
-    "target_url": "https://www.greenjobs.co.uk/uk/ecology-jobs-uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/jobs/?board=conservationjobs&sector=Ecology%2C%20nature%20recovery%20%26%20biodiversity",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": true,
@@ -18,7 +18,7 @@
   {
    "redirect": {
     "source_url": "ecologyjobsuk.com/",
-    "target_url": "https://www.greenjobs.co.uk/uk/ecology-jobs-uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/jobs/?board=ecologyjobs&sector=Ecology%2C%20nature%20recovery%20%26%20biodiversity",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": true,
@@ -29,7 +29,7 @@
   {
    "redirect": {
     "source_url": "environmentaljobsuk.com/",
-    "target_url": "https://www.greenjobs.co.uk/uk/jobs/?sector=Environmental%20science%20%26%20consulting",
+    "target_url": "https://www.greenjobs.co.uk/uk/jobs/?board=environmentaljobs&sector=Environmental%20science%20%26%20consulting",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": true,
@@ -5408,7 +5408,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/candRegister.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/account/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/register/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5430,7 +5430,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/candregister.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/account/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/register/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5441,7 +5441,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/candregisteredit.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/account/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/register/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5463,7 +5463,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/fastCandRegister.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/account/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/register/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5474,7 +5474,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/fastCandregister.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/account/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/register/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5485,7 +5485,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/fastcandregister.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/account/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/register/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -6729,6 +6729,17 @@
    "redirect": {
     "source_url": "greenjobs.co.uk/privacy.cms.asp",
     "target_url": "https://www.greenjobs.co.uk/uk/privacy/",
+    "status_code": 301,
+    "include_subdomains": true,
+    "subpath_matching": false,
+    "preserve_query_string": false,
+    "preserve_path_suffix": false
+   }
+  },
+  {
+   "redirect": {
+    "source_url": "greenjobs.co.uk/recruiter-zone-advertising-form.asp",
+    "target_url": "https://www.greenjobs.co.uk/uk/employers/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12877,7 +12888,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/candRegister.asp",
-    "target_url": "https://www.greenjobs.ie/ie/account/",
+    "target_url": "https://www.greenjobs.ie/ie/account/register/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12899,7 +12910,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/candregister.asp",
-    "target_url": "https://www.greenjobs.ie/ie/account/",
+    "target_url": "https://www.greenjobs.ie/ie/account/register/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12910,7 +12921,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/candregisteredit.asp",
-    "target_url": "https://www.greenjobs.ie/ie/account/",
+    "target_url": "https://www.greenjobs.ie/ie/account/register/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12932,7 +12943,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/fastCandRegister.asp",
-    "target_url": "https://www.greenjobs.ie/ie/account/",
+    "target_url": "https://www.greenjobs.ie/ie/account/register/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12943,7 +12954,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/fastCandregister.asp",
-    "target_url": "https://www.greenjobs.ie/ie/account/",
+    "target_url": "https://www.greenjobs.ie/ie/account/register/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12954,7 +12965,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/fastcandregister.asp",
-    "target_url": "https://www.greenjobs.ie/ie/account/",
+    "target_url": "https://www.greenjobs.ie/ie/account/register/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -14097,6 +14108,17 @@
   },
   {
    "redirect": {
+    "source_url": "greenjobs.ie/recruiter-zone-advertising-form.asp",
+    "target_url": "https://www.greenjobs.ie/ie/employers/",
+    "status_code": 301,
+    "include_subdomains": true,
+    "subpath_matching": false,
+    "preserve_query_string": false,
+    "preserve_path_suffix": false
+   }
+  },
+  {
+   "redirect": {
     "source_url": "greenjobs.ie/recruiter-zone-advertising.cms.asp",
     "target_url": "https://www.greenjobs.ie/ie/employers/",
     "status_code": 301,
@@ -14142,7 +14164,7 @@
   {
    "redirect": {
     "source_url": "renewableenergyjobsuk.com/",
-    "target_url": "https://www.greenjobs.co.uk/uk/renewable-energy-jobs-uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/jobs/?board=renewableenergyjobs&sector=Renewable%20energy%20%26%20storage",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": true,
@@ -14153,7 +14175,7 @@
   {
    "redirect": {
     "source_url": "solarjobsuk.com/",
-    "target_url": "https://www.greenjobs.co.uk/uk/jobs/?sector=Solar%20energy",
+    "target_url": "https://www.greenjobs.co.uk/uk/jobs/?board=solarjobs&sector=Solar%20energy",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": true,
@@ -14164,7 +14186,7 @@
   {
    "redirect": {
     "source_url": "wastejobsuk.com/",
-    "target_url": "https://www.greenjobs.co.uk/uk/jobs/?sector=Waste%20%26%20circular%20economy",
+    "target_url": "https://www.greenjobs.co.uk/uk/jobs/?board=wastejobs&sector=Waste%20%26%20circular%20economy",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": true,
@@ -14175,7 +14197,7 @@
   {
    "redirect": {
     "source_url": "waterjobsuk.com/",
-    "target_url": "https://www.greenjobs.co.uk/uk/jobs/?sector=Water%20%26%20flood",
+    "target_url": "https://www.greenjobs.co.uk/uk/jobs/?board=waterjobs&sector=Water%20%26%20flood",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": true,
@@ -14186,7 +14208,7 @@
   {
    "redirect": {
     "source_url": "windjobsuk.com/",
-    "target_url": "https://www.greenjobs.co.uk/uk/jobs/?sector=Wind%20energy",
+    "target_url": "https://www.greenjobs.co.uk/uk/jobs/?board=windjobs&sector=Wind%20energy",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": true,

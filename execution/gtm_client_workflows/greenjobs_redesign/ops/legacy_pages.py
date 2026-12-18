@@ -75,6 +75,16 @@ PAGES = {
         "Sign in to your account",
         "Sign in to your GreenJobs candidate or employer account with a one-time email link: saved jobs, alerts, CV.",
     ),
+    "register": (
+        "account/register/index.html",
+        "Create an account",
+        "Create a GreenJobs candidate account: save jobs, set up job alerts, store your CV and apply in one click.",
+    ),
+    "register_company": (
+        "account/register-company/index.html",
+        "Register your company",
+        "Register your company with GreenJobs to post and manage your own green jobs.",
+    ),
     "contact": (
         "contact/index.html",
         "Contact GreenJobs",

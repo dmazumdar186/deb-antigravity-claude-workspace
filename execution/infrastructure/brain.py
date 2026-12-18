@@ -55,7 +55,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CORE_MIN_STRENGTH = 3
 CORE_MAX_ITEMS = 12
 CORE_MAX_CHARS = 2200
-PROMPT_TOP_K = 7  # 2026-11-27: k 10 -> 7, avg_inject_chars 756 > 700 ceiling; best F1 under it (sweep); brain_eval.md
+PROMPT_TOP_K = 6  # 2026-12-06: 7 -> 6, avg_inject_chars 717.8 > 700 with longer new bullets; k 6 670.9, F1 0.546 (sweep --from-raw); brain_eval.md
 PROMPT_MAX_CHARS = 2100  # 7 x the longest bullet (300), so the char cap never silently truncates k
 PROMPT_MIN_SCORE = 3.5
 LONG_PROMPT_TERMS = (
@@ -1070,7 +1070,7 @@ def spawn_grader(job: dict[str, Any]) -> bool:
     try:
         _grader_log().parent.mkdir(parents=True, exist_ok=True)
         with _grader_log().open("a", encoding="utf-8") as log:
-            proc = subprocess.Popen(_grader_cmd(), stdin=subprocess.PIPE, stdout=log, stderr=log,
+            proc = subprocess.Popen(_grader_cmd(), stdin=subprocess.PIPE, stdout=log, stderr=log,  # nosemgrep: python.lang.compatibility.python36.python36-compatibility-Popen1, python.lang.compatibility.python36.python36-compatibility-Popen2 -- workspace requires Python 3.11+, encoding/errors exist since 3.6
                                     text=True, encoding="utf-8", errors="replace", **kw)
         assert proc.stdin is not None
         proc.stdin.write(json.dumps(job))  # a few KB: fits the pipe buffer, never blocks on a live child

@@ -453,3 +453,21 @@ def test_hook_prompt_logs_full_ids_while_text_shows_refs():
     st = brain.session_get("s-ref")
     assert st["turn"]["injected"] == ["2026-11-01-deploy-staging-first"]
     assert st["injected"] == ["2026-11-01-deploy-staging-first"]
+
+
+def test_review_hold_filter_lesson_fires_on_its_real_long_incident_prompt(monkeypatch):
+    # Brain eval 2026-12-06 flagged this lesson dead: never injected live. Root cause: its only phrase
+    # triggers missed the incident's own words, and long prompts (> LONG_PROMPT_TERMS) need a phrase hit,
+    # so the real Jeevana red-team prompt (commit 82f3e6067b60) scored 0. It must retrieve it now.
+    monkeypatch.setenv("BRAIN_DIR", str(ROOT / ".claude" / "brain"))  # the real shipped lesson
+    lessons, _ = brain.load()
+    lid = "2026-11-14-public-review-comment-hold-filter-never-hold"
+    prompt = (
+        "jeevana reviews: red-team round 1 fixes (copy + filter + audit). hold filter: stop holding accusation "
+        "words and FR false positives (retard, nique), tighter link/phone rules, hold names containing Jeevana; "
+        "burst guard (>=5 published in the last hour -> pending), disclosed in the notice; rebuild reads only "
+        "published keys via list metadata; admin counts only failed logins; admin CSP; copy: notice discloses "
+        "every hold reason, privacy purposes/legal basis/retention for reviews and IP hash"
+    )
+    assert len(brain.content_words(prompt)) > brain.LONG_PROMPT_TERMS
+    assert lid in [x.id for _, x in brain.retrieve(prompt, lessons)]

@@ -1,0 +1,83 @@
+{
+ "site": "uk",
+ "today": "2026-12-04",
+ "api_jobs": 80,
+ "stats_live_jobs": 80,
+ "pages": {
+  "compass": {
+   "http": 200,
+   "jobs": 40,
+   "closed": 0,
+   "not_in_api": 2,
+   "not_in_api_sample": [
+    "Technical Director - Landscape Planning/LVIA",
+    "Senior Landscape Architect/Landscape Planner"
+   ]
+  },
+  "sectors": {
+   "http": 200,
+   "jobs": 40,
+   "closed": 0,
+   "not_in_api": 2,
+   "not_in_api_sample": [
+    "Technical Director - Landscape Planning/LVIA",
+    "Senior Landscape Architect/Landscape Planner"
+   ]
+  },
+  "insights": {
+   "http": 200,
+   "jobs": 40,
+   "closed": 0,
+   "not_in_api": 2,
+   "not_in_api_sample": [
+    "Technical Director - Landscape Planning/LVIA",
+    "Senior Landscape Architect/Landscape Planner"
+   ]
+  }
+ },
+ "home_jobs_json": {
+  "jobs": 40,
+  "closed": 0,
+  "not_in_api": 2
+ },
+ "suggestions": {
+  "road": {
+   "roles": [],
+   "all_live": true
+  },
+  "ecolog": {
+   "roles": [
+    "Freelance and Fixed Term Ecologists",
+    "Senior Ecologist",
+    "Principal Ecologist",
+    "Aquatic Ecologist"
+   ],
+   "all_live": true
+  },
+  "energy": {
+   "roles": [
+    "Energy Project Manager",
+    "CDM Principal Designer - Energy & Renewables"
+   ],
+   "all_live": true
+  },
+  "manager": {
+   "roles": [
+    "Health & Safety Manager",
+    "Energy Project Manager"
+   ],
+   "all_live": true
+  }
+ },
+ "figures": {
+  "home_jobs_json_vs_stats": [
+   40,
+   80
+  ],
+  "home_salary_n_jobs_vs_stats": [
+   "80",
+   80
+  ]
+ },
+ "pass": false
+}

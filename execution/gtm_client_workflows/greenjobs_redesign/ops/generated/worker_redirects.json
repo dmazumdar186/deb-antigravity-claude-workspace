@@ -15,29 +15,31 @@
    "/contact-us.cms.asp": "https://www.greenjobs.ie/ie/contact/",
    "/grievance-form.asp": "https://www.greenjobs.ie/ie/report-a-concern/",
    "/jobboard/cands/candlogin.asp": "https://www.greenjobs.ie/ie/account/",
-   "/jobboard/cands/candregister.asp": "https://www.greenjobs.ie/ie/account/",
-   "/jobboard/cands/candregisteredit.asp": "https://www.greenjobs.ie/ie/account/",
-   "/jobboard/cands/fastcandregister.asp": "https://www.greenjobs.ie/ie/account/",
+   "/jobboard/cands/candregister.asp": "https://www.greenjobs.ie/ie/account/register/",
+   "/jobboard/cands/candregisteredit.asp": "https://www.greenjobs.ie/ie/account/register/",
+   "/jobboard/cands/fastcandregister.asp": "https://www.greenjobs.ie/ie/account/register/",
    "/jobboard/cands/jobwishlist.asp": "https://www.greenjobs.ie/ie/account/",
    "/jobboard/cands/jobsbyemail.asp": "https://www.greenjobs.ie/ie/account/",
    "/jobboard/cands/searchcriteria.asp": "https://www.greenjobs.ie/ie/account/",
    "/jobboard/clients/clientlogin.asp": "https://www.greenjobs.ie/ie/account/",
    "/membership-cancellation.asp": "https://www.greenjobs.ie/ie/account/",
-   "/our-grievance-policy.cms.asp": "https://www.greenjobs.ie/ie/report-a-concern/"
+   "/our-grievance-policy.cms.asp": "https://www.greenjobs.ie/ie/report-a-concern/",
+   "/recruiter-zone-advertising-form.asp": "https://www.greenjobs.ie/ie/employers/"
   },
   "uk": {
    "/contact-us.cms.asp": "https://www.greenjobs.co.uk/uk/contact/",
    "/grievance-form.asp": "https://www.greenjobs.co.uk/uk/report-a-concern/",
    "/jobboard/cands/candlogin.asp": "https://www.greenjobs.co.uk/uk/account/",
-   "/jobboard/cands/candregister.asp": "https://www.greenjobs.co.uk/uk/account/",
-   "/jobboard/cands/candregisteredit.asp": "https://www.greenjobs.co.uk/uk/account/",
-   "/jobboard/cands/fastcandregister.asp": "https://www.greenjobs.co.uk/uk/account/",
+   "/jobboard/cands/candregister.asp": "https://www.greenjobs.co.uk/uk/account/register/",
+   "/jobboard/cands/candregisteredit.asp": "https://www.greenjobs.co.uk/uk/account/register/",
+   "/jobboard/cands/fastcandregister.asp": "https://www.greenjobs.co.uk/uk/account/register/",
    "/jobboard/cands/jobwishlist.asp": "https://www.greenjobs.co.uk/uk/account/",
    "/jobboard/cands/jobsbyemail.asp": "https://www.greenjobs.co.uk/uk/account/",
    "/jobboard/cands/searchcriteria.asp": "https://www.greenjobs.co.uk/uk/account/",
    "/jobboard/clients/clientlogin.asp": "https://www.greenjobs.co.uk/uk/account/",
    "/membership-cancellation.asp": "https://www.greenjobs.co.uk/uk/account/",
-   "/our-grievance-policy.cms.asp": "https://www.greenjobs.co.uk/uk/report-a-concern/"
+   "/our-grievance-policy.cms.asp": "https://www.greenjobs.co.uk/uk/report-a-concern/",
+   "/recruiter-zone-advertising-form.asp": "https://www.greenjobs.co.uk/uk/employers/"
   }
  },
  "canonical": {
@@ -600,13 +602,14 @@
   }
  },
  "rules": [
-  "every target carries the edition prefix: <canonical>/<ed>/... (the Pages tree and the Worker routes)",
+  "every target carries the edition prefix: <canonical>/<ed>/... (the Pages tree and the Worker routes), except the staff console /admin/",
   "jobresults.asp?lstRegion|lstVicinity=<r> -> /<ed>/jobs/?loc=<region name> when <r> is a region or alias, else /<ed>/jobs/",
   "jobresults.asp (any other query) -> /<ed>/jobs/",
   "jobview.asp?v=<id> and /jobs/<id>/<slug>.asp -> /<ed>/jobs/<id>/ when live, else /<ed>/jobs/",
   "/browse-jobs/<slug> in another case or without the slash -> lowercase + slash (bulk list holds that form)",
   "/browse-jobs/<slug>/ already canonical (bulk missed) -> /<ed>/jobs/",
   "old account / contact / report-a-concern URLs (pages) -> the new page, any case, any query",
-  "any other *.asp -> /<ed>/"
+  "any other *.asp -> /<ed>/",
+  "/jobboard/admin and anything under /jobboard/admin/ (old staff admin bookmarks) -> <canonical>/admin/ (the staff console: no edition prefix)"
  ]
 }

@@ -1,0 +1,78 @@
+{
+  "email": "debanjan@prodcraft.fyi",
+  "mode": "idp",
+  "url": "https://www.greenjobs.ie/admin/",
+  "started": "2026-12-04T16:44:49.331Z",
+  "steps": [
+    {
+      "k": "access_login",
+      "at": "2026-12-04T16:44:50.840Z",
+      "status": 200,
+      "host": "misty-sea-a24f.cloudflareaccess.com",
+      "idps": [
+        "OIDC",
+        "Cloudflare"
+      ]
+    },
+    {
+      "k": "idp_form",
+      "at": "2026-12-04T16:44:51.069Z",
+      "url": "https://www.greenjobs.ie/api/staff-idp/authorize",
+      "text": "GreenJobs staff sign-in Enter your GreenJobs staff email address. We will email you a 6-digit sign-in code. Email address Email me a code"
+    },
+    {
+      "k": "code_page",
+      "at": "2026-12-04T16:44:51.922Z",
+      "url": "https://www.greenjobs.ie/api/staff-idp/authorize",
+      "text": "Check your email If this address is on the GreenJobs staff list, a 6-digit code is on its way from GreenJobs. It works once, for 10 minutes. 6-digit code Sign in No email after 5 minutes? Check spam, then start again from the staff console link.",
+      "requested_at": "2026-12-04T16:44:51.922Z"
+    },
+    {
+      "k": "code_received",
+      "at": "2026-12-04T16:45:07.967Z",
+      "note": "code typed (not recorded)"
+    },
+    {
+      "k": "admin",
+      "at": "2026-12-04T16:45:17.339Z",
+      "url": "https://www.greenjobs.ie/admin/",
+      "navigations": [
+        "200 www.greenjobs.ie/api/staff-idp/verify",
+        "302 misty-sea-a24f.cloudflareaccess.com/cdn-cgi/access/callback",
+        "302 greenjobs.ie/cdn-cgi/access/authorized",
+        "302 greenjobs.co.uk/cdn-cgi/access/authorized",
+        "302 www.greenjobs.co.uk/cdn-cgi/access/authorized",
+        "302 www.greenjobs.ie/cdn-cgi/access/authorized",
+        "200 www.greenjobs.ie/admin/"
+      ],
+      "text": "GreenJobs posting console Site ie · signed in as debanjan@prodcraft.fyi Pending companies (self-registered, awaiting approval) Post a job Post to greenjobs.ie greenjobs.co.uk Title Employer Location (as shown) Region (IE) Carlow Cavan Clare Cork Donegal Dublin Galway Kerry Kildare Kilkenny Laois Leitrim Limerick Longford Louth Mayo Meath Monaghan Offaly Roscommon Sligo Tipperary Waterford Westmeath Wexford Wicklow Nationwide / remote Elsewhere (UK & abroad) Region (UK) London South East South West East of England East Midlands West Midlands Yorkshire and the Humber North West North East Scotland Wales Northern Ireland UK-wide / remote Ireland & abroad Sector Choose a sector Wind energy Solar energy Renewable energy & storage Water & flood Waste & circular economy Ecology, nature recovery & biodiversity Environmental engineering Sustainable infrastructure & transport Health, safety & environment Climate & carbon Environmental science & consulting Sustainability & ESG Built environment & energy efficiency Energy networks & utilities Policy, planning & advisory Second sector (optional) None Wind energy Solar energy Renewable energy & storage Water & flood Waste & circular economy Ecol",
+      "cookie_names": [
+        "CF_AppSession@www.greenjobs.ie",
+        "CF_Authorization@misty-sea-a24f.cloudflareaccess.com",
+        "CF_Device@misty-sea-a24f.cloudflareaccess.com",
+        "CF_Authorization@greenjobs.ie",
+        "CF_Authorization@greenjobs.co.uk",
+        "CF_Authorization@www.greenjobs.co.uk",
+        "CF_Authorization@www.greenjobs.ie"
+      ]
+    },
+    {
+      "k": "api_admin_jobs",
+      "at": "2026-12-04T16:45:19.347Z",
+      "status": 200,
+      "body_start": "{\"jobs\":[{\"id\":\"ie:gj:83ff6cd9-80d6-4d6d-a1b4-041329e1e7ec\",\"title\":\"Compliance Governance Manager\",\"employer\":\"ELVES\",\"location\":\"Cork\",\"region\":\"Cork\",\"job_type\":\"Permanent\",\"workplace\":\"office\",\"sa"
+    },
+    {
+      "k": "admin_get_with_session",
+      "at": "2026-12-04T16:45:19.919Z",
+      "status": 200
+    },
+    {
+      "k": "reuse_code",
+      "at": "2026-12-04T16:45:20.306Z",
+      "status": 400,
+      "location": null,
+      "text": " Sign-in did not work body{font:16px/1.5 system-ui,sans-serif;max-width:26rem;margin:3rem auto;padding:0 1rem;color:#1d2b22}h1{font-size:1.35rem} label{display:block;font-weight:600;margin:.8rem 0 .3rem}input{width:100%;box-sizing:border-box;font-size:1.1rem;padding:.6rem;border:1px solid #6b7c70;bo"
+    }
+  ]
+}

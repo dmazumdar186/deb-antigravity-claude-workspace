@@ -49,6 +49,7 @@ RAW_UK = json.loads((SRC / "data" / "uk.json").read_text(encoding="utf-8"))
 def seeded():
     out = REPO / ".tmp" / "test_r3_seed"
     ss.prepare("staging", SEED, out, SRC / "data", GAIA_FIXTURE)
+    _as_live(out / "data")
     return out
 
 
@@ -320,3 +321,13 @@ def test_r3_7_staging_seed_ham_wall_no_longer_contradicts_the_form(seeded):
         ss.strip_external_apply_sentences(ham["description_html"])
         == ham["description_html"]
     ), "idempotent"
+
+
+def _as_live(data_dir):
+    """Rule A (operator 4 Dec): a board build reads only the live D1 dataset. In production release.py writes it from
+    D1 (fetch_live_dataset); here the staging seed (what staging D1 holds) stands in, marked as that live dataset."""
+    for f in Path(data_dir).glob("*.json"):
+        if f.name in ("ie.json", "uk.json"):
+            d = json.loads(f.read_text(encoding="utf-8"))
+            d["live_source"] = bs.LIVE_SOURCE
+            f.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")

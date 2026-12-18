@@ -126,16 +126,18 @@ def facet_target(
 # old path -> C.NEW_PAGES key. Applied only once the page is in the built site (new_page_ready); else home.
 LEGACY_PAGES = {
     "/jobboard/cands/candLogin.asp": "account/",
-    "/jobboard/cands/candRegister.asp": "account/",
-    "/jobboard/cands/candregister.asp": "account/",
-    "/jobboard/cands/candregisteredit.asp": "account/",
-    "/jobboard/cands/fastCandRegister.asp": "account/",
-    "/jobboard/cands/fastCandregister.asp": "account/",
+    # B5 (panel 3 Dec): registration URLs land on the new "Create an account" page, not the sign-in page
+    "/jobboard/cands/candRegister.asp": "account/register/",
+    "/jobboard/cands/candregister.asp": "account/register/",
+    "/jobboard/cands/candregisteredit.asp": "account/register/",
+    "/jobboard/cands/fastCandRegister.asp": "account/register/",
+    "/jobboard/cands/fastCandregister.asp": "account/register/",
     "/jobboard/cands/jobWishList.asp": "account/",
     "/jobboard/cands/jobsbyemail.asp": "account/",
     "/jobboard/cands/searchCriteria.asp": "account/",
     "/membership-cancellation.asp": "account/",
-    "/jobboard/clients/clientLogin.asp": "account/",  # employer (recruiter) login: same email-link sign-in
+    "/jobboard/clients/clientLogin.asp": "account/",  # employer (recruiter) login: same email-link sign-in (+ Register your company)
+    "/recruiter-zone-advertising-form.asp": "employers/",  # B5: the old advertising form (404 today) -> the employers page
     "/contact-us.cms.asp": "contact/",
     "/grievance-form.asp": "report-a-concern/",
     "/our-grievance-policy.cms.asp": "report-a-concern/",
@@ -289,7 +291,10 @@ def plan(
                 target, cls = (fixed, "exact:listing") if fixed else query_target(old, ed)
             elif old in CMS_PAGES and routes[ed].serves(C.prefixed(ed, CMS_PAGES[old])):
                 target, cls = CMS_PAGES[old], "exact:page"
-            elif old in LEGACY_PAGES and "/" + LEGACY_PAGES[old] in pages.get(ed, set()):
+            elif old in LEGACY_PAGES and (
+                "/" + LEGACY_PAGES[old] in pages.get(ed, set())
+                or (LEGACY_PAGES[old] not in C.NEW_PAGES and routes[ed].serves(C.prefixed(ed, "/" + LEGACY_PAGES[old])))
+            ):
                 target, cls = "/" + LEGACY_PAGES[old], "exact:page"
             elif prior and routes[ed].serves(C.prefixed(ed, prior)):
                 target, cls = prior, "exact:page"
@@ -440,7 +445,7 @@ def worker_table(routes: dict[str, C.Routes]) -> dict[str, Any]:
         "live_ids": {ed: sorted(r.live_ids) for ed, r in routes.items()},
         "regions": {ed: region_names(ed) for ed in C.BOARDS},
         "rules": [
-            "every target carries the edition prefix: <canonical>/<ed>/... (the Pages tree and the Worker routes)",
+            "every target carries the edition prefix: <canonical>/<ed>/... (the Pages tree and the Worker routes), except the staff console /admin/",
             "jobresults.asp?lstRegion|lstVicinity=<r> -> /<ed>/jobs/?loc=<region name> when <r> is a region or alias, else /<ed>/jobs/",
             "jobresults.asp (any other query) -> /<ed>/jobs/",
             "jobview.asp?v=<id> and /jobs/<id>/<slug>.asp -> /<ed>/jobs/<id>/ when live, else /<ed>/jobs/",
@@ -448,6 +453,7 @@ def worker_table(routes: dict[str, C.Routes]) -> dict[str, Any]:
             "/browse-jobs/<slug>/ already canonical (bulk missed) -> /<ed>/jobs/",
             "old account / contact / report-a-concern URLs (pages) -> the new page, any case, any query",
             "any other *.asp -> /<ed>/",
+            "/jobboard/admin and anything under /jobboard/admin/ (old staff admin bookmarks) -> <canonical>/admin/ (the staff console: no edition prefix)",
         ],
     }
 

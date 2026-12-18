@@ -2742,6 +2742,22 @@ def test_names_sentence_initial_after_slash_break_and_label():
     assert "Sarah Lee" in _names("Email me / Sarah Lee will call")
 
 
+def test_names_sentence_end_after_url_or_domain():
+    # GRE-4 (8 Dec 2026): the URL mask swallowed the sentence-final '.', so "You" was flagged.
+    assert _names("They are now live on www.greenjobs.co.uk. You can check each one here:") == []
+    assert _names("They are now live on https://greenjobs.co.uk/jobs. You can check:") == []
+    assert _names("They are now live on greenjobs.co.uk. You can check each one here:") == []
+    assert _names("They are now live on the site. You can check each one here:") == []
+    # A name after a URL mid-sentence is still flagged; no '.'+capital, no sentence end.
+    assert "Anna Lee" in _names("see www.x.com with Anna Lee")
+    assert "Anna Lee" in _names("see www.x.com, Anna Lee said")
+    assert "Lee" in _names("see www.x.com/Anna Lee")  # path text is masked with the URL
+    # A '.' kept only before whitespace + capital: lowercase or a name inside a URL do not count.
+    assert "Lee" in _names("see www.x.com. then Lee")
+    # A real name that is NOT sentence-initial in the next sentence is still flagged.
+    assert "Anna Lee" in _names("Go to www.x.com. You can ask Anna Lee there.")
+
+
 def test_slash_break_draft_grounds_and_records(tmp_path, state, capsys):
     text = "Title: I’m Jeevana. / Come to the mat in Paris, as you are."
     _record_text(tmp_path, text, capsys, source="Jeevana teaches yoga in Paris.\n")
@@ -2809,3 +2825,45 @@ def test_record_prints_round_count(tmp_path, state, capsys):
     rc, out = _run(["record", "--draft", str(draft), "--sources", str(src), "--verdicts",
                     *_verdicts(tmp_path, sha12)], capsys)
     assert rc == 0 and "Lenses 4/4 PASS in 1 rounds" in out
+
+
+def test_gmail_reads_pass_and_sends_still_gated(tmp_path):
+    """2026-12-06: get_message was refused as an outward 'post'; reads must pass, sends must not."""
+    import importlib, sys as _s
+    _s.path.insert(0, str(Path(__file__).resolve().parents[1] / "execution" / "infrastructure"))
+    g = importlib.import_module("redteam_gate")
+    for tool in ("get_message", "get_thread", "search_threads", "list_labels"):
+        p = {"tool_name": f"mcp__Gmail__{tool}", "tool_input": {"messageId": "x", "messageFormat": "METADATA_ONLY"}}
+        assert g.hook_decision(p, tmp_path) is None, tool
+    send = {"tool_name": "mcp__Gmail__send_message", "tool_input": {"to": ["a@b.ie"], "subject": "s", "body": "unreviewed text"}}
+    assert g.hook_decision(send, tmp_path) is not None
+
+
+def test_private_own_repo_pr_text_needs_no_waiver(tmp_path, monkeypatch):
+    import execution.infrastructure.redteam_gate as g
+    monkeypatch.setenv("REDTEAM_DIR", str(tmp_path))
+    own = "repos/dmazumdar186/deb-antigravity-claude-workspace/pulls"
+    assert g.gh_text_error(["gh", "api", own, "-f", "title=x", "-f", "body=unreviewed"]) is None
+    assert g.gh_text_error(["gh", "api", "-X", "PATCH", own + "/37", "-f", "body=y"]) is None
+    for other in ("repos/someone/else/pulls", "repos/dmazumdar186/other/pulls",
+                  "repos/dmazumdar186/deb-antigravity-claude-workspace-x/pulls",
+                  "repos/dmazumdar186/deb-antigravity-claude-workspace/releases"):
+        assert g.gh_text_error(["gh", "api", other, "-f", "body=unreviewed"]), other
+
+
+def test_large_data_zip_is_not_a_script(tmp_path):
+    """Operator 7 Dec: a >2 MB data zip passes; a runnable zip (__main__.py) is still refused."""
+    import os
+    import zipfile
+    from pathlib import Path
+    import pytest
+    import redteam_gate as g
+    data, runnable = tmp_path / "d.zip", tmp_path / "r.zip"
+    with zipfile.ZipFile(data, "w") as z:
+        z.writestr("Cands1/cv.pdf", os.urandom(2_100_000))
+    with zipfile.ZipFile(runnable, "w") as z:
+        z.writestr("__main__.py", "print(1)")
+        z.writestr("pad", os.urandom(2_100_000))
+    assert g._read_limited(Path(data), "d") is None
+    with pytest.raises(g.ScanLimit):
+        g._read_limited(Path(runnable), "r")

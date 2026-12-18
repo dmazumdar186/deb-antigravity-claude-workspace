@@ -1,0 +1,23 @@
+withcv cv input required attr: null
+withcv cv label: CV (optional, PDF or Word, up to 5 MB)
+withcv browser validity of CV input: {"valid":true,"msg":""}
+withcv POST /api/apply: 201 {"ok":true,"status":"received","delivery":"dry_run"}
+withcv on-page status: Application received. Thank you: it is on its way to the advertiser.
+nocv cv input required attr: null
+nocv cv label: CV (optional, PDF or Word, up to 5 MB)
+nocv browser validity of CV input: {"valid":true,"msg":""}
+nocv POST /api/apply: 201 {"ok":true,"status":"received","delivery":"dry_run"}
+nocv on-page status: Application received. Thank you: it is on its way to the advertiser.
+employer a signed in page: https://greenjobs-gj-stg-ie.pages.dev/ie/account/?m=signed_in :: Your account
+employer a applicants page: https://greenjobs-gj-stg-ie.pages.dev/employer/applications/?job=ie%3Astrat%3A11501646 status-title: Applicants: [Test data] Landscape Developer – UK & Ireland
+employer a rows (CV Test only): ["CV Test nocv\tgj-stg-cvtest-cand-nocv-1796382353750@example.com\t2026-12-04\t\t\nCover note","CV Test withcv\tgj-stg-cvtest-cand-withcv-1796382353750@example.com\t2026-12-04\tDownload CV\t\nCover note"]
+download href: /api/employer/applications/ie%3Aapply%3Aa4cd94dd-0914-4c45-a8c9-9ea8418bb38f/files/0
+uploaded: {"bytes":611,"sha256":"46e9d080cff21f1043ec3e370272653c38fbd9e44633a5a60cb39c7922440533"}
+downloaded: {"bytes":611,"sha256":"46e9d080cff21f1043ec3e370272653c38fbd9e44633a5a60cb39c7922440533","suggested":"cv.pdf"}
+match: true
+employer a GET file (request API): 200 application/pdf cache-control=no-store
+no-CV application listed for owner: 1 row(s)
+employer b signed in page: https://greenjobs-gj-stg-ie.pages.dev/ie/account/?m=signed_in :: Your account
+employer b GET same CV URL: 404 {"error":"not_found"}
+employer b applicants page for that job: 404
+signed-out GET same CV URL: 401

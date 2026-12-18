@@ -39,9 +39,14 @@ IE_JOBS = ("11502675", "11502679", "11502682")
 UK_JOBS = ("11502470", "11502481")
 
 
+_STRICT = False  # set by the pytest fixture below: a failed check fails the pytest test, not just a FAIL line
+
+
 def check(ok: bool, label: str) -> None:
     RESULTS.append((ok, label))
     print(("PASS  " if ok else "FAIL  ") + label)
+    if _STRICT and not ok:
+        raise AssertionError(label)
 
 
 def _read(host: str, name: str) -> str:
@@ -457,6 +462,29 @@ def test_fixture_provenance():
           "fixtures: the two trimmed for-employers captures carry the 112-logo client wall")
     check(all("sjbimg.com" in _read(*k.split("/", 1)) for k in sizes if "home" in k), "fixtures: the homepages carry the platform CDN, so they are real captures")
 
+
+try:
+    import pytest
+
+    @pytest.fixture
+    def tmp_root():
+        """Same root as main(): a fresh dir under <repo>/.tmp (build_site.guard_output only allows outputs there)."""
+        base = REPO / ".tmp"
+        base.mkdir(exist_ok=True)
+        d = Path(tempfile.mkdtemp(prefix="greenjobs_test_scrape_pytest_", dir=str(base)))
+        try:
+            yield d
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    @pytest.fixture(autouse=True)
+    def _strict_checks(monkeypatch):
+        """Under pytest each test_* is its own test: a failed check() raises instead of only printing FAIL."""
+        monkeypatch.setattr(sys.modules[__name__], "_STRICT", True)
+        RESULTS.clear()
+        yield
+except ImportError:
+    pass  # pytest is optional: main() is the canonical runner; the fixtures only exist when pytest collects this file
 
 def run_all(tmp_root: Path) -> list[tuple[bool, str]]:
     """Run every test here into `tmp_root`; return the (ok, label) list. Used by test_build.py."""

@@ -145,9 +145,14 @@ test('GAP 1: the staging Pages _routes.json is exactly the production route path
   ].join('\n');
   const got = JSON.parse(execFileSync('python3', ['-c', code], { cwd: REPO, encoding: 'utf8' }));
   for (const [ed, zone] of [['ie', 'greenjobs.ie'], ['uk', 'greenjobs.co.uk']]) {
-    const want = [...new Set(productionRoutes().filter((r) => r.zone === zone && !r.pattern.endsWith(`${zone}/*`)).map((r) => r.pattern.slice(r.pattern.indexOf('/'))))];
+    const all = [...new Set(productionRoutes().filter((r) => r.zone === zone && !r.pattern.endsWith(`${zone}/*`)).map((r) => r.pattern.slice(r.pattern.indexOf('/'))))];
+    // 11 Dec live counter: /{ed}/* is a production route; Pages refuses a rule covered by a broader splat,
+    // so every path under it collapses into that one rule. Every production path must still be covered.
+    assert.ok(all.includes(`/${ed}/*`), `${ed}: the page route is a production route`);
+    const want = all.filter((p) => p === `/${ed}/*` || !p.startsWith(`/${ed}/`));
     assert.deepEqual([...got[ed].include].sort(), want.sort(), ed);
-    assert.deepEqual(got[ed].exclude, [`/${ed}/sectors/`, `/${ed}/sectors/index.html`]);
+    for (const p of all) assert.ok(got[ed].include.some((i) => i === p || (i.endsWith('/*') && p.startsWith(i.slice(0, -1)))), `${ed}: ${p} covered`);
+    assert.deepEqual(got[ed].exclude, []);
     assert.ok(!got[ed].include.includes('/*'), 'never the catch-all: the board home stays on Pages');
   }
 });
@@ -161,4 +166,12 @@ test('GAP 1 finding: old /jobs/<n>/<title>.asp URLs (routed to the Worker) 301 l
     assert.equal(r.status, 301, path);
     assert.equal(r.headers.get('Location'), want, path);
   }
+});
+
+test('test-site Workers reach their static pages through the front door; production never does', () => {
+  const FLAG = /^compatibility_flags\s*=\s*\[\s*"global_fetch_strictly_public"\s*\]\s*$/m;
+  const section = (env) => TOML.split(new RegExp(`^\\[env\\.${env}\\]\\s*$`, 'm'))[1].split(/^\[/m)[0];
+  for (const env of ['staging', 'staging-uk', 'staging-gj', 'staging-gj-uk']) assert.match(section(env), FLAG, `[env.${env}] carries the flag`);
+  assert.doesNotMatch(section('production'), /^compatibility_flags/m, '[env.production] sets no compatibility flags');
+  assert.doesNotMatch(TOML.split(/^\[/m)[0], /^compatibility_flags/m, 'no top-level compatibility flags (production would inherit them)');
 });

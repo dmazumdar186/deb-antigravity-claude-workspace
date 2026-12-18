@@ -1,0 +1,197 @@
+{
+ "A1": {
+  "client_title": "Import the CV files from the old site's export"
+ },
+ "A2": {
+  "client_title": "Job description editor: cursor jumps to the end when formatting"
+ },
+ "A3": {
+  "client_title": "Job description: uneven paragraph and heading spacing"
+ },
+ "A4": {
+  "client_title": "CV attached to every application email, including direct-to-client"
+ },
+ "A5": {
+  "client_title": "Reply on the Gold Tap logo and CV visibility"
+ },
+ "A10": {
+  "client_title": "Step-by-step backup guide for Diana"
+ },
+ "A11": {
+  "client_title": "Build list items A to H (category picker, logo upload, reports, banners, attachments)"
+ },
+ "A15": {
+  "client_title": "Weekly download of new sign-ups for the newsletter"
+ },
+ "B1": {
+  "client_title": "Run the full test plan on the test site and the live site"
+ },
+ "B2": {
+  "client_title": "Existing candidates sign in on the live site and see their profile and CV"
+ },
+ "B3": {
+  "client_title": "Existing employers sign in on the live site and see their jobs and applications"
+ },
+ "B4": {
+  "client_title": "Candidates see their own applications in their profile"
+ },
+ "B5": {
+  "client_title": "Every GreenJobs staff address signs in on the live site"
+ },
+ "B6": {
+  "client_title": "Each employer sees only its own candidates' CVs, checked on the live site"
+ },
+ "B7": {
+  "client_title": "All automatic emails delivered: job alerts, confirmations, approvals, expiry, newsletter"
+ },
+ "B8": {
+  "client_title": "Confirmation email to candidates after they register"
+ },
+ "B9": {
+  "client_title": "Feature comparison with Indeed, Welcome to the Jungle and the old site"
+ },
+ "B10": {
+  "client_title": "Employer logo shown on staff-posted jobs (ECIU, ELVES)"
+ },
+ "C1": {
+  "client_title": "Update the bug priority list"
+ },
+ "C2": {
+  "client_title": "Make the test site match the live site setup"
+ },
+ "C3": {
+  "client_title": "Automated test pipeline passing"
+ },
+ "C4": {
+  "client_title": "Releases blocked until all tests pass on the test site"
+ },
+ "C5": {
+  "client_title": "Daily automated check of the live site, with alerts"
+ },
+ "C6": {
+  "client_title": "Merge the CV storage fix into the main code"
+ },
+ "C7": {
+  "client_title": "Agree and track platform metrics (uptime, applications, email delivery)"
+ },
+ "C8": {
+  "client_title": "Test restoring from backup"
+ },
+ "D1": {
+  "client_title": "Security hardening: connection settings"
+ },
+ "D2": {
+  "client_title": "Staff sign-in codes not arriving (email-code sign-in works meanwhile)"
+ },
+ "D3": {
+  "client_title": "Security hardening: sign-in page analytics"
+ },
+ "D6": {
+  "client_title": "Check client mailboxes for emails landing in spam"
+ },
+ "F1": {
+  "client_title": "Fix the test site so the full test run can complete"
+ },
+ "F2": {
+  "client_title": "Sort the old-site export files into the right site (IE or UK)"
+ },
+ "F4-2": {
+  "client_title": "Admin console error"
+ },
+ "F5": {
+  "client_title": "Logo upload for employers and staff"
+ },
+ "F6": {
+  "client_title": "Turn on site monitoring"
+ },
+ "F7": {
+  "client_title": "Security hardening: email sender authentication"
+ },
+ "F8": {
+  "client_title": "Security hardening: encryption settings"
+ },
+ "F9": {
+  "client_title": "UK application emails sent from the UK address"
+ },
+ "F10": {
+  "client_title": "Confirmation email to candidates after they apply"
+ },
+ "F11": {
+  "client_title": "Security hardening: job feed import"
+ },
+ "F12": {
+  "client_title": "Move IE export files to the IE folder and verify counts"
+ },
+ "F14": {
+  "client_title": "Replies to client questions from 6 Dec"
+ },
+ "F15": {
+  "client_title": "Full test run on the test site, including admin actions"
+ },
+ "G1": {
+  "client_title": "Step-by-step backup guide for Diana"
+ },
+ "G9": {
+  "client_title": "How to create new client accounts"
+ },
+ "G12": {
+  "client_title": "Job reference numbers"
+ },
+ "G13": {
+  "client_title": "More job sectors, including Conservation"
+ },
+ "G15": {
+  "client_title": "Attach documents to job posts (e.g. person specification)"
+ },
+ "G18": {
+  "client_title": "Download and confirm the old-site CV exports before about 10 Dec"
+ },
+ "G27": {
+  "client_title": "Add a logo to an existing client's job"
+ },
+ "G28": {
+  "client_title": "Views and clicks per client"
+ },
+ "G30": {
+  "client_title": "Answers on build list items B to H"
+ },
+ "G33": {
+  "client_title": "CVs delivered to the client's email inbox"
+ },
+ "G34": {
+  "client_title": "How Aether signs in"
+ },
+ "G37": {
+  "client_title": "Job description editor: cursor jumps to the end"
+ },
+ "G38": {
+  "client_title": "Job description paragraph and heading spacing"
+ },
+ "G39": {
+  "client_title": "CV attached to all application emails, including to clients"
+ },
+ "G43": {
+  "client_title": "Gold Tap Training logo missing"
+ },
+ "G44": {
+  "client_title": "CVs included on emailed applications"
+ },
+ "G46": {
+  "client_title": "How to register a client account and upload its logo"
+ },
+ "G47": {
+  "client_title": "Load the ECIU (UK) and ELVES (IE) accounts and logos"
+ },
+ "G48": {
+  "client_title": "Weekly download of new sign-ups from both sites"
+ },
+ "G49": {
+  "client_title": "Old-site CV exports: download before deletion around 10 Dec"
+ },
+ "G50": {
+  "client_title": "Link for the IE CV export"
+ },
+ "G51": {
+  "client_title": "Email the GreenJobs logins to all three of you"
+ }
+}

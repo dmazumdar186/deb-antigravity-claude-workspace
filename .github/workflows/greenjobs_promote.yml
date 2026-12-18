@@ -1,10 +1,18 @@
 name: greenjobs-promote
 
 # GreenJobs (client) gate 3 of 3: promote ONE sha that passed staging smoke to PRODUCTION (GreenJobs' own
-# Cloudflare account). Manual only, behind the GitHub environment `production` (required reviewer).
-# Order: verify the staging record -> record previous versions + D1 Time Travel bookmark (the restore point; must
-# succeed; no D1 export ever runs on this runner, so no member data reaches GitHub) -> migration gate (destructive needs allow_destructive) -> migrate -> Worker ->
-# boards -> read-only smoke (optional hidden canary) -> automatic rollback of Worker + Pages on failure.
+# Cloudflare account). Manual only (workflow_dispatch from main; a release/* sha is named by the release_branch input), behind the GitHub environment
+# `production` (required reviewers). CI-only (operator 7 Dec): release.py refuses --execute anywhere else.
+# Order: sha on main -> [approval] -> staging record for this sha pulled from R2 (fallback, as an ::error::: the
+# cd-staging artifact; neither = stop) -> 0 FAIL / 0 SKIP full smoke for exactly this sha -> config preflight -> R2
+# deploy lock -> previous versions + D1 Time Travel bookmark -> migration gate -> migrate -> Worker -> boards ->
+# read-only smoke (optional hidden canary) -> automatic rollback of Worker + Pages on failure -> production record +
+# smoke.json to R2 -> unlock. Staging source: staging-gj (the only target greenjobs-cd-staging deploys). The R2 pull runs in the `production` job because GREENJOBS_LEDGER_R2_API_TOKEN lives only
+# in the staging*/production environments (an env-less job sees it empty); one job = one approval.
+# The production ledger (lkg.json + promotion_intent.json) is pulled from R2 into $LEDGER before any gate, lock or
+# deploy (15 Dec, D4): no lkg.json in R2 = stop, run the protected bootstrap (bootstrap_lkg: true) once. Bootstrap mode
+# runs the same preflight + fail-closed checks + R2 lock in the same `production` job (same approvals), writes the
+# first lkg.json from LIVE production (refused if one exists), and never deploys.
 
 on:
   workflow_dispatch:
@@ -23,22 +31,40 @@ on:
         required: false
         default: false
         type: boolean
+      release_branch:
+        description: "Empty = the sha must be on main. Else an allowlisted release/<name> branch holding the sha (deploy/release_branches.json on main)"
+        required: false
+        default: ""
+        type: string
+      bootstrap_lkg:
+        description: "Protected bootstrap: write the FIRST lkg.json from live production (refused when lkg.json exists in R2) and exit without deploying"
+        required: false
+        default: false
+        type: boolean
+      tooling_sha:
+        description: "Full 40-char sha on main: the tooling_sha the greenjobs-cd-staging run of this sha recorded (empty = refused; only bootstrap_lkg may leave it empty, then main's tip)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
   actions: read
-
-concurrency:
-  group: greenjobs-production
-  cancel-in-progress: false
+  checks: read
 
 jobs:
   verify:
+    # Dispatch from main only: the gate below and its allowlist always come from main, never from the branch promoted.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       SHA: ${{ inputs.sha }}
-      GH_TOKEN: ${{ github.token }}
+      RELEASE_BRANCH: ${{ inputs.release_branch }}
+      TOOLING_INPUT: ${{ inputs.tooling_sha }}
+      BOOTSTRAP_LKG: ${{ inputs.bootstrap_lkg }}
+    outputs:
+      tooling_sha: ${{ steps.tooling.outputs.sha }}
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -46,55 +72,87 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
+      # Option A (operator 15 Dec): the release tooling is one exact sha for the run, never the moving main ref.
+      - name: Pin the release tooling sha (the staging run's; empty refused outside bootstrap) and require it on main
+        id: tooling
+        run: |
+          T="$TOOLING_INPUT"
+          if [ -z "$T" ]; then
+            [ "$BOOTSTRAP_LKG" = "true" ] || { echo "::error::tooling_sha is required: pass the tooling_sha recorded by the greenjobs-cd-staging run of $SHA"; exit 1; }
+            T="$(git rev-parse origin/main)"
+          fi
+          [[ "$T" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::tooling_sha must be 40 lowercase hex chars"; exit 1; }
+          git merge-base --is-ancestor "$T" origin/main || { echo "::error::tooling_sha $T is not on main"; exit 1; }
+          echo "sha=$T" >> "$GITHUB_OUTPUT"
+          echo "pinned tooling sha: $T"
 
-      - name: The sha is a full sha on main
+      - name: The sha is a full sha on main, or on an allowlisted release branch with main's release tooling
         run: |
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "sha must be 40 lowercase hex chars"; exit 1; }
-          git merge-base --is-ancestor "$SHA" origin/main || { echo "$SHA is not on main"; exit 1; }
-
-      - name: Fetch the staging ledger artifact for this sha
-        run: |
-          run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow greenjobs_cd_staging.yml --commit "$SHA" \
-                     --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
-          [ -n "$run_id" ] || { echo "no successful greenjobs-cd-staging run for $SHA"; exit 1; }
-          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n "greenjobs-staging-ledger-$SHA" -D staging_ledger
-
-      - name: Staging smoke passed (full mode) for exactly this sha
-        run: python execution/gtm_client_workflows/greenjobs_redesign/deploy/release.py verify-promotable --record staging_ledger/deploy_record.json --sha "$SHA"
-
-      - name: Hand the staging record to the promote job
-        uses: actions/upload-artifact@v4
-        with:
-          name: greenjobs-staging-record-${{ inputs.sha }}
-          path: staging_ledger/deploy_record.json
-          retention-days: 90
+          if [ -z "$RELEASE_BRANCH" ]; then
+            git merge-base --is-ancestor "$SHA" origin/main || { echo "$SHA is not on main"; exit 1; }
+          else
+            [[ "$RELEASE_BRANCH" =~ ^release/[a-z0-9][a-z0-9._-]*$ ]] || { echo "invalid release_branch"; exit 1; }
+            git fetch --quiet origin "+refs/heads/$RELEASE_BRANCH:refs/remotes/origin/$RELEASE_BRANCH"
+          fi
+          python3 execution/gtm_client_workflows/greenjobs_redesign/deploy/release_branch_gate.py \
+            --sha "$SHA" --branch "$RELEASE_BRANCH" --repo .
 
   promote:
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: production
+    # one production deploy at a time (7 Dec failure b); a running promote is never cancelled. The group sits on this
+    # job, after `verify` (PR 62 review, finding 5): a dispatch that fails verify (wrong ref, bad sha) never enters the
+    # queue, so it cannot replace the one eligible pending run. Re-dispatch the sha you want.
+    concurrency:
+      group: greenjobs-deploy-production
+      cancel-in-progress: false
+    # No workflow-level env (PR 62 review, finding 2): every value and secret is scoped to this job, under environment
+    # production. KNOWN LIMITATION: staging-gj and production share Cloudflare account 6b0991735e0b119bf486ac8a99291402
+    # and GREENJOBS_CF_TOKEN can write both; a production-only scoped token is an operator follow-up (no rotation here).
     env:
+      # Tooling/payload separation (15 Dec): trusted tooling (release.py, release_count_gate.py, smoke.py, matrix_run.py,
+      # cases.json, environments.json) runs from the main checkout in _gate/; the promoted sha at the workspace root is
+      # only the application payload (--payload-dir / GREENJOBS_PAYLOAD_DIR).
+      GJ: _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy
+      TOOLING_SHA: ${{ needs.verify.outputs.tooling_sha }}
+      GREENJOBS_PAYLOAD_DIR: ${{ github.workspace }}
+      STAGING_ENV: staging-gj
       SHA: ${{ inputs.sha }}
       LEDGER: .tmp/greenjobs_release/production
+      HOLDER: promote-${{ github.run_id }}-${{ github.run_attempt }}
+      BOOTSTRAP_LKG: ${{ inputs.bootstrap_lkg }}
       GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       GREENJOBS_RELEASE_TARGET: production
-      GREENJOBS_PROD_CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_PROD_CLOUDFLARE_API_TOKEN }}
-      GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID }}
+      # R7: release.py refuses production --execute unless this is set. Self-asserted here; the real gate is the
+      # 'production' environment's required reviewers.
+      GITHUB_ENVIRONMENT: production
+      GREENJOBS_PROD_CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_PROD_CLOUDFLARE_API_TOKEN || secrets.GREENJOBS_CF_TOKEN || secrets.GREENJOBS_CF_TOKEN_B }}
+      GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID || '6b0991735e0b119bf486ac8a99291402' }}
     steps:
-      - name: Checkout the promoted sha
+      - name: Checkout the promoted sha (application payload only)
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.sha }}
+          fetch-depth: 0  # the maintenance gate diffs the lkg baseline..sha in this checkout
+
+      - name: Checkout the pinned main tooling (the promoted sha never supplies its own tooling)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify.outputs.tooling_sha }}
+          path: _gate
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
+      # The payload scripts the release runs (e.g. gaia_feed_sync -> execution.modules.jev_client) import third-party
+      # packages; install main's pinned list, the same file CI installs (15 Dec staging run: no module named requests).
+      - name: Install the pinned GreenJobs Python dependencies (main's requirements-greenjobs.txt, as CI)
+        run: python -m pip install --quiet -r _gate/execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt
 
       - name: Set up Node 22
         uses: actions/setup-node@v4
@@ -104,21 +162,195 @@ jobs:
       - name: Install pinned wrangler (package-lock.json, no unpinned download)
         run: npm ci --prefix execution/gtm_client_workflows/greenjobs_redesign/platform_worker
 
-      - name: Download the verified staging record
-        uses: actions/download-artifact@v4
-        with:
-          name: greenjobs-staging-record-${{ inputs.sha }}
-          path: staging_record
+      # The staging record is fetched here, not in `verify`: this job has `environment: production`, which holds
+      # GREENJOBS_LEDGER_R2_API_TOKEN. Everything below runs before any lock or deploy step.
+      - name: Pull the staging record + smoke for this sha from R2 (durable ledger)
+        id: r2
+        if: ${{ !inputs.bootstrap_lkg }}
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
+        run: python "$GJ/release_ledger_r2.py" pull --env "$STAGING_ENV" --sha "$SHA" --local-dir staging_ledger --execute
+
+      - name: Fallback - the staging ledger artifact for this sha (error-level; neither source = stop)
+        if: ${{ !inputs.bootstrap_lkg && steps.r2.outcome != 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "::error title=R2 ledger pull failed::staging record for $SHA not pulled from R2 (token, network or missing object); falling back to the greenjobs-cd-staging artifact (90-day retention). Fix the R2 ledger."
+          rm -rf staging_ledger
+          # by artifact name + run provenance, never `gh run list --commit` (a dispatched cd-staging run has main's head_sha)
+          run_id="$(python "$GJ/release_count_gate.py" find-staging-run --sha "$SHA" \
+                     --artifact greenjobs-staging-ledger --repo "$GITHUB_REPOSITORY")" || run_id=""
+          [ -n "$run_id" ] || { echo "::error::no staging record for $SHA in R2 nor in a greenjobs-cd-staging artifact: promote stopped"; exit 1; }
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n "greenjobs-staging-ledger-$SHA" -D staging_ledger \
+            || { echo "::error::no staging record for $SHA in R2 nor in the cd-staging artifact: promote stopped"; exit 1; }
+
+      # D4 (15 Dec): the runner is fresh, so the durable production ledger is pulled from R2 (latest keys
+      # release/production/lkg.json and promotion_intent.json) into $LEDGER after the staging record and before the evidence / release gates (the
+      # maintenance gate reads $LEDGER/lkg.json) and before any lock or deploy. Only a typed NotFound is "absent"
+      # (--allow-absent); any other read error fails here. A missing intent is allowed (no earlier promote).
+      - name: Pull the production ledger (lkg.json, promotion_intent.json) from R2 into the fresh runner
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
+        run: |
+          python "$GJ/release_ledger_r2.py" pull --env production --local-dir "$LEDGER" \
+            --names lkg.json promotion_intent.json --allow-absent --execute
+          if [ "$BOOTSTRAP_LKG" = "true" ]; then
+            if [ -f "$LEDGER/lkg.json" ]; then
+              echo "::error title=Bootstrap refused::lkg.json already exists in R2 (release/production/lkg.json); bootstrap writes the FIRST LKG only and never overwrites it. Re-run without bootstrap_lkg, or reconcile lkg.json by hand."
+              exit 1
+            fi
+            echo "no lkg.json in R2: bootstrap mode will write the first LKG from live production"
+          elif [ ! -f "$LEDGER/lkg.json" ]; then
+            echo "::error title=No stored LKG::release/production/lkg.json is not in R2, so promote has no known rollback target and refuses. Run this workflow once with bootstrap_lkg: true (protected bootstrap, same production approval) and then promote."
+            exit 1
+          fi
+
+      - name: Staging smoke passed (full mode, 0 FAIL / 0 SKIP) for exactly this sha
+        if: ${{ !inputs.bootstrap_lkg }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python "$GJ/release.py" verify-promotable --record staging_ledger/deploy_record.json --sha "$SHA"
+
+      - name: The staging evidence of exactly this sha (greenjobs-cd-staging artifact; none = stop)
+        if: ${{ !inputs.bootstrap_lkg }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -rf staging_evidence
+          # by artifact name greenjobs-staging-evidence-<sha> (paginated), then provenance: cd-staging workflow path,
+          # success, this repo, workflow_run on release/** at this sha or workflow_dispatch from main
+          run_id="$(python "$GJ/release_count_gate.py" find-staging-run --sha "$SHA" \
+                     --artifact greenjobs-staging-evidence --repo "$GITHUB_REPOSITORY")" || run_id=""
+          [ -n "$run_id" ] || { echo "::error::[missing] no trusted greenjobs-cd-staging run uploaded greenjobs-staging-evidence-$SHA: promote stopped"; exit 1; }
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n "greenjobs-staging-evidence-$SHA" -D staging_evidence \
+            || { echo "::error::[missing] no greenjobs-staging-evidence-$SHA artifact in run $run_id: promote stopped"; exit 1; }
+          # trusted-CI evidence (same run's artifact) is bound to this sha, the pinned tooling sha and the cases sha256
+          # and is re-verified in full here from that run's own trusted-CI artifact (raw reports, manifests, GitHub binding)
+          tci=()
+          if [ -f staging_evidence/trusted_ci.json ]; then
+            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n "greenjobs-trusted-ci-$SHA" -D trusted_ci_art \
+              || { echo "::error::[missing] no greenjobs-trusted-ci-$SHA artifact in run $run_id: promote stopped"; exit 1; }
+            cmp -s trusted_ci_art/trusted_ci.json staging_evidence/trusted_ci.json \
+              || { echo "::error::[unverifiable] staging evidence trusted_ci.json is not the one in the trusted-CI artifact of run $run_id: promote stopped"; exit 1; }
+            python "$GJ/trusted_ci.py" verify --dir trusted_ci_art --repo "$GITHUB_REPOSITORY" --app-sha "$SHA" \
+              --tooling-sha "$TOOLING_SHA" --tooling-repo _gate --out "$LEDGER/trusted_ci_verify.json" \
+              || { echo "::error::[ci] trusted-CI evidence of run $run_id failed trusted_ci.py verify: promote stopped"; exit 1; }
+            tci=(--trusted-ci trusted_ci_art/trusted_ci.json)
+          fi
+          python "$GJ/release_count_gate.py" check-evidence --mode maintenance --evidence staging_evidence/staging_evidence.json \
+            --sha "$SHA" --env "$STAGING_ENV" --evidence-dir "$LEDGER/gate" --payload-dir . \
+            --repo "$GITHUB_REPOSITORY" --run-prefix "cd-staging-$run_id-" --tooling-sha "$TOOLING_SHA" "${tci[@]}"
+          # the staging run's pinned tooling is the tooling promoted with (evidence without one predates pinning: re-run staging)
+          jq -e --arg t "$TOOLING_SHA" '.tooling_sha == $t' staging_evidence/staging_evidence.json >/dev/null \
+            || { echo "::error::[provenance] staging evidence tooling_sha is not the pinned $TOOLING_SHA: promote stopped"; exit 1; }
+          # the evidence names the run that built it: it must be the trusted run whose artifact was downloaded
+          jq -e --arg p "cd-staging-$run_id-" '(.run_id // "") | startswith($p)' staging_evidence/staging_evidence.json >/dev/null \
+            || { echo "::error::[unverifiable] staging evidence run_id is not from run $run_id: promote stopped"; exit 1; }
+
+      # The production smoke's browser checks run main's browser_smoke.mjs from _gate/, which resolves the playwright
+      # npm package from its own ancestors (15 Dec staging run 49534887086: playwright not installed -> FAIL -> rollback).
+      - name: Install Playwright for the post-deploy matrix and the browser smoke (pinned, as the other workflows)
+        if: ${{ !inputs.bootstrap_lkg }}
+        run: |
+          python -m pip install --quiet playwright==1.63.0
+          python -m playwright install --with-deps chromium
+          npm install --no-save --no-package-lock --prefix _gate playwright@1.63.0
+          npx --prefix _gate playwright install --with-deps chromium
+
+      - name: Config preflight (toml pins, required secret names; offline, no values printed)
+        env:
+          GREENJOBS_SMOKE_ACCESS_CLIENT_ID: ${{ inputs.canary && secrets.GREENJOBS_PROD_ACCESS_CLIENT_ID || '' }}
+          GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET: ${{ inputs.canary && secrets.GREENJOBS_PROD_ACCESS_CLIENT_SECRET || '' }}
+          CANARY: ${{ inputs.canary }}
+        run: |
+          extra=()
+          [ "$CANARY" = "true" ] && extra+=(--canary)
+          python "$GJ/release.py" preflight --env production "${extra[@]}"
+
+      - name: Fail closed - target, account, Worker, Pages, D1 and R2 match environments.json (no values printed)
+        # release.py preflight (above) already pins wrangler.toml's Worker / D1 / R2 to environments.json; this adds the
+        # selected target, the account id and the Pages projects, and refuses any staging name equal to a production
+        # name (staging-gj and production share one Cloudflare account).
+        env:
+          EXPECT_ENV: production
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys
+          envs = json.load(open(os.path.join(os.environ["GJ"], "environments.json"), encoding="utf-8"))["envs"]
+          want, tgt = os.environ["EXPECT_ENV"], os.environ.get("GREENJOBS_RELEASE_TARGET", "")
+          kind = "production" if want == "production" else "staging"
+          ec, errs = envs.get(tgt) or {}, []
+          if tgt != want:
+              errs.append(f"GREENJOBS_RELEASE_TARGET is {tgt!r}; this job deploys only {want!r}")
+          if ec.get("kind") != kind:
+              errs.append(f"environments.json {tgt!r} is not kind {kind}")
+          var = ec.get("account_id_env") or "<account_id_env missing>"
+          acct = os.environ.get(var, "")
+          if not re.fullmatch(r"[0-9a-f]{32}", acct):
+              errs.append(f"{var} is not a 32-hex Cloudflare account id")
+          elif ec.get("account_id") and acct != ec["account_id"]:
+              errs.append(f"{var} is not environments.json account_id for {tgt}")
+          pages = ec.get("pages") or {}
+          if sorted(pages) != ["ie", "uk"] or not all(pages.values()):
+              errs.append("environments.json pages must name the ie and uk projects")
+          if kind == "staging":
+              for ed, proj in pages.items():
+                  if (ec.get("board_urls") or {}).get(ed) != f"https://{proj}.pages.dev":
+                      errs.append(f"board_urls.{ed} is not the {proj} Pages project")
+          def names(e):
+              xs = [e.get("worker"), e.get("d1"), e.get("r2"), e.get("backup_bucket"), *(e.get("pages") or {}).values()]
+              return {x for x in xs + [w.get("worker") for w in e.get("extra_workers") or []] if x}
+          if not {"worker", "d1"} <= set(ec):
+              errs.append(f"environments.json {tgt!r} has no worker / d1")
+          for other, oc in envs.items():
+              if other != tgt and (oc.get("kind") == "production") != (kind == "production"):
+                  clash = sorted(names(ec) & names(oc))
+                  if clash:
+                      errs.append(f"{tgt} shares resource names with {other}: {clash}")
+          for e in errs:
+              print(f"::error title=Configuration failure::{e}")
+          if errs:
+              sys.exit(1)
+          print(f"target {tgt}: env, account, Worker, Pages, D1, R2 ok")
+          PY
+
+      - name: Deploy lock in R2 (second line after the concurrency group)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
+        run: python "$GJ/release_ledger_r2.py" lock --env production --holder "$HOLDER" --sha "$SHA" --execute
+
+      # Protected bootstrap (R6): after the same preflight, fail-closed checks and R2 lock, in the same `production`
+      # job. release.py bootstrap refuses when lkg.json exists (the pull above put R2's copy in $LEDGER) and itself
+      # pushes the new lkg.json to R2 (r2_persist, latest key) before it returns: no second push here. No deploy,
+      # smoke or rollback step runs in this mode; the lock is released by the always() step below.
+      - name: Bootstrap the first LKG from live production (bootstrap_lkg only; never deploys)
+        id: bootstrap
+        if: ${{ inputs.bootstrap_lkg }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
+        run: |
+          python "$GJ/release.py" bootstrap --execute --env production --authorised-by "$GITHUB_ACTOR" --ledger-dir "$LEDGER"
+          [ -f "$LEDGER/lkg.json" ] || { echo "::error::bootstrap returned without writing lkg.json"; exit 1; }
+          echo "lkg.json bootstrapped from live production and pushed to R2; nothing was deployed"
 
       - name: Promote (previous versions, D1 Time Travel bookmark, migration gate, migrate, Worker, boards)
         id: promote
+        if: ${{ !inputs.bootstrap_lkg }}
         env:
+          # release.py pushes promotion_intent.json / lkg.json to R2 (r2_persist) before each mutation; release.py
+          # hands wrangler the production token itself (GREENJOBS_PROD_CLOUDFLARE_API_TOKEN overrides this for it)
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
           ALLOW_DESTRUCTIVE: ${{ inputs.allow_destructive }}
+          GH_TOKEN: ${{ github.token }}   # release.py verify_promotable re-checks greenjobs-ci for this sha (C4)
         run: |
           extra=()
           [ "$ALLOW_DESTRUCTIVE" = "true" ] && extra+=(--allow-destructive)
-          python execution/gtm_client_workflows/greenjobs_redesign/deploy/release.py promote --execute --sha "$SHA" \
-            --ledger-dir "$LEDGER" --staging-record staging_record/deploy_record.json "${extra[@]}"
+          python "$GJ/release.py" promote --execute --sha "$SHA" \
+            --ledger-dir "$LEDGER" --staging-record staging_ledger/deploy_record.json \
+            --staging-evidence staging_evidence/staging_evidence.json --staging-env "$STAGING_ENV" --gate-mode maintenance \
+            --authorised-by "$GITHUB_ACTOR run $GITHUB_RUN_ID" --payload-dir . "${extra[@]}"
 
       - name: Smoke tests against production (read-only; hidden canary only if asked)
         id: smoke
@@ -131,18 +363,43 @@ jobs:
         run: |
           extra=()
           [ "$CANARY" = "true" ] && extra+=(--canary)
-          python execution/gtm_client_workflows/greenjobs_redesign/deploy/smoke.py --env production --mode read_only \
+          python "$GJ/smoke.py" --env production --mode read_only \
             --sha "$SHA" --out "$LEDGER/smoke.json" "${extra[@]}"
+          # production_only matrix cases, right after deploy (operator 15 Dec); any FAIL fails this step -> rollback
+          ids="$(python "$GJ/release_count_gate.py" phase-ids --phase production_only)"
+          python _gate/execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py --env live --needs live_ro \
+            --ids "$ids" --run-id "promote-$GITHUB_RUN_ID" --out "$LEDGER/matrix_production_only" \
+            || echo "::warning::production_only matrix had failures (judged next)"
+          python "$GJ/release_count_gate.py" post-deploy --mode maintenance --smoke "$LEDGER/smoke.json" \
+            --matrix "$LEDGER/matrix_production_only.json" --sha "$SHA" --out "$LEDGER/post_deploy_gate.json"
 
-      - name: Record smoke result in the ledger
-        if: always() && steps.promote.outcome == 'success'
+      - name: Record the promote + smoke result in the ledger (every promote attempt; non-zero unless all passed)
+        id: record
+        # 15 Dec: every attempt that reached the promote step is recorded, not only a successful one. A failed, refused
+        # or cancelled promote is recorded status fail + promote_failed, partial = something reached production.
+        if: always() && steps.promote.outcome != 'skipped'
+        env:
+          PROMOTE_OUTCOME: ${{ steps.promote.outcome }}
         run: |
-          [ -f "$LEDGER/smoke.json" ] || echo '{"status":"fail","mode":"read_only","checks":[{"name":"smoke_did_not_run","status":"fail"}]}' > "$LEDGER/smoke.json"
-          python execution/gtm_client_workflows/greenjobs_redesign/deploy/release.py record-smoke --ledger-dir "$LEDGER" --smoke "$LEDGER/smoke.json"
+          [ -f "$LEDGER/smoke.json" ] || echo '{"env":"production","sha":"'"$SHA"'","status":"fail","mode":"read_only","checks":[{"name":"smoke_did_not_run","status":"fail"}]}' > "$LEDGER/smoke.json"
+          if [ "$PROMOTE_OUTCOME" = success ]; then
+            # a missing post_deploy_gate.json (smoke step died first) fails closed: recorded as fail + rollback_pending
+            # (rolled_back stays null until the rollback step records true / false)
+            python "$GJ/release.py" record-smoke --ledger-dir "$LEDGER" --smoke "$LEDGER/smoke.json" \
+              --post-deploy-gate "$LEDGER/post_deploy_gate.json"
+          else
+            python "$GJ/release.py" record-smoke --ledger-dir "$LEDGER" --smoke "$LEDGER/smoke.json" \
+              --promote-outcome "$PROMOTE_OUTCOME" --sha "$SHA" --env production
+          fi
 
       - name: Automatic rollback (Worker + Pages to the recorded previous versions)
         id: rollback
-        if: failure() && (steps.smoke.outcome == 'failure' || steps.promote.outcome == 'failure')
+        # D5 (15 Dec): also on cancellation / the 60-min job timeout (failure() is false then) once promote started;
+        # the bash below still rolls back only when the deploy record shows something reached production.
+        if: failure() && (steps.smoke.outcome == 'failure' || steps.record.outcome == 'failure' || steps.promote.outcome == 'failure') || cancelled() && steps.promote.outcome != 'skipped'
+        env:
+          # rollback reconciles lkg.json / promotion_intent.json and pushes them to R2 (r2_persist)
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
         run: |
           rec="$LEDGER/deploy_record.json"
           [ -f "$rec" ] || { echo "::error::no deploy record: nothing was deployed, nothing to roll back"; exit 0; }
@@ -150,11 +407,29 @@ jobs:
             echo "promote failed before anything was deployed; production unchanged"; exit 0
           fi
           cp "$rec" "$LEDGER/failed_deploy_record.json"
-          python execution/gtm_client_workflows/greenjobs_redesign/deploy/release.py rollback --execute --env production \
-            --record "$LEDGER/failed_deploy_record.json" --ledger-dir "$LEDGER"
-          python execution/gtm_client_workflows/greenjobs_redesign/deploy/smoke.py --env production --mode read_only \
-            --sha "$SHA" --out "$LEDGER/smoke_after_rollback.json" || echo "::error::production still failing smoke after rollback"
+          python "$GJ/release.py" rollback --execute --env production \
+            --record "$LEDGER/failed_deploy_record.json" --ledger-dir "$LEDGER" \
+            --authorised-by "$GITHUB_ACTOR run $GITHUB_RUN_ID"
+          python "$GJ/smoke.py" --env production --mode read_only \
+            --sha "$SHA" --out "$LEDGER/smoke_after_rollback.json" \
+            || { echo "::error::production still failing smoke after rollback: production is NOT healthy; act now"; exit 1; }
           echo "::error::production promote of $SHA failed and was rolled back; see the ledger artifact"
+
+      - name: Production record + smoke.json to R2 (durable ledger, 7 Dec failure d)
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
+        run: |
+          [ -f "$LEDGER/deploy_record.json" ] || { echo "no deploy record to push"; exit 0; }
+          names=(deploy_record.json); [ -f "$LEDGER/smoke.json" ] && names+=(smoke.json)
+          # lkg.json / promotion_intent.json are pushed by release.py itself (r2_persist), never from here
+          python "$GJ/release_ledger_r2.py" push --env production --sha "$SHA" --local-dir "$LEDGER" --names "${names[@]}" --execute
+
+      - name: Release the R2 deploy lock
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
+        run: python "$GJ/release_ledger_r2.py" unlock --env production --holder "$HOLDER" --execute
 
       - name: Ledger to job summary
         if: always()
@@ -171,6 +446,20 @@ jobs:
             ${{ env.LEDGER }}/failed_deploy_record.json
             ${{ env.LEDGER }}/ledger.jsonl
             ${{ env.LEDGER }}/smoke*.json
+            ${{ env.LEDGER }}/matrix_production_only.json
+            ${{ env.LEDGER }}/post_deploy_gate.json
+            ${{ env.LEDGER }}/gate/*.json
             ${{ env.LEDGER }}/summary.md
           if-no-files-found: warn
           retention-days: 400
+
+      - name: Alert - the production promote attempt failed (fails loud; the record above says what happened)
+        if: always() && steps.promote.outcome != 'skipped' && (steps.promote.outcome != 'success' || steps.smoke.outcome != 'success' || steps.record.outcome != 'success')
+        env:
+          PROMOTE_OUTCOME: ${{ steps.promote.outcome }}
+          SMOKE_OUTCOME: ${{ steps.smoke.outcome }}
+          ROLLBACK_OUTCOME: ${{ steps.rollback.outcome }}
+        run: |
+          st="$(jq -r '"status=\(.status // "none") partial=\(.partial // false) rolled_back=\(.rolled_back // false) rollback=\(.rollback.status // "none")"' "$LEDGER/deploy_record.json" 2>/dev/null)" || st="no deploy record"
+          echo "::error title=GreenJobs production promote FAILED::$SHA promote=$PROMOTE_OUTCOME smoke=$SMOKE_OUTCOME rollback_step=$ROLLBACK_OUTCOME; $st. See the ledger artifact and R2 release/production/$SHA/."
+          exit 1

@@ -54,9 +54,12 @@ from ops import legacy_pages  # noqa: E402  (account / contact / report-a-concer
 from ops import cms_pages  # noqa: E402  (about / testimonials / privacy / terms / cookies text from the live boards, D-49)
 
 MARKER = ".greenjobs-build"
+BUILD_ID_FILE = "gj-build.txt"  # served at /gj-build.txt: the build id release.py waits for after a Pages deploy
+BUILD_ID_RE = re.compile(r"[A-Za-z0-9._-]{8,96}")
 OK_MARKER = ".greenjobs-build-ok"  # written only after validate passes; holds the sha256 of the site tree (deploy gate)
 PROJECT = "greenjobs_redesign_2026-09-22"
 DATASET_RECORD = ".greenjobs-dataset.json"  # --data-dir builds: which dataset + date the pages came from (validate_site re-reads it; never deployed)
+WORKER_PAGES_FILE = ".greenjobs-worker-pages.json"  # --latest-json builds: job pages the home links that the Worker serves
 STATS_OVERLAY = ".greenjobs-stats.json"  # --stats-json builds: the /api/stats bodies written into the data-stat slots
 
 EDITIONS = {
@@ -309,47 +312,170 @@ def strip_tags(markup: str) -> str:
 _ATTR = re.compile(r"""\s+([a-zA-Z:-]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?""")
 
 
-def sanitise_html(markup: str, base_url: str) -> str:
-    """Employer-authored HTML: keep structure, drop scripts, media, event
-    handlers, styles and every attribute except a safe absolute href."""
-    out = re.sub(r"<(script|style|iframe|object|embed|form|input|button|svg|video|audio)\b.*?</\1\s*>", " ", markup or "", flags=re.S | re.I)
-    out = re.sub(r"<(img|iframe|input|source|link|meta|br\s*/?)\b[^>]*>", lambda m: "<br>" if m.group(1).lower().startswith("br") else " ", out, flags=re.I)
-    out = re.sub(r"<!--.*?-->", " ", out, flags=re.S)
+_KEEP_TAGS = {
+    "p",
+    "br",
+    "ul",
+    "ol",
+    "li",
+    "b",
+    "strong",
+    "i",
+    "em",
+    "u",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "a",
+    "div",
+    "span",
+    "table",
+    "thead",
+    "tbody",
+    "tr",
+    "td",
+    "th",
+    "blockquote",
+    "hr",
+    "sup",
+    "sub",
+}
+_DROP_WITH_CONTENT = {
+    "script",
+    "style",
+    "iframe",
+    "object",
+    "embed",
+    "form",
+    "input",
+    "button",
+    "svg",
+    "video",
+    "audio",
+    "math",
+    "textarea",
+    "select",
+    "noscript",
+    "template",
+    "title",
+    "xmp",
+    "noembed",
+    "noframes",
+    "plaintext",
+    "applet",
+    "frameset",
+}
+_RAW_TEXT = {
+    "script",
+    "style",
+    "textarea",
+    "title",
+    "xmp",
+    "noembed",
+    "noframes",
+    "plaintext",
+    "noscript",
+}
+_TAG_OPEN = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9]*)(?=[\s/>]|<)")
+# Unknown INLINE tags are dropped without a space (a browser shows their text inline, in the same word); every other
+# unknown tag is a block or a break and still becomes a space so words never glue across it. Same set as sanitise.js.
+_INLINE_UNKNOWN = {"font", "small", "big", "s", "strike", "del", "ins", "mark", "code", "tt", "abbr", "acronym", "cite",
+                   "q", "label", "kbd", "samp", "var", "time", "nobr", "bdi", "bdo", "wbr", "dfn", "data", "ruby", "rt", "rp",
+                   "o:p", "st1:place"}
 
-    def clean_tag(m: re.Match[str]) -> str:
-        closing, tag, attrs = m.group(1), m.group(2).lower(), m.group(3) or ""
-        if tag not in {"p", "br", "ul", "ol", "li", "b", "strong", "i", "em", "u", "h1", "h2", "h3", "h4", "h5", "h6",
-                       "a", "div", "span", "table", "thead", "tbody", "tr", "td", "th", "blockquote", "hr", "sup", "sub"}:
-            return " "
+
+def _safe_href(body: str, base_url: str) -> str:
+    href = ""
+    for am in _ATTR.finditer(body or ""):
+        if am.group(1).lower() == "href":
+            href = (
+                am.group(0).split("=", 1)[1].strip().strip("\"'")
+                if "=" in am.group(0)
+                else ""
+            )
+    if not href or re.match(r"^\s*(javascript|data|vbscript|file):", href, re.I):
+        return ""
+    absu = urljoin(base_url, html.unescape(href))
+    try:
+        scheme = urlsplit(absu).scheme.lower()
+    except ValueError:
+        return ""
+    return (
+        absu
+        if scheme in {"http", "https", "mailto", "tel"}
+        and absu.startswith(("http://", "https://", "mailto:", "tel:"))
+        else ""
+    )
+
+
+def rebuild_allowed(markup: str, base_url: str) -> str:
+    """B3 R2-01 (stored XSS, QA round 2): the output is REBUILT from a tokenizer over the allow-list, never edited
+    in place. Every "<" either becomes one of our own normalised tags (allow-listed name, no attribute but a parsed
+    http(s)/mailto/tel href) or is emitted as "&lt;"; text never carries a "<", so no removal can splice a tag back
+    together ("<script/x>", "<scr<b></b>ipt>"). Same algorithm as platform_worker/src/render/sanitise.js.
+    """
+    s = (markup or "").replace("\0", "")
+    lower = s.lower()
+    n = len(s)
+    out: list[str] = []
+    i = 0
+    while i < n:
+        lt = s.find("<", i)
+        if lt < 0:
+            out.append(s[i:])
+            break
+        out.append(s[i:lt])
+        i = lt
+        if s.startswith("<!--", i):
+            e = s.find("-->", i + 4)
+            out.append(" " if e >= 0 else "&lt;")
+            i = e + 3 if e >= 0 else i + 1
+            continue
+        m = _TAG_OPEN.match(s, i)
+        # "<scr<b>" stays text (a hostile split); only a CLOSING "</b</p>" is the malformed end tag a browser swallows whole
+        gt = s.find(">", m.end()) if m and (m.group(1) == "/" or s[m.end()] != "<") else -1
+        if not m or gt < 0:  # a "<" that never forms a tag is text
+            out.append("&lt;")
+            i += 1
+            continue
+        if s[m.end()] == "<":  # "</b</p>": a browser reads this as ONE malformed tag up to the next ">" and shows nothing
+            i = gt + 1
+            continue
+        closing, tag, body = m.group(1) == "/", m.group(2).lower(), s[m.end() : gt]
+        i = gt + 1
+        if not closing and tag in _DROP_WITH_CONTENT:
+            c = lower.find("</" + tag, i)
+            if c >= 0:
+                e = s.find(">", c)
+                i = n if e < 0 else e + 1
+            elif tag in _RAW_TEXT:
+                i = n
+            out.append(" ")
+            continue
+        if tag in _INLINE_UNKNOWN:  # <font>W</font><font>elcome</font> is one word: a space here split it on the page
+            continue
+        if tag not in _KEEP_TAGS:
+            out.append(" ")
+            continue
         if tag in {"h1", "h2"}:
             tag = "h3"
         if closing:
-            return f"</{tag}>"
-        keep = ""
-        if tag == "a":
-            href = ""
-            for am in _ATTR.finditer(attrs):
-                if am.group(1).lower() == "href":
-                    raw = am.group(0).split("=", 1)[1].strip().strip("\"'") if "=" in am.group(0) else ""
-                    href = raw
-            if href and not re.match(r"^\s*(javascript|data|vbscript|file):", href, re.I):
-                href = urljoin(base_url, html.unescape(href))
-                if href.startswith(("http://", "https://", "mailto:", "tel:")):
-                    keep = f' href="{esc(href)}" rel="noopener nofollow"'
-        return f"<{tag}{keep}>"
+            out.append(f"</{tag}>")
+            continue
+        href = _safe_href(body, base_url) if tag == "a" else ""
+        out.append(
+            f'<a href="{esc(href)}" rel="noopener nofollow">' if href else f"<{tag}>"
+        )
+    return "".join(out)
 
-    # clean_tag pass, repeated until stable: removing one tag can splice a new one together
-    # ("<a<x> onmouseover=...>" becomes "<a onmouseover=...>" after one pass). Same loop as the Worker's
-    # platform_worker/src/render/sanitise.js (ported 2026-11-20; tests/greenjobs_redesign/test_sanitise_xss.py).
-    for _ in range(8):
-        nxt = re.sub(r"<(/?)([a-zA-Z][a-zA-Z0-9]*)((?:\s+[^>]*)?)\s*/?>", clean_tag, out)
-        if nxt == out:
-            break
-        out = nxt
-    # A stray "<" that never formed a tag (e.g. a truncated "<img src=x onerror=..." at the end) can no longer
-    # open one inside the page template.
-    out = re.sub(r"<(?![/a-z])", "&lt;", out, flags=re.I)
-    out = re.sub(r"<(/?)([a-z][a-z0-9]*)(?=[^>]*\Z)", r"&lt;\1\2", out, flags=re.I)
+
+def sanitise_html(markup: str, base_url: str) -> str:
+    """Employer-authored HTML: keep structure, drop scripts, media, event
+    handlers, styles and every attribute except a safe absolute href."""
+    out = rebuild_allowed(markup, base_url)
     out = re.sub(r"[ \t]+", " ", out)
     out = divs_to_paragraphs(out)
     out = unwrap_bold_lines(out)
@@ -460,7 +586,10 @@ def unwrap_bold_lines(markup: str) -> str:
 def collapse_blank_lines(markup: str) -> str:
     """No empty paragraphs, no run of more than two <br>, no blank line
     between paragraphs (human-eye r1 #32)."""
-    out = re.sub(r"<p>(?:\s|&nbsp;|&#160;|<br>)*</p>", "", markup or "")
+    # an empty <p></p> between two bare text runs (uk:strat:11351936) is the only thing separating them: keep it as a
+    # blank line (same rule as sanitise.js collapseBlankLines)
+    out = re.sub(r"([^>\s])[ \t]*<p>(?:\s|&nbsp;|&#160;|<br>)*</p>[ \t]*(?=[^<\s])", r"\1<br><br>", markup or "")
+    out = re.sub(r"<p>(?:\s|&nbsp;|&#160;|<br>)*</p>", "", out)
     out = re.sub(r"(<p>)(?:\s*<br>)+\s*", r"\1", out)
     out = re.sub(r"\s*(?:<br>\s*)+(</p>)", r"\1", out)
     out = re.sub(r"(</p>|</ul>|</ol>|</h3>)(?:\s*<br>)+\s*", r"\1", out)
@@ -780,7 +909,27 @@ HOME_WORDS = {"ie": ["ireland", "republic of ireland", "nationwide", "all irelan
               "uk": ["united kingdom", "uk", "uk-wide", "uk wide", "great britain", "nationwide", "countrywide"]}
 
 
+def staff_regions(raw: Any) -> list[str]:
+    """Request 4: the regions staff or the employer chose (job_facets.regions_json), distinct, order kept; [] when
+    absent or unreadable (the text fallback then applies)."""
+    try:
+        v = json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        return []
+    if not isinstance(v, list):
+        return []
+    return list(dict.fromkeys(x.strip() for x in v if isinstance(x, str) and x.strip()))
+
+
 def resolve_regions(job: dict[str, Any], table: dict[str, Any], ed: dict[str, Any]) -> list[str]:
+    # Request 4: a live job carries every region it was posted to; use those that name this edition's regions or its
+    # none / elsewhere bucket, so a Dublin + Cork job is listed under both. Unknown names fall back to the text match.
+    chosen = job.get("staff_regions") or []
+    if chosen:
+        valid = set(table["regions"]) | {ed["none"], ed["elsewhere"]}
+        picked = [x for x in chosen if x in valid]
+        if picked:
+            return picked
     text = " , ".join(str(job.get(k) or "") for k in ("region", "location")).lower()
     found: list[str] = []
     for name, aliases in table["regions"].items():
@@ -802,6 +951,9 @@ def resolve_regions(job: dict[str, Any], table: dict[str, Any], ed: dict[str, An
     return [ed["none"]]
 
 
+LINKEDIN_COMPANY = "https://www.linkedin.com/company/365837"
+
+
 def social_links(src: Path, ed_key: str) -> list[str]:
     """This edition's own social profiles, read from the scraped social page."""
     path = src / "data" / f"pages_{ed_key}.json"
@@ -819,7 +971,10 @@ def social_links(src: Path, ed_key: str) -> list[str]:
                 clean = url.split("?")[0]
                 if clean not in out:
                     out.append(clean)
-    return out[:3]
+    # Rashieda, 11 Dec 2026: the footer LinkedIn link is the GreenJobs company page on both editions (it replaces
+    # the LinkedIn group of GRE-10). It goes first so the four-link cap can never drop it.
+    out = [LINKEDIN_COMPANY] + [u for u in out if "linkedin.com" not in u.lower()]
+    return out[:4]
 
 
 # The source site serves some adverts in the wrong encoding, so "£" arrives
@@ -964,7 +1119,9 @@ def normalise(raw: dict[str, Any], ed_key: str, src: Path, logos_dir: Path, toda
         if not is_live({"status": j.get("status"), "closing": closing}, today):
             closed.append({"id": jid, "title": str(j["title"]).strip(), "closing": closing})
             continue
-        sectors = assign_sectors(j)
+        tax_names = {n for n, _, _, _ in TAXONOMY}
+        live_sec = [x for x in (j.get("sectors") or []) if x in tax_names] if j.get("live_sectors") else []
+        sectors = live_sec[:3] or assign_sectors(j)  # D1 sectors_json (the Worker's own) when they are canonical
         color = next(c for n, c, _, _ in TAXONOMY if n == sectors[0])
         # ONE matcher over ONE data set with the Worker (render/brand.js logoFor over export_site_assets' BRAND maps):
         # the job's own logo by public id, else the employer's by normalised name (eye r5 R5-1).
@@ -1109,7 +1266,7 @@ APPLY_FORM = """<form class="job__apply-form" id="apply-form" method="post" acti
 <div class="field"><label for="ap-email">Email</label><input class="in" id="ap-email" name="email" type="email" required maxlength="254" autocomplete="email" aria-describedby="ap-email-err"><p class="field__err" id="ap-email-err" data-apply-err="email" hidden></p></div>
 <div class="field"><label for="ap-phone">Phone <span class="field__opt">(optional)</span></label><input class="in" id="ap-phone" name="phone" type="tel" maxlength="40" autocomplete="tel" aria-describedby="ap-phone-err"><p class="field__err" id="ap-phone-err" data-apply-err="phone" hidden></p></div>
 <div class="field"><label for="ap-cover">Cover note <span class="field__opt">(optional)</span></label><textarea class="in" id="ap-cover" name="cover_note" maxlength="5000" rows="4" aria-describedby="ap-cover-err"></textarea><p class="field__err" id="ap-cover-err" data-apply-err="cover_note" hidden></p></div>
-<div class="field"><label for="ap-cv">CV <span class="field__opt">(optional, PDF or Word, up to 5 MB)</span></label><input class="in in--file" id="ap-cv" name="cv" type="file" accept=".pdf,.doc,.docx" aria-describedby="ap-cv-err"><p class="field__err" id="ap-cv-err" data-apply-err="cv" hidden></p></div>
+<div class="field"><label for="ap-cv">CV <span class="field__opt">(PDF or Word, up to 5 MB)</span></label><input class="in in--file" id="ap-cv" name="cv" type="file" accept=".pdf,.doc,.docx" required aria-describedby="ap-cv-err"><p class="field__err" id="ap-cv-err" data-apply-err="cv" hidden></p></div>
 <label class="check check--apply" for="ap-consent"><input id="ap-consent" type="checkbox" name="consent" value="yes" required aria-describedby="ap-consent-err"><span>Send my application to the advertiser of this job</span></label><p class="field__err" id="ap-consent-err" data-apply-err="consent" hidden></p>
 <button class="btn btn--lime" type="submit">Send application</button>
 <p class="note note--live" role="status" data-apply-status hidden></p>
@@ -1495,6 +1652,15 @@ def banner_targets(b: dict[str, Any], ed_key: str, root: str) -> dict[str, str]:
     }
 
 
+def tile_targets(b: dict[str, Any], ed_key: str, root: str) -> dict[str, str]:
+    """A Featured Employers tile's click-throughs (operator 3 Dec 2026: the tiles stay on GreenJobs). Both targets are
+    on this board: the employer's search on the board (live roles or not), so a tile never sends a visitor off-site.
+    An unnamed tile falls back to this edition's employers page. Leaderboards keep banner_targets (paid ads)."""
+    alt = str(b.get("alt") or "").strip()
+    onsite = f"{root}{ed_key}/jobs/index.html?q={quote(alt)}" if alt else f"{root}{ed_key}/employers/index.html"
+    return {"norm": name_norm(alt) if alt else "", "search": onsite, "away": onsite}
+
+
 def banner_href(
     b: dict[str, Any],
     ed_key: str,
@@ -1555,7 +1721,8 @@ def banner_slot_parts(
         )
         alt = esc(b.get("alt") or "Advertiser")
         key = AD_HREF.format(len(ads))
-        ads.append({"key": key, **banner_targets(b, ed_key, root)})
+        targets = tile_targets(b, ed_key, root) if cls == "ad--fea" else banner_targets(b, ed_key, root)
+        ads.append({"key": key, **targets})
         return (
             f'<a class="ad {cls}" href="{key}" rel="sponsored noopener" data-ad="{esc(b.get("id") or "")}"'
             f'{" hidden" if hidden else ""}><img src="{root}assets/banners/{esc(b["file"])}" alt="{alt}" width="{w}" height="{h}" loading="lazy"></a>'
@@ -1722,6 +1889,13 @@ def rnd(x: float, ndigits: int = 0) -> float:
     return int(v) if ndigits <= 0 else v
 
 
+def fx_round(v: float) -> int:
+    """Round a converted equivalent by its magnitude (mirror of lib.js fxRound): < 100 to the whole unit,
+    < 1,000 to the nearest 10, else the nearest 100, so 'about £17/hr' never collapses to '£0/hr'."""
+    a = abs(v)
+    return rnd(v, -2 if a >= 1000 else -1 if a >= 100 else 0)
+
+
 JOB_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
@@ -1845,8 +2019,8 @@ def salary_label(j: dict[str, Any], ed_cur: str = "") -> str:
         return f"{prefix}{money(a if a is not None else b, s)}{per}"  # type: ignore[arg-type]
     label = fmt(lo, hi, sym)
     if ed_cur and cur and cur != ed_cur and fx_convert(1, cur, ed_cur) != 1:
-        eq_lo = rnd(fx_convert(lo, cur, ed_cur), -2) if lo is not None else None
-        eq_hi = rnd(fx_convert(hi, cur, ed_cur), -2) if hi is not None else None
+        eq_lo = fx_round(fx_convert(lo, cur, ed_cur)) if lo is not None else None
+        eq_hi = fx_round(fx_convert(hi, cur, ed_cur)) if hi is not None else None
         label += f" (advertised in {CUR_NAME.get(cur, cur)}, about {fmt(eq_lo, eq_hi, CUR_SYM.get(ed_cur, ''))})"
     return label
 
@@ -1980,7 +2154,8 @@ def place_nation(name: str) -> str | None:
 
 
 def _named_parts(loc: str) -> tuple[list[str], list[str]]:
-    parts = [p.strip() for p in str(loc or "").split(",") if p.strip()]
+    # B5.1: old-platform multi-selects are stored "Dublin|| Louth"; "||" splits like "," (Worker displayLocations).
+    parts = [p.strip() for p in re.split(r",|\|\|", str(loc or "")) if p.strip()]
 
     def bare(p: str) -> str:
         return re.sub(r"\s*\(nationwide\)$", "", p, flags=re.I).strip()
@@ -2096,10 +2271,198 @@ def level_of(title: str) -> str:
     return "Mid-level"
 
 
+LATEST_JOBS: dict[str, list[dict[str, Any]]] = {}  # set by --latest-json ED=PATH: the live export's newest jobs per edition
+LATEST_N = 8
+
+
+def slug_of(job_id: str) -> str:
+    """D1 id -> public slug (routes/board.js slugOf): ie:strat:115 -> 115, ie:gaia:93 -> gaia-93."""
+    _, source, ref = (str(job_id).split(":", 2) + ["", "", ""])[:3]
+    return ref if source == "strat" else f"{source}-{ref}"
+
+
+def is_open(closing: Any, today: date) -> bool:
+    """Open on `today`: no closing date, or a closing date (YYYY-MM-DD[...]) on or after today."""
+    return not closing or str(closing)[:10] >= today.isoformat()
+
+
+# ---------------------------------------------------------------- rule A: the live D1 set is the only job source
+# Operator 4 Dec 2026: a board build (staging or production) takes its jobs ONLY from the live D1 rows the Worker
+# serves (release.py fetch_live_dataset: read-only SELECT with the Worker's LIVE_SQL columns, keyset-paginated).
+# The September snapshot (src/data/{ie,uk}.json) is never a job source of a board build: build() refuses a
+# --board-site build whose datasets are not marked live_source = "d1". The snapshot stays a test fixture and the
+# source of non-job metadata (about, contact, network sites, employer directory).
+LIVE_SOURCE = "d1"
+LIVE_META_KEYS = ("site", "base_url", "employers", "about", "about_source", "contact", "network_sites")
+
+
+# sanitise.js NAMED: the named entities employer adverts use (unescapeHtml / decodePlainEntities); others stay as typed.
+_NAMED = {"amp": "&", "lt": "<", "gt": ">", "colon": ":", "Tab": "\t", "NewLine": "\n", "quot": '"', "apos": "'", "nbsp": "\u00a0",
+          "bull": "\u2022", "ndash": "\u2013", "mdash": "\u2014", "pound": "\u00a3", "euro": "\u20ac", "hellip": "\u2026",
+          "rsquo": "\u2019", "lsquo": "\u2018", "rdquo": "\u201d", "ldquo": "\u201c", "middot": "\u00b7", "copy": "\u00a9", "reg": "\u00ae"}
+_FMT_BREAK = re.compile(r"</?(?:br|p|div|li|ul|ol|h[1-6]|tr|table)\s*/?>", re.I)
+_FMT_DROP = re.compile(r"</?(?:b|strong|i|em|u|span|font|html|body|a)\s*/?>", re.I)
+
+
+def _entity(m: re.Match[str]) -> str:
+    e = m.group(1)
+    if e[0] != "#":
+        return _NAMED.get(e, m.group(0))
+    n = int(e[2:], 16) if e[1] in "xX" else int(e[1:])
+    return "\ufffd" if n == 0 or n > 0x10FFFF or 0xD800 <= n <= 0xDFFF else chr(n)
+
+
+def decode_plain_entities(s: str) -> str:
+    """Plain text that holds entity codes (&nbsp; &lt; &#x2019; ...) from an HTML-to-text export shows the characters,
+    not the codes: decoded ONCE (semicolon required), then escaped by the caller, so a decoded < or > is text, never
+    markup. Double-encoded formatting tokens (&lt;br&gt; &lt;/b&gt;) are layout: break tokens -> newline, inline ones
+    dropped. Same rule as sanitise.js decodePlainEntities (A2 fix 1, static/Worker parity)."""
+    s = str(s)
+    t = re.sub(r"&(#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z]+);", _entity, s)
+    return t if t == s else _FMT_DROP.sub("", _FMT_BREAK.sub("\n", t))
+
+
+def d1_description_html(text: str) -> str:
+    """D1 description: imported adverts keep the employer's HTML (normalise() sanitises it, as the Worker's job page
+    does); console-written ones are plain text -> entity codes decoded once, then escaped paragraphs on blank lines."""
+    if re.search(r"<(p|div|br|ul|ol|li|strong|b|em|i|h[1-6]|a|span|table)\b", str(text or ""), re.I):
+        return str(text)
+    plain = decode_plain_entities(str(text or ""))
+    paras = [p.strip() for p in re.split(r"\n\s*\n", plain.replace("\r\n", "\n")) if p.strip()]
+    return "".join("<p>" + html.escape(p).replace("\n", "<br>") + "</p>" for p in paras)
+
+
+def d1_row_to_raw(r: dict[str, Any], ed_key: str) -> dict[str, Any]:
+    """One D1 row (LIVE_SQL columns) -> the dataset job normalise() reads. Field mapping (each D1 column is the
+    closest live field; nothing is invented):
+      id <- slug_of(jobs.id) (the public slug the Worker routes, /{ed}/jobs/<slug>/)
+      url <- https://{edition domain}/{ed}/jobs/<slug>/ (D1 keeps no source URL for a public job; apply never uses it:
+             apply_mode is always email|link in D1)
+      description_html <- description (escaped, paragraphs); salary_min/max <- sal_min/max; currency, period;
+      salary_text <- sal_text; type <- job_type; posted <- posted_at (else created_at); closing <- closing_at;
+      region (all of regions_json when present), location (old-platform "||" lists -> ", "); sectors <- sectors_json; hide_contact <- job_promotions;
+      featured <- the live brand capture (normalise: brand_featured); regions / loc_class / level / contract <- derived
+      by normalise from region + location + title, exactly as for every other dataset row."""
+    slug = slug_of(str(r.get("id") or ""))
+    try:
+        sectors = json.loads(r.get("sectors_json") or "[]")
+    except ValueError:
+        sectors = []
+    loc = " ".join(str(r.get("location") or "").split())
+    chosen = staff_regions(r.get("regions_json"))
+    return {
+        "id": slug, "slug": slug, "title": str(r.get("title") or ""), "employer": str(r.get("employer") or ""),
+        "location": ", ".join(x.strip() for x in loc.split("||") if x.strip()) if "||" in loc else loc,
+        # request 4: every chosen region feeds the region text (loc_class sees a London + abroad job as cross, not
+        # as abroad-only) and resolve_regions lists the job under each one; no facets row -> the legacy region
+        "region": ", ".join(chosen) if chosen else str(r.get("region") or ""), "staff_regions": chosen,
+        "type": str(r.get("job_type") or ""),
+        "salary_min": r.get("sal_min"), "salary_max": r.get("sal_max"), "currency": r.get("currency") or None,
+        "period": r.get("period") or None, "salary_text": str(r.get("sal_text") or ""),
+        "sectors": [x for x in sectors if isinstance(x, str)], "live_sectors": True,
+        "posted": str(r.get("posted_at") or r.get("created_at") or "")[:10], "closing": str(r.get("closing_at") or "")[:10],
+        "status": "live", "summary": str(r.get("summary") or ""), "description_html": d1_description_html(r.get("description") or ""),
+        "url": f"https://{EDITIONS[ed_key]['domain']}/{ed_key}/jobs/{slug}/",
+        "apply_mode": str(r.get("apply_mode") or "email"), "apply_url": str(r.get("apply_url") or ""),
+        "hide_contact": 1 if r.get("hide_contact") in (1, True, "1") else 0,
+    }
+
+
+def d1_dataset(rows: list[dict[str, Any]], ed_key: str, meta: dict[str, Any], today_iso: str) -> dict[str, Any]:
+    """The board dataset for one edition: the live D1 rows as jobs + the snapshot's non-job metadata only."""
+    if not rows:
+        raise ValueError(f"{ed_key}: the live D1 source returned 0 jobs; a board build never falls back to the snapshot")
+    out = {k: meta[k] for k in LIVE_META_KEYS if k in meta}
+    out.update({"fetched": today_iso[:10], "live_source": LIVE_SOURCE, "jobs": [d1_row_to_raw(r, ed_key) for r in rows]})
+    return out
+
+
+def live_floor_problem(ed_key: str, n_rows: int, stats: dict[str, Any] | None) -> str:
+    """Floor: 0 live rows, or fewer than half of /api/stats live_jobs, fails the build (a partial read)."""
+    if n_rows <= 0:
+        return f"{ed_key}: the live job source returned 0 jobs"
+    want = (stats or {}).get("live_jobs")
+    if isinstance(want, int) and want > 0 and n_rows * 2 < want:
+        return f"{ed_key}: the live job source returned {n_rows} jobs, under 50% of /api/stats live_jobs {want}"
+    return ""
+
+
+_CLOSING_KEYS = ("closing", "closing_at")
+
+
+def closed_jobs_in_tree(out: Path, today: date) -> list[str]:
+    """Rule A build-time assertion: every shipped .json file and every JSON block / data-closing attribute in every
+    shipped .html file holds 0 jobs whose closing date is before `today`. Returns 'file: id closing' lines."""
+    t = today.isoformat()
+    found: list[str] = []
+
+    def walk(node: Any, where: str) -> None:
+        if isinstance(node, dict):
+            c = next((str(node[k])[:10] for k in _CLOSING_KEYS if node.get(k)), "")
+            if c and "title" in node and re.fullmatch(r"\d{4}-\d{2}-\d{2}", c) and c < t:
+                found.append(f"{where}: {node.get('id')} closing {c}")
+            for v in node.values():
+                walk(v, where)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v, where)
+
+    for f in sorted(out.rglob("*")):
+        if not f.is_file() or f.suffix not in (".json", ".html"):
+            continue
+        rel = str(f.relative_to(out))
+        text = f.read_text(encoding="utf-8", errors="replace")
+        if f.suffix == ".json":
+            try:
+                walk(json.loads(text), rel)
+            except ValueError:
+                continue
+            continue
+        for m in re.finditer(r'<script type="application/(?:ld\+)?json"[^>]*>(.*?)</script>', text, re.S):
+            try:
+                walk(json.loads(m.group(1)), rel)
+            except ValueError:
+                continue
+        for m in re.finditer(r'data-closing="(\d{4}-\d{2}-\d{2})"', text):
+            if m.group(1) < t:
+                found.append(f"{rel}: data-closing {m.group(1)}")
+    return found
+
+
+def latest_jobs(src: Path, ed_key: str, jobs: list[dict[str, Any]], today: date) -> list[dict[str, Any]]:
+    """The home "Latest roles": the live export's rows (LATEST_JOBS, from the deployed Worker's /api/jobs) when the
+    build has them, else this build's jobs; either way only jobs still open today, newest first, at most LATEST_N."""
+    if ed_key not in LATEST_JOBS:
+        open_jobs = [j for j in jobs if is_open(j.get("closing"), today)]
+        return sorted(open_jobs, key=lambda x: (x["posted"], x["title"]), reverse=True)[:LATEST_N]
+    lmaps = logo_maps(src, ed_key)
+    brand = load_brand(src)
+    out: list[dict[str, Any]] = []
+    for r in LATEST_JOBS[ed_key]:
+        slug = slug_of(r.get("id") or "")
+        if not SLUG_PUBLIC_RE.match(slug) or not is_open(r.get("closing"), today):
+            continue
+        sectors = [s for s in (r.get("sectors") or []) if isinstance(s, str)]
+        color = next((c for n, c, _, _ in TAXONOMY if sectors and n == sectors[0]), "")
+        employer = str(r.get("employer") or "Confidential employer").strip()
+        logo, lw, lh = logo_lookup(lmaps, slug, employer)
+        out.append({"id": slug, "href": f"{slug}/index.html", "title": str(r.get("title") or "").strip(), "employer": employer,
+                    "location": display_location(str(r.get("location") or EDITIONS[ed_key]["none"]).strip()),
+                    "type": canon_type(r.get("type")), "posted": str(r.get("posted") or "")[:10], "closing": str(r.get("closing") or "")[:10] or None,
+                    "sectors": sectors, "color": color, "sal_label": str(r.get("sal_text") or "").strip()[:60],
+                    "logo": logo, "lw": lw, "lh": lh, "featured": bool(brand_featured(brand, ed_key, slug))})
+        if len(out) == LATEST_N:
+            break
+    return out
+
+
+SLUG_PUBLIC_RE = re.compile(r"^(?:\d{1,20}|(gj|gaia|broadbean|idibu|logicmelon)-[A-Za-z0-9-]{1,64})$")  # routes/board.js SLUG_RE
+
+
 def home_row(j: dict[str, Any], root: str, jobs_dir: str, today: date, ed_cur: str = "") -> str:
     """The jobs-page row (jobs.js row()) rendered at build time for the home
     listing, plus a career-level chip and the location badge (B3)."""
-    sal = salary_label(j, ed_cur)
+    sal = salary_label(j, ed_cur) or str(j.get("sal_label") or "")  # live-export rows carry only the advertised text
     lvl = level_of(j["title"])
     # same chip as jobs.js row(): the label sits in .tag__t so a long sector wraps inside the pill at two lines,
     # not as a bare text node squeezed to three beside the Featured/level/location chips (layout R2 at 390px)
@@ -2110,8 +2473,11 @@ def home_row(j: dict[str, Any], root: str, jobs_dir: str, today: date, ed_cur: s
     )
     salc = (f'<span class="tag tag--sal">{esc(sal)}</span>' if sal else "") + loc_badge(j)
     return (
-        f'<article class="row{" row--feat" if j.get("featured") else ""}" data-id="{esc(j["id"])}">{logo_img(j, root)}'
-        f'<div class="row__body"><h3><a href="{jobs_dir}{esc(j["href"])}">{esc(j["title"])}</a></h3>'
+        f'<article class="row{" row--feat" if j.get("featured") else ""}" data-id="{esc(j["id"])}"'
+        + (f' data-closing="{esc(j["closing"])}"' if j.get("closing") else "")  # live.js drops a row once its date passes
+        + f'>{logo_img(j, root)}'
+        # the job's own page as the Worker serves it, /{ed}/jobs/<id>/ (live test 4 Dec: ".../jobs/<n>/index.html" 410'd)
+        f'<div class="row__body"><h3><a href="{jobs_dir}{esc(j["href"].removesuffix("index.html"))}">{esc(j["title"])}</a></h3>'
         f'<div class="row__meta"><span>{esc(j["employer"])}</span><span aria-hidden="true">·</span><span>{esc(j["location"])}</span>'
         + FEATURED_TAG * bool(j.get("featured"))
         + f'<span class="tag tag--lvl" title="Career level">{esc(lvl)}</span>'
@@ -2243,7 +2609,8 @@ BRIEF_FACTS = [
 # B Corp: brief.md section 3 supports only the mark with its alt text. The
 # explainer (Keith A3) describes what certification means; no date or score.
 BCORP_ALT = "Certified B Corporation"
-BCORP_NOTE = "B Corps are businesses independently certified for social and environmental performance, accountability and transparency."
+BCORP_URL = "https://www.bcorporation.net/en-us/"  # the address Rashieda gave, 11 Dec 2026
+BCORP_NOTE = "B Corp Certification is a globally recognised benchmark for businesses that meet independently verified standards of social and environmental performance, accountability and transparency."
 
 
 def bcorp_line(brief: dict[str, Any] | None, root: str, where: str = "footer") -> str:
@@ -2389,6 +2756,19 @@ def jobs_jsonld(data: dict[str, Any], site_base: str) -> str:
     return f'<script type="application/ld+json">{json_ld({"@context": "https://schema.org", "@type": "ItemList", "itemListElement": items})}</script>'
 
 
+def _job_locations(loc: str, country: str) -> Any:
+    """B5.1, same as the Worker's render/lib.js jobLocations: Google's JobPosting guidance takes a job in several
+    places as an array of jobLocation Places (one PostalAddress each), not a comma list in one addressLocality.
+    "anywhere in <nation>" ticks are reach, not a place; one place keeps the single-object shape."""
+    def place(l: str) -> dict[str, Any]:
+        return {"@type": "Place", "address": {"@type": "PostalAddress", "addressLocality": l, "addressCountry": country}}
+    norm = ", ".join(dict.fromkeys(p.strip() for p in re.split(r"\s*\|\|\s*", str(loc or "")) if p.strip()))
+    parts = [p for p in re.split(r"\s*,\s*", norm) if p]
+    named = [p for p in parts if not re.match(r"anywhere in ", p, re.I)]
+    use = named or parts
+    return [place(p) for p in use] if len(use) > 1 else place(use[0] if use else norm)
+
+
 def job_jsonld_payload(j: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
     """schema.org JobPosting (G1). baseSalary only with numeric values AND the
     job's own currency code; validThrough from the closing date; TELECOMMUTE
@@ -2398,7 +2778,7 @@ def job_jsonld_payload(j: dict[str, Any], data: dict[str, Any]) -> dict[str, Any
     payload: dict[str, Any] = {
         "@context": "https://schema.org", "@type": "JobPosting", "title": j["title"], "description": j["text"][:1000] or j["summary"],
         "hiringOrganization": {"@type": "Organization", "name": j["employer"]},
-        "jobLocation": {"@type": "Place", "address": {"@type": "PostalAddress", "addressLocality": j["location"], "addressCountry": country}},
+        "jobLocation": _job_locations(j["location"], country),
         "url": j["url"], "directApply": j.get("apply_mode") == "email",
     }
     if is_old_platform_url(j["url"]):
@@ -2686,13 +3066,24 @@ def salary_strip(j: dict[str, Any], jobs: list[dict[str, Any]], sym: str, unit: 
            f' — <a href="../index.html?loc={qs(county)}&amp;sector={qs(sector)}">see them</a></p>' if same_county
            else f'<p class="sits__sim sits__sim--none">No other live roles like this {where} right now.</p>')
     if not mine:
-        if in_sector:
+        # F30 (Gaia, 9 Dec): a salary given only as text (or figures the chart cannot place) IS published: never say
+        # it is not, and never offer a sector range as a stand-in. Only a job with no salary at all gets the line.
+        has_salary = (
+            bool(str(j.get("sal_text") or "").strip())
+            or j.get("sal_min") is not None
+            or j.get("sal_max") is not None
+        )
+        line = ""
+        if has_salary:
+            pass  # the similar-roles line below stays; the Salary fact above shows the text as typed
+        elif in_sector:
             lo = min(a[0] for _, a in in_sector)
             hi = max(a[1] for _, a in in_sector)
             line = f"This employer hasn't published a salary. {esc(sector)} roles that do: {money_k(lo, sym)}–{money_k(hi, sym)} ({len(in_sector)})."
         else:
             line = f"This employer hasn't published a salary, and no other live {esc(sector)} role does either."
-        return f'<section class="sits sits--none" aria-labelledby="h-sits"><div class="wrap"><h2 id="h-sits">Where this role sits</h2><p class="sits__line">{line}</p>{sim}</div></section>'
+        line_html = f'<p class="sits__line">{line}</p>' if line else ""
+        return f'<section class="sits sits--none" aria-labelledby="h-sits"><div class="wrap"><h2 id="h-sits">Where this role sits</h2>{line_html}{sim}</div></section>'
     vals = [a[2] for _, a in overall] + [mine[0], mine[1]]
     lo_ax, hi_ax = min(vals), max(vals)
     lo_ax = (lo_ax // 10000) * 10000
@@ -2888,6 +3279,23 @@ def overlay_kpis(stats_by_ed: dict[str, dict[str, Any]] | None) -> Any:
     return kpis
 
 
+STAT_TEXT_RE = re.compile(r'data-stat="([a-z0-9_.]+)"[^>]*>([^<]*)<')
+_HEAD_COUNT_ATTR = re.compile(r'(<meta (?:name|property)="(?:description|og:title|og:description|twitter:title|twitter:description)" content=")([^"]*)(")')
+
+
+def retitle_counts(html_text: str, built_n: str | None, stats: dict[str, Any]) -> str:
+    """B5 (panel 3 Dec): the <title> and the description / social meta print the live-role count as plain text (no
+    data-stat slot fits there). A --stats-json build rewrites "<built count> live" to the API's salary.n_jobs, so a
+    page never says 88 live roles in its title and 164 in its body. Only the exact build-time figure is replaced."""
+    ok, v = stat_lookup(stats, "salary.n_jobs")
+    if not built_n or not ok or v is None or not str(built_n).strip().isdigit():
+        return html_text
+    pat = re.compile(r"(?<![\d.,])" + re.escape(str(built_n).strip()) + r"(?= live\b)")
+    swap = lambda s: pat.sub(str(v), s)  # noqa: E731
+    html_text = re.sub(r"(<title>)([^<]*)(</title>)", lambda m: m.group(1) + swap(m.group(2)) + m.group(3), html_text, count=1)
+    return _HEAD_COUNT_ATTR.sub(lambda m: m.group(1) + swap(m.group(2)) + m.group(3), html_text)
+
+
 def apply_stats_overlay(out: Path, stats_by_ed: dict[str, dict[str, Any]]) -> list[str]:
     """--stats-json: write the deployed Worker's figures into every data-stat slot of each edition, and its KPI
     payload into the dashboard's gj-dash block (the charts and CSV), after validation (which checks the build's
@@ -2902,7 +3310,9 @@ def apply_stats_overlay(out: Path, stats_by_ed: dict[str, dict[str, Any]]) -> li
             raw = f.read_text(encoding="utf-8")
             if "data-stat=" not in raw:
                 continue
+            built_n = next((t for k, t in STAT_TEXT_RE.findall(raw) if k == "salary.n_jobs"), None)
             new, n, unknown = fill_stat_markers(raw, stats)
+            new = retitle_counts(new, built_n, stats)
             problems += [f"{f.relative_to(out)}: data-stat={k!r} is not a figure of /api/stats" for k in sorted(set(unknown))]
             if f.parent.name == "dashboard" and isinstance(stats.get("kpis"), dict):
                 m = re.search(r'(<script type="application/json" id="gj-dash">)(.*?)(</script>)', new, re.S)
@@ -3016,7 +3426,10 @@ def hero_bcorp(brief: dict[str, Any], root: str) -> str:
     if not (brief and brief.get("b_corp") and brief.get("bcorp_size")):
         return ""
     w, h = brief["bcorp_size"]
-    return f'<img class="hero__bcorp" src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" title="{BCORP_NOTE}" width="{w}" height="{h}">'
+    # B5.3: the old boards linked the mark to their own B Lab page (UK: 404 on 2026-09-22, brief.md section 3);
+    # the new board links B Lab's own site, in a new tab.
+    return (f'<a class="hero__bcorp-link" href="{BCORP_URL}" target="_blank" rel="noopener" aria-label="{BCORP_ALT} (opens bcorporation.net in a new tab)">'
+            f'<img class="hero__bcorp" src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" title="{BCORP_NOTE}" width="{w}" height="{h}"></a>')
 
 
 GA_ID_RE = re.compile(r"^G-[A-Z0-9]{6,14}$")
@@ -3085,7 +3498,8 @@ def shell_ctx(data: dict[str, Any], depth: int, page: str, title: str, desc: str
     if brief and brief.get("b_corp") and brief.get("bcorp_size"):
         w, h = brief["bcorp_size"]
         bcorp = f'<img class="bcorp" src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" title="{BCORP_NOTE}" width="{w}" height="{h}" loading="lazy">'
-        hdr_bcorp = f'<span class="hdr__bcorp" title="{BCORP_NOTE}"><img src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" width="{w}" height="{h}"></span>'
+        hdr_bcorp = (f'<a class="hdr__bcorp" href="{BCORP_URL}" target="_blank" rel="noopener" title="{BCORP_NOTE}" aria-label="{BCORP_ALT} (opens bcorporation.net in a new tab)">'
+                     f'<img src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" width="{w}" height="{h}"></a>')
     social = "".join(
         f'<a href="{esc(u)}" rel="noopener" aria-label="{esc(_host(u))}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></a>'
         for u in (data.get("social") or [])[:4])
@@ -3302,7 +3716,8 @@ def build_edition(
         path.write_text(html_text, encoding="utf-8")
 
     # "live": GET /api/stats replaces the build-time figures ([data-live]) once jobs come from the platform Worker.
-    SCRIPTS = {"home": ["landscape", "live"], "jobs": ["jobs", "fit"], "sectors": ["charts", "explore"], "insights": ["charts", "explore", "live"], "guide_salary": ["live"], "compass": ["compass"], "employers": ["adbuilder"]}
+    # B5 (panel 3 Dec): every page that prints the live-role count refreshes it (and its <title>) from /api/stats
+    SCRIPTS = {"home": ["landscape", "live"], "jobs": ["jobs", "fit"], "sectors": ["charts", "explore", "live"], "insights": ["charts", "explore", "live"], "guide_salary": ["live"], "guides": ["live"], "compass": ["compass"], "employers": ["adbuilder", "live"]}
 
     def page(name: str, depth: int, page_key: str, title: str, desc: str, body: dict[str, str], **kw: Any) -> str:
         ctx = shell_ctx(data, depth, page_key, title, desc, brief=brief, site_base=site_base, **kw)
@@ -3349,11 +3764,11 @@ def build_edition(
             "colors": esc(colors),
             "sector_tiles": sector_tiles(data, "jobs/index.html", today, ed["sym"]),
             # "The newest vacancies on the board" (eye r5 R5-6): newest first, featured or not (each keeps its tag)
+            # rule A (client 3 Dec): a closed job never shows. From the live export (release.py --latest-json: the
+            # deployed Worker's GET /api/jobs, newest first) when given, else this build's own jobs still open today.
             "latest_rows": "".join(
-                home_row(j, "../", "jobs/", today, ed["currency"])
-                for j in sorted(
-                    jobs, key=lambda x: (x["posted"], x["title"]), reverse=True
-                )[:8]
+                home_row(j, "../", f"../{ed_key}/jobs/", today, ed["currency"])
+                for j in latest_jobs(src, ed_key, jobs, today)
             ),
             "hero_bcorp": hero_bcorp(brief, "../"),
             "hero_video": hero_video(src, ed_key, "../"),
@@ -3416,7 +3831,7 @@ def build_edition(
                      "wp_select": select_pairs("f-wp", "Workplace", [(k, WORKPLACE_LABEL[k]) for k in ("office", "hybrid", "remote", "site", "unspecified") if any(j["workplace"] == k for j in jobs)], "Any workplace"),
                      "level_select": select_pairs("f-level", "Career level", [(lv, lv) for lv in LEVEL_ORDER if any(j["level"] == lv for j in jobs)], "Any level"),
                      "ct_select": select_pairs("f-ct", "Contract", [(k, CONTRACT_LABEL[k]) for k in CONTRACT_LABEL if any(k in j["contract"] for j in jobs)], "Any contract"),
-                     "close_select": select_pairs("f-close", "Closing date", [("7", "Closing within 7 days"), ("14", "Closing within 14 days"), ("30", "Closing within 30 days"), ("open", "Hide closed roles")], "Any closing date"),
+                     "close_select": select_pairs("f-close", "Closing date", [("7", "Closing within 7 days"), ("14", "Closing within 14 days"), ("30", "Closing within 30 days")], "Any closing date"),
                      "emp_select": select_pairs("f-emp", "Advertised by", [("direct", "Direct employer"), ("agency", "Recruitment agency")], "Employers and agencies"),
                      "only_label": esc("Hide UK/abroad-only roles" if ed_key == "ie" else "Hide Ireland/abroad-only roles"),
                      "only_hint": esc("Keeps Ireland, Northern Ireland, remote and Ireland-and-UK roles; hides roles advertised only in the UK or abroad." if ed_key == "ie" else "Keeps UK, Northern Ireland, remote and Ireland-and-UK roles; hides roles advertised only in Ireland or abroad."),
@@ -3459,10 +3874,14 @@ def build_edition(
         # un-hides once the closing date has passed (closed roles never build).
         sal_caveat = (f'<p class="job__sal-caveat muted" data-sal-caveat>{esc(UNVERIFIED_NOTE)}.</p>' if sal and is_unverified(j) else "")
         closed_chip = f'<span class="tag tag--closed" data-closed-chip{"" if is_closed(j, today) else " hidden"}>Closed</span>'
+        # the employer's company page (written below for every employer with a live role; the Worker serves the same
+        # slug, pages.js employerLink()); a slug the Worker route refuses (> 120 chars) stays plain text
+        eslug = slugify(j["employer"])
+        employer_link = f'<a href="../../employers/{esc(eslug)}/index.html">{esc(j["employer"])}</a>' if len(eslug) <= 120 else esc(j["employer"])
         jp = page("job", 3, "jobs", f"{j['title']} — {j['employer']} | GreenJobs {ed['short']}", (j["summary"] or j["title"])[:155],
                   {
-                      "jsonld": job_jsonld(j, data), "vt_name": vt_name(j["id"]), "title": esc(no_break_dash(j["title"])), "employer": esc(j["employer"]), "logo": logo_img(j, "../../../", "job__logo"), "sal_caveat": sal_caveat, "closed_chip": closed_chip,
-                      "meta": meta_tags, "dl": dl, "desc_html": body_html, **apply_ctx(j, esc(data["site"]), data["ed"]), "domain": esc(data["site"]), "source_line": source_line(j, esc(data["site"])), "id": esc(j["id"]), "region": esc((j.get("regions") or [""])[0]), "closing": esc(j.get("closing") or ""), "sal_sticky": f'<span class="job__sticky-sal">{esc(sal or "Salary not disclosed")}</span>',
+                      "jsonld": job_jsonld(j, data), "vt_name": vt_name(j["id"]), "title": esc(no_break_dash(j["title"])), "employer": esc(j["employer"]), "employer_link": employer_link, "logo": logo_img(j, "../../../", "job__logo"), "sal_caveat": sal_caveat, "closed_chip": closed_chip,
+                      "meta": meta_tags, "dl": dl, "desc_html": body_html, **apply_ctx(j, esc(data["site"]), data["ed"]), "domain": esc(data["site"]), "source_line": source_line(j, esc(data["site"])), "id": esc(j["id"]), "region": esc((j.get("regions") or [""])[0]), "closing": esc(j.get("closing") or ""), "sal_sticky": f'<span class="job__sticky-sal">{esc(sal or str(j.get("sal_text") or "").strip() or "Salary not disclosed")}</span>',
                       "similar": "".join(role_card(s, "../../../", "../", today, ed["currency"]) for s in similar),
                       "similar_hidden": "" if similar else " hidden",  # eye M5: no empty block when nothing is similar
                       "sector_link": f'../index.html?sector={qs(j["sectors"][0])}', "sector": esc(j["sectors"][0]),
@@ -3494,7 +3913,7 @@ def build_edition(
                                     same_path="guides/index.html"))
     # GAP J12/J17: candidate-account, contact and report-a-concern pages (ops/redirects.py points the old URLs here)
     for name, (rel, title, desc, body) in legacy_pages.bodies(ed_key, ed["short"]).items():
-        write(rel, page(name, 2, "info", title, desc, body, same_path=rel))
+        write(rel, page(name, rel.count("/") + 1, "info", title, desc, body, same_path=rel))  # B5: account/register/ is one level deeper
     # D-49 / E49: the live boards' CMS pages (about, testimonials, privacy, terms, cookies), linked in every footer
     for _slug, (rel, title, desc, body) in cms_pages.bodies(ed_key, ed["short"]).items():
         write(rel, page("cms", 2, "info", title, desc, body, same_path=rel))
@@ -3532,7 +3951,9 @@ def build_edition(
         if ed_key != "uk"
         else (
             '<section class="wrap band--tight" aria-labelledby="h-trust"><div class="sec-head"><div><h2 id="h-trust">Trusted across the UK</h2></div>'
-            f'<a class="btn btn--lime" href="mailto:{_emp_email}?subject=Advertising%20rates%20request" data-ev="request_rates">Request advertising rates<span class="arw" aria-hidden="true">→</span></a></div>'
+            f'<span class="mailcopy"><a class="btn btn--lime" href="mailto:{_emp_email}?subject=Advertising%20rates%20request" data-ev="request_rates">Request advertising rates<span class="arw" aria-hidden="true">→</span></a>'
+            f'<span class="mailcopy__to">{_emp_email}</span><a class="mailcopy__gmail" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to={_emp_email}&amp;su=Advertising%20rates%20request" target="_blank" rel="noopener" data-ev="open_gmail">Open in Gmail<span class="vh"> (opens in a new tab)</span></a>'
+            f'<button type="button" class="mailcopy__btn" data-copy="{_emp_email}">Copy email address</button></span></div>'
             f"{testimonials_html(data)}"
             f'<p class="netline" style="margin-top:24px"><b>Network coverage:</b> {network_inline(data)}</p></section>'
         )
@@ -3723,15 +4144,146 @@ def waterfall(perf: dict[str, Any], home_html: str) -> str:
 
 # ------------------------------------------------------------------ build plumbing
 
-_BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.S)
+# B5.4.1 (S1): the old `re.sub(r"/\*.*?\*/", "", text)` opened a "block comment" at the `/*` of `/api/*` written
+# inside a `//` comment in live.js and deleted init() down to the next `*/`, so the built page never called
+# /api/stats. strip_comments() scans strings, template literals, regex literals and line comments, so only real
+# `/* ... */` comments are removed.
+_REGEX_PREV_WORDS = frozenset(
+    {
+        "return",
+        "typeof",
+        "instanceof",
+        "in",
+        "of",
+        "new",
+        "delete",
+        "void",
+        "throw",
+        "case",
+        "do",
+        "else",
+        "yield",
+        "await",
+    }
+)
+
+
+def _regex_allowed(out: list[str]) -> bool:
+    """True when a '/' here starts a regex literal rather than a division, judged from the code emitted so far."""
+    tail = "".join(out[-64:]).rstrip()
+    if not tail:
+        return True
+    ch = tail[-1]
+    if ch.isalnum() or ch in "_$":
+        m = re.search(r"[A-Za-z0-9_$]+$", tail)
+        return bool(m) and m.group(0) in _REGEX_PREV_WORDS
+    return ch not in ")]}\"'`"
+
+
+def strip_comments(text: str, css: bool = False) -> tuple[str, set[int]]:
+    """Remove real block comments only (never inside a string, template, regex or // comment). In JS a block
+    comment becomes one space, or a newline when it spanned lines (ASI unchanged); in CSS it becomes nothing.
+    // comments are kept here (publish_text drops whole-line ones). Returns (text, protected) where protected holds
+    the 0-based output line numbers that begin inside a multi-line template literal (kept verbatim).
+    """
+    out: list[str] = []
+    protected: set[int] = set()
+    newlines = 0
+    i, n = 0, len(text)
+    braces: list[int] = (
+        []
+    )  # open-brace depth inside each active ${ ... } of a template literal
+
+    def push(s: str, in_template: bool = False) -> None:
+        nonlocal newlines
+        out.append(s)
+        for _ in range(s.count("\n")):
+            newlines += 1
+            if in_template:
+                protected.add(newlines)
+
+    def template(i: int) -> int:
+        while i < n:
+            c = text[i]
+            if c == "\\":
+                push(text[i : i + 2], True)
+                i += 2
+            elif c == "`":
+                push(c)
+                return i + 1
+            elif c == "$" and text[i + 1 : i + 2] == "{":
+                push("${")
+                braces.append(0)
+                return i + 2
+            else:
+                push(c, True)
+                i += 1
+        return i
+
+    while i < n:
+        c, nxt = text[i], text[i + 1 : i + 2]
+        if c == "/" and nxt == "*":
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            if not css:
+                push("\n" if "\n" in text[i:end] else " ")
+            i = end
+        elif not css and c == "/" and nxt == "/":
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+            push(text[i:end])
+            i = end
+        elif c in "\"'":
+            j = i + 1
+            while j < n and text[j] not in (c, "\n"):
+                j += 2 if text[j] == "\\" else 1
+            push(text[i : j + 1])
+            i = j + 1
+        elif not css and c == "`":
+            push(c)
+            i = template(i + 1)
+        elif not css and c == "/" and _regex_allowed(out):
+            j, in_class = i + 1, False
+            while j < n and text[j] != "\n":
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == "[":
+                    in_class = True
+                elif text[j] == "]":
+                    in_class = False
+                elif text[j] == "/" and not in_class:
+                    break
+                j += 1
+            push(text[i : j + 1])
+            i = j + 1
+        elif not css and braces and c == "}" and braces[-1] == 0:
+            braces.pop()
+            push(c)
+            i = template(i + 1)
+        else:
+            if not css and braces and c in "{}":
+                braces[-1] += 1 if c == "{" else -1
+            push(c)
+            i += 1
+    return "".join(out), protected
 
 
 def publish_text(text: str, css: bool = False) -> str:
-    """Strip block comments, whole-line // comments and indentation from CSS/JS;
-    CSS also loses the line breaks after '{', '}', ';' and ',' (they carry no meaning there)."""
-    out = _BLOCK_COMMENT.sub("", text)
+    """Strip real block comments, whole-line // comments and indentation from CSS/JS (a line inside a multi-line
+    template literal stays verbatim); CSS also loses the line breaks after '{', '}', ';' and ',' (no meaning there).
+    """
+    out, protected = strip_comments(text, css=css)
     kept = []
-    for line in out.split("\n"):
+    for k, line in enumerate(out.split("\n")):
+        if k in protected:
+            kept.append(line)
+            continue
+        if (
+            k + 1
+        ) in protected:  # this line's newline sits inside a template literal: keep the line and its tail
+            kept.append(line.lstrip())
+            continue
         bare = line.strip()
         if not bare or bare.startswith("//"):
             continue
@@ -3748,8 +4300,18 @@ def run_node_tests(src: Path) -> tuple[int, int] | None:
         # A build started from inside `node --test` (tests/greenjobs_redesign/dashboard_dom.test.mjs) inherits
         # NODE_TEST_CONTEXT, which turns this child runner into a reporter-less subtest and its counts unreadable.
         child_env = {k: v for k, v in os.environ.items() if k != "NODE_TEST_CONTEXT"}
-        proc = subprocess.run(["node", "--test", "lib.test.js"], cwd=str(src / "js"), capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=180, env=child_env)
+        # Pin the TAP reporter: Node 24's default reporter for piped stdout is "spec" ("ℹ pass N"), which this
+        # parser cannot read, so the build counted 0 passed and failed. CI python-pytest, 11 Dec 2026.
+        proc = subprocess.run(
+            ["node", "--test", "--test-reporter=tap", "lib.test.js"],
+            cwd=str(src / "js"),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=180,
+            env=child_env,
+        )
     except (OSError, subprocess.SubprocessError) as exc:
         print(f"      node tests not run: {type(exc).__name__}: {exc}")
         return None
@@ -3841,7 +4403,7 @@ def demo_note() -> str:
 
 def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = None, site_base: str = "", today: date | None = None,
           board_site: str | None = None, robots_index: bool = False, analytics: str = "off", data_dir: Path | None = None,
-          stats: dict[str, dict[str, Any]] | None = None, moved_notice: bool = False) -> int:
+          stats: dict[str, dict[str, Any]] | None = None, moved_notice: bool = False, build_id: str = "") -> int:
     global BOARD_BUILD, MOVED_NOTICE
     BOARD_BUILD = bool(board_site)  # eye review r2 m1/N6: a client board build is not the demo
     if not src.is_dir():
@@ -3874,6 +4436,16 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
             # staging_seed.py flags re-based September jobs as test data: they never reach a production build
             print(f"FAIL  {path} is flagged test_data (staging seed only); refusing a production build", file=sys.stderr)
             return 2
+        if board_site and raw.get("live_source") != LIVE_SOURCE:
+            # rule A (operator 4 Dec): a board build takes jobs only from the live D1 set, never the snapshot
+            print(f"FAIL  {path} is not the live D1 dataset (live_source={raw.get('live_source')!r}); a board build "
+                  "(--board-site) needs release.py's live dataset (--data-dir), never the snapshot", file=sys.stderr)
+            return 2
+        if raw.get("live_source") == LIVE_SOURCE:
+            floor = live_floor_problem(ed_key, len(raw.get("jobs") or []), (stats or {}).get(ed_key))
+            if floor:
+                print(f"FAIL  {floor}", file=sys.stderr)
+                return 2
         today = build_today(raw, today)  # first dataset's fetched date unless --today was given
         data = normalise(raw, ed_key, src, logos_dir, today, data_dir)
         problems = check_dataset(data)
@@ -3947,6 +4519,9 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
     (out / "assets" / "logos").mkdir()
     for name in sorted(used_logos):
         shutil.copy2(logos_dir / name, out / "assets" / "logos" / name)
+    # request 9: the eight specialist board logos the client supplied (content hash in each file name; main.js names them)
+    if (src / "assets" / "boards").is_dir():
+        shutil.copytree(src / "assets" / "boards", out / "assets" / "boards")
     banners = sorted(rel for rel in brand_files if rel.startswith("assets/banners/"))
     if banners:
         (out / "assets" / "banners").mkdir()
@@ -4020,8 +4595,22 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
         (out / ed_key / "for-keith" / "index.html").write_text(with_head_extra(render(tpl["_shell"], ctx), tpl["_shell"], ctx["head_extra"]), encoding="utf-8")
 
     # ---- validate
+    if build_id:
+        # served build marker (operator 4 Dec): release.py waits until the production domain serves THIS file's id
+        # before the smoke runs, so an edge still serving the previous build is never mistaken for this one
+        if not BUILD_ID_RE.fullmatch(build_id):
+            print(f"FAIL  --build-id must match {BUILD_ID_RE.pattern}", file=sys.stderr)
+            return 2
+        (out / BUILD_ID_FILE).write_text(build_id + "\n", encoding="utf-8")
     print("…  validating")
     failures = check_built_js(out)
+    # live-export Latest rows (rule A) link Worker-served job pages the static build need not contain
+    worker_pages = sorted({f"{ed_key}/jobs/{slug_of(r.get('id') or '')}" for ed_key, rows in LATEST_JOBS.items() for r in rows})
+    (out / WORKER_PAGES_FILE).unlink(missing_ok=True)
+    if worker_pages:  # the deploy's own validate_site run (deploy_cloudflare.sh) reads the same list back
+        (out / WORKER_PAGES_FILE).write_text(json.dumps(worker_pages) + "\n", encoding="utf-8")
+    validate_site.WORKER_PAGES.clear()
+    validate_site.WORKER_PAGES.update((out / rel).resolve() for rel in worker_pages)
     failures += validate_site.validate(out, {k: d["jobs"] for k, d in data_by_ed.items()}, data_by_ed, dashboard_kpis)
     if failures:
         print(f"FAIL  {len(failures)} validation problem(s):", file=sys.stderr)
@@ -4046,7 +4635,7 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
         if API_BASE:
             csp_extra["connect-src"] = sorted(set(csp_extra.get("connect-src", [])) | {API_BASE})
             csp_extra["form-action"] = [API_BASE]  # the apply form posts to the Worker origin (no-JS fallback, eye r2 N1)
-        write_pages_files(out, board_site, robots_index, site_base, csp_extra)
+        write_pages_files(out, board_site, robots_index, site_base, csp_extra, template_script_bodies(src))  # B3 R2-01: template scripts only
     except (OSError, ValueError) as e:
         print(f"FAIL  Pages files (_redirects/_headers): {e}", file=sys.stderr)
         return 1
@@ -4056,6 +4645,10 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
         rec = {"data_dir": dataset_ref(data_dir), "today": today.isoformat() if today else None,
                "sha256": {k: hashlib.sha256((data_dir / f"{k}.json").read_bytes()).hexdigest() for k in sorted(data_by_ed)}}
         (out / DATASET_RECORD).write_text(json.dumps(rec, sort_keys=True) + "\n", encoding="utf-8")
+    closed_left = closed_jobs_in_tree(out, today)
+    if closed_left:  # rule A build-time assertion: the shipped tree holds no job closed before the build date
+        print(f"FAIL  {len(closed_left)} closed job(s) in the built output (rule A): " + "; ".join(closed_left[:5]), file=sys.stderr)
+        return 1
     (out / OK_MARKER).write_text(site_tree_sha(out) + "\n", encoding="utf-8")
     print("PASS  all checks green")
     print(f"      {sum(len(d['jobs']) for d in data_by_ed.values())} roles · {pages} pages · css {css / 1024:.1f} KB (budget {validate_site.CSS_BUDGET // 1024}) · js {js / 1024:.1f} KB (budget {validate_site.JS_BUDGET // 1024})")
@@ -4177,25 +4770,64 @@ def pages_redirect_rules(bulk: dict[str, Any], site: str, job_ids: set[str] | No
     return rules
 
 
-def inline_script_hashes(out: Path) -> list[str]:
-    """CSP 'sha256-...' sources for every inline executable <script> in the built pages (JSON-LD is data, not code)."""
+# B4 (3 Dec): the old Strategies staff admin bookmarks (/jobboard/admin/..., any page) land on the new staff console;
+# a Pages splat, after the exact rules (Pages applies the first match). /admin/ is the Worker's route (Access).
+STAFF_ADMIN_REDIRECTS = (("/jobboard/admin", "/admin/"), ("/jobboard/admin/*", "/admin/"))
+
+
+_SCRIPT_RE = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.S | re.I)
+
+
+def _executable(attrs: str) -> bool:
+    return not (
+        re.search(r"\bsrc\s*=", attrs, re.I)
+        or re.search(r"type\s*=\s*[\"']?application/(ld\+)?json", attrs, re.I)
+    )
+
+
+def template_script_bodies(src: Path) -> set[str]:
+    """B3 R2-01: the inline executable scripts the page templates themselves carry (the only ones the CSP may allow)."""
+    return {
+        body
+        for text in load_templates(src).values()
+        for attrs, body in _SCRIPT_RE.findall(text)
+        if _executable(attrs)
+    }
+
+
+def inline_script_hashes(out: Path, allowed: set[str] | None = None) -> list[str]:
+    """CSP 'sha256-...' sources for the inline executable <script>s in the built pages (JSON-LD is data, not code).
+    allowed (the build passes template_script_bodies): only those bodies are hashed, so a script that reached a page
+    through content is never allowed to run. None = every inline script (unit tests of the header shape).
+    """
     found: set[str] = set()
     for page in out.rglob("*.html"):
-        for attrs, body in re.findall(r"<script\b([^>]*)>(.*?)</script>", page.read_text(encoding="utf-8"), flags=re.S | re.I):
-            if re.search(r"\bsrc\s*=", attrs, re.I) or re.search(r"type\s*=\s*[\"']?application/(ld\+)?json", attrs, re.I):
+        for attrs, body in _SCRIPT_RE.findall(page.read_text(encoding="utf-8")):
+            if not _executable(attrs) or (allowed is not None and body not in allowed):
                 continue
-            found.add("'sha256-" + base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode("ascii") + "'")
+            found.add(
+                "'sha256-"
+                + base64.b64encode(
+                    hashlib.sha256(body.encode("utf-8")).digest()
+                ).decode("ascii")
+                + "'"
+            )
     return sorted(found)
 
 
-def pages_headers(out: Path, robots_index: bool, extra: dict[str, list[str]] | None = None) -> str:
+def pages_headers(
+    out: Path,
+    robots_index: bool,
+    extra: dict[str, list[str]] | None = None,
+    allowed_scripts: set[str] | None = None,
+) -> str:
     """The Pages _headers file: security headers on every path, noindex unless this build is the indexed one.
     extra: {directive: [origin, ...]} appended to script-src / connect-src / img-src (GA4 hosts in an analytics
     build; the Worker origin when the API is on another host). Nothing else is ever widened."""
     ex = extra or {}
     add = lambda d: "".join(" " + h for h in ex.get(d, []))  # noqa: E731
     csp = "; ".join([
-        "default-src 'self'", "script-src 'self'" + add("script-src") + " " + " ".join(inline_script_hashes(out)), "style-src 'self' 'unsafe-inline'",
+        "default-src 'self'", "script-src 'self'" + add("script-src") + " " + " ".join(inline_script_hashes(out, allowed_scripts)), "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data:" + add("img-src"), "font-src 'self'", "media-src 'self'", "connect-src 'self'" + add("connect-src"), "manifest-src 'self'",
         "form-action 'self'" + add("form-action"), "frame-ancestors 'none'", "base-uri 'self'", "object-src 'none'", "upgrade-insecure-requests",
     ])
@@ -4223,7 +4855,8 @@ def apply_robots_policy(out: Path, robots_index: bool, site_base: str) -> None:
     (out / "robots.txt").write_text(robots, encoding="utf-8")
 
 
-def write_pages_files(out: Path, board_site: str | None, robots_index: bool, site_base: str, csp_extra: dict[str, list[str]] | None = None) -> None:
+def write_pages_files(out: Path, board_site: str | None, robots_index: bool, site_base: str, csp_extra: dict[str, list[str]] | None = None,
+                      allowed_scripts: set[str] | None = None) -> None:
     """_redirects (when the build is for one board's domain) and _headers, after validation."""
     apply_robots_policy(out, robots_index, site_base)
     if board_site:
@@ -4237,8 +4870,9 @@ def write_pages_files(out: Path, board_site: str | None, robots_index: bool, sit
         (out / "_redirects").write_text(
             f"# generated by build_site.py from ops/generated/bulk_redirects.json ({board_site}); {len(rules)} rules\n"
             + "# internal-only paths (no file ships; Pages answers 404): " + " ".join(internal_page_rules()) + "\n"
-            + "".join(f"{old} {new} 301\n" for old, new in rules), encoding="utf-8")
-    (out / "_headers").write_text(pages_headers(out, robots_index, csp_extra), encoding="utf-8")
+            + "".join(f"{old} {new} 301\n" for old, new in rules)
+            + "".join(f"{old} {new} 301\n" for old, new in STAFF_ADMIN_REDIRECTS), encoding="utf-8")
+    (out / "_headers").write_text(pages_headers(out, robots_index, csp_extra, allowed_scripts), encoding="utf-8")
 
 
 def main() -> int:
@@ -4268,6 +4902,9 @@ def main() -> int:
     parser.add_argument("--edition-origin", action="append", default=[], metavar="ED=URL",
                         help="an edition's board origin (release.py: environments.json board_urls); the IE/UK switch and "
                              "that edition's canonical go there")
+    parser.add_argument("--build-id", default="", help="served build marker written to /gj-build.txt (release.py)")
+    parser.add_argument("--latest-json", action="append", default=[], metavar="ED=PATH",
+                        help="an edition's GET /api/jobs?site=ED&limit=8 body (release.py): the home Latest roles are those live jobs")
     parser.add_argument("--stats-json", action="append", default=[], metavar="ED=PATH",
                         help="an edition's GET /api/stats body (release.py, staging): the data-stat figure slots carry its values")
     args = parser.parse_args()
@@ -4282,6 +4919,17 @@ def main() -> int:
             parser.error(f"--stats-json {ed_key}: {type(e).__name__}")
         if not isinstance(stats[ed_key], dict):
             parser.error(f"--stats-json {ed_key}: not a JSON object")
+    for item in args.latest_json:
+        ed_key, _, path = item.partition("=")
+        if ed_key not in ("ie", "uk") or not path:
+            parser.error(f"--latest-json takes ED=PATH with ED ie|uk, got {item!r}")
+        try:
+            body = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            parser.error(f"--latest-json {ed_key}: {type(e).__name__}")
+        if not isinstance(body, dict) or not isinstance(body.get("jobs"), list) or not body["jobs"]:
+            parser.error(f"--latest-json {ed_key}: no jobs list (GET /api/jobs body expected)")
+        LATEST_JOBS[ed_key] = [r for r in body["jobs"] if isinstance(r, dict)]
     global LIVE_API, API_BASE
     for item in args.edition_origin:
         ed_key, _, url = item.partition("=")
@@ -4297,7 +4945,7 @@ def main() -> int:
     return build(args.src.resolve(), args.out.resolve(), editions=editions, fixture=args.data_fixture.resolve() if args.data_fixture else None, site_base=args.site_base, today=args.today,
                  board_site=args.board_site, robots_index=args.robots_index, analytics=args.analytics,
                  data_dir=args.data_dir.resolve() if args.data_dir else None, stats=stats or None,
-                 moved_notice=args.moved_notice)
+                 moved_notice=args.moved_notice, build_id=args.build_id)
 
 
 if __name__ == "__main__":

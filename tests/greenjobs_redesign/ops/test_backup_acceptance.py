@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import gzip
+import hashlib
 import json
+import re
 import sqlite3
+import subprocess
+import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-
-import pytest
 
 import acceptance_check as A
 import common as C
 import d1_backup as BK
 import d1_restore_drill as RD
+import pytest
 
 
 def make_dump(path: Path, extra_job: bool = False) -> dict[str, int]:
@@ -69,6 +73,14 @@ def test_backup_live_without_credentials_fails_loud(tmp_path, monkeypatch):
     assert r["status"] == "failed" and "CLOUDFLARE_API_TOKEN" in r["error"]
 
 
+def tables_json(names) -> str:
+    return "noise\n" + json.dumps([{"results": [{"name": n} for n in names], "success": True}])
+
+
+def is_table_list(cmd) -> bool:
+    return "--command" in cmd and cmd[cmd.index("--command") + 1] == BK.LIST_TABLES_SQL
+
+
 @pytest.mark.parametrize("output", ["", "wrangler noise, no json", "[not json", '[{"results": []}]'])
 def test_backup_counts_exit_0_with_empty_or_unparseable_output_fails_loud(tmp_path, monkeypatch, output):
     monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
@@ -77,31 +89,41 @@ def test_backup_counts_exit_0_with_empty_or_unparseable_output_fails_loud(tmp_pa
 
     def run(cmd):
         calls.append(cmd)
+        if is_table_list(cmd):
+            return 0, tables_json(BK.tables())
         return 0, output  # the counts query "succeeds" but prints nothing usable
 
     r = BK.backup(tmp_path, "2026-12-04", "greenjobs", "b", live=True, runner=run)
     assert r["status"] == "failed" and r["ok"] is False and "row counts" in r["error"]
-    assert len(calls) == 1, "no export and no upload after a failed count"
+    assert len(calls) == 2, "no export and no upload after a failed count"
     log = [json.loads(x) for x in (tmp_path / "backup_log.jsonl").read_text().splitlines()]
     assert log[-1]["ok"] is False and "row counts" in log[-1]["error"]
 
 
-def fake_wrangler(src_dump: Path, counts: dict[str, int], uploads: list):
+def fake_wrangler(src_dump: Path, counts: dict[str, int], uploads: list, live_tables=None, bodies=None):
+    """Fake wrangler over a live database that has `live_tables` (default: the counted tables): the table list
+    answers from it and a count of any table it lacks fails the way D1 does ("no such table")."""
+    live = list(counts) if live_tables is None else list(live_tables)
+
     def run(cmd):
         if cmd[4:6] == ["d1", "export"]:
             Path(cmd[cmd.index("--output") + 1]).write_text(src_dump.read_text())
             return 0, ""
+        if is_table_list(cmd):
+            return 0, tables_json(live)
         if cmd[4:6] == ["d1", "execute"]:
+            sql = cmd[cmd.index("--command") + 1]
+            asked = re.findall(r"FROM (\w+)", sql)
+            gone = [t for t in asked if t not in live]
+            if gone:
+                return 1, f"no such table: {gone[0]}: SQLITE_ERROR"
             return 0, "wrangler noise\n" + json.dumps(
-                [
-                    {
-                        "results": [{"t": t, "n": n} for t, n in counts.items()],
-                        "success": True,
-                    }
-                ]
+                [{"results": [{"t": t, "n": counts.get(t, 0)} for t in asked], "success": True}]
             )
         if cmd[4:7] == ["r2", "object", "put"]:
             uploads.append(cmd[7])
+            if bodies is not None:
+                bodies.append(Path(cmd[cmd.index("--file") + 1]).read_bytes())
             return 0, ""
         return 1, "unexpected"
 
@@ -133,8 +155,139 @@ def test_backup_live_records_counts_once_per_day(tmp_path, monkeypatch):
     assert (
         r1["status"] == "ok" and r1["counts"]["jobs"] == 2 and len(r1["sha256"]) == 64
     )
-    assert r2["status"] == "skipped" and uploads == ["b/d1/2026-12-04.sql"]
+    assert r2["status"] == "skipped" and uploads == ["b/d1/2026-12-04.sql.gz"]
     assert len(C.read_jsonl(tmp_path / "cost_ledger.jsonl")) == 1
+
+
+LIVE_EXTRA = ["employer_accounts", "job_facets"]  # migration-created tables prod has and schema.sql does not
+
+
+def live_tables_without_auto_closures():
+    """Prod on 14 Dec: every schema table except job_auto_closures, plus migration tables and D1/SQLite internals."""
+    return [t for t in BK.tables() if t != "job_auto_closures"] + LIVE_EXTRA + ["_cf_KV", "sqlite_sequence",
+                                                                                "d1_migrations"]
+
+
+def test_backup_counts_the_tables_that_exist_live_not_the_schema_list(tmp_path, monkeypatch):
+    """2-13 Dec: schema.sql had job_auto_closures, prod did not; the count query failed and no backup was taken."""
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    assert "job_auto_closures" in BK.tables(), "precondition: the schema defines the table prod lacks"
+    dump = tmp_path / "src.sql"
+    counts = make_dump(dump)
+    uploads = []
+    run = fake_wrangler(dump, counts, uploads, live_tables=live_tables_without_auto_closures())
+    r = BK.backup(tmp_path, "2026-12-14", "greenjobs", "b", True, run)
+    assert r["status"] == "ok", r.get("error")
+    assert "job_auto_closures" not in r["counts"] and set(LIVE_EXTRA) <= set(r["counts"])
+    assert not {"_cf_KV", "sqlite_sequence", "d1_migrations"} & set(r["counts"])
+    assert r["schema_tables_absent"] == ["job_auto_closures"] and r["counts"]["jobs"] == 2
+    assert uploads == ["b/d1/2026-12-14.sql.gz"]
+
+
+@pytest.mark.parametrize(
+    "output",
+    ["", "no json", "[broken", '[{"results": []}]', tables_json(["_cf_KV", "sqlite_sequence"]),
+     tables_json(["jobs", "unrelated"])],  # last: < 50% of the schema's tables -> wrong database
+)
+def test_backup_table_list_empty_unparseable_or_below_floor_fails_loud(tmp_path, monkeypatch, output):
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    calls = []
+    r = BK.backup(tmp_path, "2026-12-14", "greenjobs", "b", True, lambda c: calls.append(c) or (0, output))
+    assert r["status"] == "failed" and "table list" in r["error"] and len(calls) == 1
+
+
+def test_backup_uploads_a_gzip_whose_sha256_and_bytes_are_recorded(tmp_path, monkeypatch):
+    """A 1.87 GB raw export is over wrangler's 300 MiB r2 object put limit: the upload is the gzipped dump."""
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    dump = tmp_path / "src.sql"
+    counts = make_dump(dump)
+    uploads, bodies = [], []
+    r = BK.backup(tmp_path, "2026-12-14", "greenjobs", "b", True, fake_wrangler(dump, counts, uploads, bodies=bodies))
+    assert r["status"] == "ok" and r["key"] == "d1/2026-12-14.sql.gz" and len(bodies) == 1
+    body = bodies[0]
+    assert gzip.decompress(body) == dump.read_bytes()
+    assert r["bytes"] == len(body) and r["raw_bytes"] == dump.stat().st_size
+    assert r["sha256"] == hashlib.sha256(body).hexdigest() and r["compression"] == "gzip"
+
+
+# 16 Dec: the over-limit, near-limit and annotation tests moved to test_backup_parts.py with the split upload
+# (from 85% of the put limit the dump is uploaded as parts; the alert is the split capacity's margin).
+
+
+def test_size_warning_bounds():
+    lim = BK.R2_PUT_MAX_BYTES
+    assert BK.size_warning(int(lim * 0.84)) is None and BK.size_warning(lim + 1) is None
+    assert BK.size_warning(288_266_373)["percent"] == 91.6  # the 14 Dec live .gz
+    assert BK.size_warning(lim)["percent"] == 100.0
+
+
+def test_live_table_count_ceiling_fails_loud_with_evidence(tmp_path, monkeypatch):
+    schema = BK.tables()
+    at_ceiling = schema + [f"extra_{i:03d}" for i in range((BK.SCHEMA_CEILING - 1) * len(schema))]
+    live, absent = BK.parse_live_tables(tables_json(at_ceiling), schema)
+    assert len(live) == BK.SCHEMA_CEILING * len(schema) and absent == []
+    with pytest.raises(BK.CountsError, match=r"over 3x .*ceiling .*extra_000"):
+        BK.parse_live_tables(tables_json(at_ceiling + ["extra_zzz"]), schema)
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    calls = []
+    out = tables_json(at_ceiling + ["extra_zzz"])
+    r = BK.backup(tmp_path, "2026-12-14", "greenjobs", "b", True, lambda c: calls.append(c) or (0, out))
+    assert r["status"] == "failed" and "table list" in r["error"] and str(len(at_ceiling) + 1) in r["error"]
+    assert len(calls) == 1, "no counts, no export, no upload above the ceiling"
+
+
+@pytest.mark.parametrize("stage", ["gzip", "unlink"])
+def test_backup_gzip_or_cleanup_oserror_logs_a_scrubbed_failure_row_and_exits_1(tmp_path, monkeypatch, stage):
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    dump = tmp_path / "src.sql"
+    counts = make_dump(dump)
+    uploads = []
+    msg = "No space left on device: '/tmp/gj_run_x/jane.doe@example.com.sql'"
+    if stage == "gzip":
+        def boom(src, dst):
+            raise OSError(28, msg)
+        monkeypatch.setattr(BK, "gzip_file", boom)
+    else:
+        real_unlink = Path.unlink
+
+        def boom(self, *a, **k):
+            if self.suffix == ".sql" and self.parent.name.startswith("gj_run_"):
+                raise PermissionError(13, msg)
+            return real_unlink(self, *a, **k)
+        monkeypatch.setattr(Path, "unlink", boom)
+    real_backup = BK.backup
+    monkeypatch.setattr(BK, "backup", lambda *a, **k: real_backup(*a, runner=fake_wrangler(dump, counts, uploads), **k))
+    assert BK.main(["--live", "--state-dir", str(tmp_path), "--date", "2026-12-14"]) == 1
+    row = C.read_jsonl(tmp_path / "backup_log.jsonl")[-1]
+    assert row["ok"] is False and row["mode"] == "live" and "gzip/cleanup" in row["error"]
+    assert ("OSError" if stage == "gzip" else "PermissionError") in row["error"]
+    assert "jane.doe@example.com" not in row["error"] and uploads == []
+    assert not (tmp_path / "cost_ledger.jsonl").exists()
+
+
+def test_backup_skips_a_day_with_a_good_legacy_uncompressed_backup(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    C.append_jsonl(tmp_path / "backup_log.jsonl", {"at": "2026-12-01T03:00:00Z", "mode": "live", "key": "d1/2026-12-01.sql", "ok": True})
+    calls = []
+    r = BK.backup(tmp_path, "2026-12-01", "greenjobs", "b", True, lambda c: calls.append(c) or (0, ""))
+    assert r["status"] == "skipped" and calls == []
+
+
+def test_restore_drill_reads_a_gzipped_dump_and_counts_the_recorded_tables(tmp_path):
+    dump = tmp_path / "d.sql"
+    counts = make_dump(dump)
+    gz = tmp_path / "d.sql.gz"
+    gz.write_bytes(gzip.compress(dump.read_bytes()))
+    recorded = {t: n for t, n in counts.items() if t != "job_auto_closures"}
+    ok = RD.drill(tmp_path, "b", False, sqlite_dump=gz, recorded=recorded)
+    assert ok["ok"] is True and "job_auto_closures" not in ok["detail"]
+    assert sorted(p.name for p in tmp_path.iterdir() if p.name.startswith("d.sql")) == ["d.sql", "d.sql.gz"]
 
 
 def test_restore_drill_passes_on_a_good_dump_and_fails_on_a_short_one(tmp_path):
@@ -160,15 +313,16 @@ def test_restore_drill_live_restores_into_scratch_and_deletes_only_scratch(
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
     dump = tmp_path / "src.sql"
     counts = make_dump(dump)
+    bodies = []
     BK.backup(
-        tmp_path, "2026-12-04", "greenjobs", "b", True, fake_wrangler(dump, counts, [])
+        tmp_path, "2026-12-04", "greenjobs", "b", True, fake_wrangler(dump, counts, [], bodies=bodies)
     )
     seen = []
 
     def run(cmd):
         seen.append(cmd)
-        if cmd[4:7] == ["r2", "object", "get"]:
-            Path(cmd[cmd.index("--file") + 1]).write_text(dump.read_text())
+        if cmd[4:7] == ["r2", "object", "get"]:  # the uploaded bytes: the drill checks the recorded sha256
+            Path(cmd[cmd.index("--file") + 1]).write_bytes(bodies[0])
             return 0, ""
         if "--command" in cmd:
             return 0, json.dumps(
@@ -181,6 +335,45 @@ def test_restore_drill_live_restores_into_scratch_and_deletes_only_scratch(
     deletes = [c for c in seen if c[4:6] == ["d1", "delete"]]
     assert len(deletes) == 1 and deletes[0][6].startswith("greenjobs-drill-")
     assert not any(c[4:6] == ["d1", "delete"] and c[6] == "greenjobs" for c in seen)
+
+
+def test_restore_drill_live_gunzips_the_backup_and_counts_recorded_live_tables(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    dump = tmp_path / "src.sql"
+    counts = make_dump(dump)
+    bodies = []
+    live = live_tables_without_auto_closures()
+    b = BK.backup(tmp_path, "2026-12-14", "greenjobs", "b", True, fake_wrangler(dump, counts, [], live, bodies))
+    assert b["status"] == "ok"
+    seen, executed = [], []
+
+    def run(cmd):
+        seen.append(cmd)
+        if cmd[4:7] == ["r2", "object", "get"]:
+            Path(cmd[cmd.index("--file") + 1]).write_bytes(bodies[0])
+            return 0, ""
+        if cmd[:3] == [sys.executable, "-m", "gzip"]:  # really run the decompress step
+            p = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            return p.returncode, p.stderr
+        if cmd[4:6] == ["d1", "execute"] and "--file" in cmd:
+            executed.append(Path(cmd[cmd.index("--file") + 1]).name)
+            return 0, ""
+        if "--command" in cmd:
+            sql = cmd[cmd.index("--command") + 1]
+            return 0, json.dumps([{"results": [{"t": t, "n": b["counts"][t]} for t in b["counts"] if f"FROM {t}" in sql]}])
+        if cmd[1:2] and str(cmd[1]).endswith("d1_dump_order.py"):
+            Path(cmd[cmd.index("--out") + 1]).write_text(Path(cmd[cmd.index("--in") + 1]).read_text())
+            return 0, ""
+        return 0, ""
+
+    row = RD.drill(tmp_path, "b", True, runner=run)
+    assert row["ok"] is True, row["detail"]
+    assert any(c[4:7] == ["r2", "object", "get"] and c[7] == "b/d1/2026-12-14.sql.gz" for c in seen)
+    assert executed == ["restore.ordered.sql"]
+    count_sql = next(c for c in seen if "--command" in c)[-1]
+    assert "job_auto_closures" not in count_sql and "FROM job_facets" in count_sql
+    assert sum(c[4:6] == ["d1", "delete"] for c in seen) == 1
 
 
 def test_acceptance_window_is_ten_working_days_from_3_dec():
@@ -329,3 +522,69 @@ def test_count_sql_stays_under_the_d1_compound_limit_and_counts_every_table():
     assert set(got) == set(names) and all(v == 0 for v in got.values())
     blocks = json.dumps([{"results": [{"t": t, "n": n} for t, n in con.execute(s)]} for s in stmts])
     assert BK.parse_counts(blocks) == got
+
+
+def _fake_d1(dump_gz: bytes, tamper: bool = False):
+    """A runner whose 'remote D1' is a real SQLite database; d1_dump_order and gzip really run."""
+    remote = sqlite3.connect(":memory:")
+    seen: list[list[str]] = []
+
+    def run(cmd):
+        seen.append(cmd)
+        if cmd[4:7] == ["r2", "object", "get"]:
+            Path(cmd[cmd.index("--file") + 1]).write_bytes(dump_gz)
+            return 0, ""
+        if cmd[:3] == [sys.executable, "-m", "gzip"] or (cmd[1:2] and str(cmd[1]).endswith("d1_dump_order.py")):
+            p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+            return p.returncode, p.stdout + p.stderr
+        if cmd[4:6] == ["d1", "execute"] and "--file" in cmd:
+            remote.executescript(Path(cmd[cmd.index("--file") + 1]).read_text(encoding="utf-8"))
+            if tamper:
+                remote.execute("UPDATE jobs SET title = 'Changed' WHERE rowid = (SELECT max(rowid) FROM jobs)")
+            return 0, ""
+        if "--command" in cmd:
+            blocks = []
+            for stmt in (s for s in cmd[cmd.index("--command") + 1].split(";") if s.strip()):
+                cur = remote.execute(stmt)
+                cols = [d[0] for d in cur.description or []]
+                rows = [{c: (list(v) if isinstance(v, bytes) else v) for c, v in zip(cols, r)} for r in cur]
+                blocks.append({"results": rows, "success": True})
+            return 0, "☕ wrangler banner\n" + json.dumps(blocks)
+        return 0, ""
+
+    return run, seen
+
+
+def test_restore_drill_key_verify_matches_schema_integrity_counts_and_rows(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    dump = tmp_path / "src.sql"
+    make_dump(dump)
+    run, seen = _fake_d1(gzip.compress(dump.read_bytes()))
+    row = RD.drill(tmp_path, "b", True, runner=run, key="d1/2026-12-14.sql.gz")
+    assert row["ok"] is True, row["detail"]
+    v = row["verify"]
+    assert v["quick_check"] == ["ok"] and v["fk_violations"] == 0 and v["rows"] == v["dump_rows"] == 3
+    assert v["tables"] >= 41 and v["samples_matched"].split("/")[0] == v["samples_matched"].split("/")[1]
+    assert "Ecologist" not in json.dumps(row) and "Acme" not in json.dumps(row)  # hashes and counts only
+    create = next(c for c in seen if c[4:6] == ["d1", "create"])
+    assert create[6].startswith("greenjobs-drill-") and create[7:] == ["--jurisdiction", "eu"]
+    deletes = [c for c in seen if c[4:6] == ["d1", "delete"]]
+    assert len(deletes) == 1 and deletes[0][6].startswith("greenjobs-drill-")
+    assert not any(c[4:6] == ["d1", "execute"] and c[6] == "greenjobs" for c in seen)
+
+
+def test_restore_drill_verify_fails_on_a_changed_row_and_still_deletes_scratch(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    dump = tmp_path / "src.sql"
+    make_dump(dump)
+    run, seen = _fake_d1(gzip.compress(dump.read_bytes()), tamper=True)
+    row = RD.drill(tmp_path, "b", True, runner=run, key="d1/2026-12-14.sql.gz")
+    assert row["ok"] is False and "jobs: first/last row differs from the dump" in row["detail"]
+    assert sum(c[4:6] == ["d1", "delete"] for c in seen) == 1
+
+
+def test_restore_drill_rejects_a_key_outside_the_backup_layout(tmp_path):
+    with pytest.raises(ValueError):
+        RD.drill(tmp_path, "b", False, key="../greenjobs.sql")

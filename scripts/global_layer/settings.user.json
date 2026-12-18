@@ -1,0 +1,114 @@
+{
+  "env": {
+    "HANDOFF_TOKENS": "170000",
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "200000"
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|mcp__.*|mcp__claude-code-remote__send_later|ScheduleWakeup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${HOME}/.claude/global_layer/dispatch.sh\" PreToolUse",
+            "timeout": 110
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|mcp__.*[Gg]mail.*__(create_draft|update_draft)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${HOME}/.claude/global_layer/dispatch.sh\" PostToolUse",
+            "timeout": 610
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${HOME}/.claude/global_layer/dispatch.sh\" SessionStart",
+            "timeout": 45
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${HOME}/.claude/global_layer/dispatch.sh\" Stop",
+            "timeout": 70
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${HOME}/.claude/global_layer/cost_ledger.py\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${HOME}/.claude/global_layer/pushback_gate.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${HOME}/.claude/global_layer/dispatch.sh\" SubagentStop",
+            "timeout": 610
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${HOME}/.claude/global_layer/dispatch.sh\" UserPromptSubmit",
+            "timeout": 610
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${HOME}/.claude/global_layer/pushback.sh\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${HOME}/.claude/global_layer/dispatch.sh\" PreCompact",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

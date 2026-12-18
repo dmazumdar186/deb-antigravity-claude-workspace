@@ -12,15 +12,19 @@ import { runUptime } from './uptime.js';
 import { runOpsChecks } from './opscheck.js';
 import { createRateLimiter } from './ratelimit.js';
 import { withSecurityHeaders } from './security_headers.js';
-import { closeJob, createJob, editJob, getAdminJob, listAdminJobs } from './routes/admin.js';
+import { isStaffIdpPath, staffIdpRoute } from './staff_idp.js';
+import { closeJob, createJob, editJob, getAdminJob, listAdminEmployers, listAdminJobs } from './routes/admin.js';
 import { apply, deliverApplication } from './routes/apply.js';
 import { consoleAsset, consoleHtml } from './routes/console.js';
 import { employerRoute } from './routes/employer.js';
 import { importBatch } from './routes/import.js';
+import { isLogoServePath, listEmployerLogos, LOGO_UPLOAD_PATH, serveLogo, uploadLogo } from './routes/logos.js';
 import { decideReview, listReview, REVIEW_DECIDE_PATH, reviewAsset, reviewHtml } from './routes/review.js';
-import { boardJobsRoute, boardRoute, configRoute, statsRoute } from './routes/board.js';
+import { boardJobsRoute, boardRoute, configRoute, employersIndexHtml, homeRoute, htmlResponse, statsRoute } from './routes/board.js';
+import { isLivePagePath, landingRoute, slashRedirectPath } from './routes/landing.js';
 import { exportJobs, getJob, listJobs } from './routes/public.js';
 import { corsHeaders, preflight, siteForHost } from './site.js';
+import { liveValues, stampLive } from './live_stamp.js';
 import { clientIp, err, intVar, json, nowIso, sha256Hex, todayUtc, UUID_RE } from './util.js';
 import { boardOrigin, formResultResponse, isBoardHost, wantsHtml } from './formpage.js';
 import { alertsRoute, runAlerts } from './listmail/alerts.js';
@@ -28,7 +32,10 @@ import { newRun } from './listmail/core.js';
 import { listMeasures, writeMeasures } from './listmail/measures.js';
 import { isMailEventsPath, mailEventsRoute } from './mail_events.js';
 import { accountRoute, isAccountPath } from './accounts/routes.js';
+import { CREATE_COMPANY_PATH, REGISTRATION_DECIDE, REGISTRATIONS_PATH, staffCreateCompany, staffDecideRegistration, staffListRegistrations } from './accounts/register.js';
+import { COMPANIES_API, COMPANY_PATH, companiesConsoleHtml, companiesConsoleJs, disableCompany, editCompany, enableCompany, listCompanies } from './accounts/companies.js';
 import { ADD_COLLEAGUE_PATH, addColleague, accountsConsoleHtml, accountsConsoleJs, CV_MANIFEST_PATH, cvManifest, lookup as accountLookup, recover as accountRecover, SMOKE_LINK_PATH, smokeLink } from './accounts/admin.js';
+import { SIGNUPS_PATH, signupsCardHtml, signupsExport } from './routes/signups.js';
 import { newsletterAdmin, newsletterConsoleHtml, newsletterConsoleJs, newsletterRoute, runNewsletter } from './listmail/newsletter.js';
 
 const JOB_PATH = /^\/api\/jobs\/([^/]+)$/;
@@ -38,11 +45,114 @@ const NEWSLETTER_ADMIN = /^\/api\/admin\/newsletters(\/|$)/;
 const OLD_JOB_PATH = /^\/jobs\/(\d{1,20})\/[^/]*\.asp$/i;
 // Cron retry lease: a row a tick claimed is not picked again for 5 min (> 25 rows x 10 s send timeout).
 const RETRY_LEASE_MS = 5 * 60 * 1000;
-const STATIC_UNDER_ROUTE =/^\/(ie|uk)\/sectors\/(index\.html)?$/;
+const STATIC_UNDER_ROUTE = /^\/(ie|uk)\/(sectors|employers)\/(index\.html)?$/;
+// P0 9 Dec: the header on the Worker's own static-fallback subrequest (see staticFallback).
+export const FALLBACK_HEADER = 'x-gj-fallback';
+const liveUnavailable = () => new Response('Service temporarily unavailable. Please try again in a minute.', {
+  status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': '60' },
+});
+/**
+ * The static copy of an employer / landing page (Pages, the origin behind the route) when the live render failed.
+ * Marked `x-gj-render: static-fallback` and never cached, so the live page returns as soon as D1 answers. The origin
+ * failing too = 503 (fail loud: no stale page and no 500).
+ */
+async function staticFallback(request, originFetch) {
+  const headers = new Headers(request.headers);
+  headers.set(FALLBACK_HEADER, '1');
+  let res;
+  try {
+    res = await originFetch(new Request(request.url, { method: request.method, headers, redirect: 'manual' }));
+  } catch (e) {
+    console.error('worker: static fallback failed', e && e.name ? e.name : 'Error', new URL(request.url).pathname);
+    return liveUnavailable();
+  }
+  const out = new Response(res.body, res);
+  out.headers.set('x-gj-render', 'static-fallback');
+  out.headers.set('Cache-Control', 'no-store');
+  return out;
+}
+// F25 A (10 Dec): /{site}/employers/ is the static page (Pages) with the live employer list (every employer with a live
+// job, then approved console companies with none yet) injected from D1 on the request, so a company staff create shows
+// without a rebuild. Injected before the client wall's section, else before </main>; an origin page that is not HTML
+// or not a 200 is passed through untouched. D1 failing = the static copy (staticFallback), the origin failing = 503.
+export const EMPLOYERS_INDEX = /^\/(ie|uk)\/employers\/(index\.html)?$/;
+export const LIVE_EMPLOYERS_ANCHORS = ['<section class="wrap band--tight" aria-labelledby="h-orgs">', '</main>'];
+export function injectLiveEmployers(html, section) {
+  if (!section || html.includes('data-live-employers=')) return html;
+  for (const at of LIVE_EMPLOYERS_ANCHORS) {
+    const i = html.indexOf(at);
+    if (i >= 0) return html.slice(0, i) + section + html.slice(i);
+  }
+  return html;
+}
+async function employersIndex(request, env, site, now, url, originFetch, ctx) {
+  let section;
+  try {
+    section = await employersIndexHtml(env, site, now, url);
+  } catch (e) {
+    const msg = e && typeof e.message === 'string' && e.message.startsWith('D1_') ? e.message.slice(0, 200) : '';
+    console.error('worker: live employers index failed, static fallback', e && e.name ? e.name : 'Error', msg, url.pathname);
+    return staticFallback(request, originFetch);
+  }
+  const headers = new Headers(request.headers);
+  for (const h of ['If-None-Match', 'If-Modified-Since', 'Range']) headers.delete(h); // the body is rewritten: never a 304 / 206
+  headers.set(FALLBACK_HEADER, '1');
+  let res;
+  try {
+    res = await originFetch(new Request(request.url, { method: 'GET', headers, redirect: 'manual' }));
+  } catch (e) {
+    console.error('worker: employers index origin failed', e && e.name ? e.name : 'Error', url.pathname);
+    return liveUnavailable();
+  }
+  if (res.status !== 200 || !/text\/html/i.test(res.headers.get('Content-Type') || '')) return res;
+  const body = stampLive(injectLiveEmployers(await res.text(), section), await stampValues(env, site, now, url, ctx));
+  return markWorkerRender(htmlResponse(request.method === 'HEAD' ? null : body, 200));
+}
+/** The live figures for stampLive, from the same count /api/stats answers (edge-cached like it); null = do not stamp. */
+async function stampValues(env, site, now, url, ctx) {
+  try {
+    const res = await cached(new Request(`${url.origin}/api/stats?site=${site}&stamp=1`), ctx, () => statsRoute(env, site, now, new URL(`${url.origin}/api/stats?site=${site}`), {}));
+    return res.status === 200 ? liveValues(await res.clone().json()) : null;
+  } catch (e) {
+    console.error('worker: live figures for the static page failed, page served as built', e && e.name ? e.name : 'Error');
+    return null;
+  }
+}
+/**
+ * A static page (Pages, the origin behind the /{site}/* route) with the live job figures written in as it is served.
+ * Fail open: the origin page goes out untouched when it is not a 200 HTML page or the figures cannot be read; the
+ * origin failing = 503. Origin headers (_headers rules) are kept; only the body and its validators change.
+ */
+export const STAMP_RENDER = 'static-stamped';
+async function stampedStatic(request, env, site, now, url, originFetch, ctx) {
+  const headers = new Headers(request.headers);
+  for (const h of ['If-None-Match', 'If-Modified-Since', 'Range']) headers.delete(h); // the body is rewritten: never a 304 / 206
+  headers.set(FALLBACK_HEADER, '1');
+  let res;
+  try {
+    res = await originFetch(new Request(request.url, { method: 'GET', headers, redirect: 'manual' }));
+  } catch (e) {
+    console.error('worker: static page origin failed', e && e.name ? e.name : 'Error', url.pathname);
+    return liveUnavailable();
+  }
+  if (res.status !== 200 || !/text\/html/i.test(res.headers.get('Content-Type') || '')) return res;
+  const values = await stampValues(env, site, now, url, ctx);
+  if (!values) return res;
+  const body = stampLive(await res.text(), values);
+  const out = new Response(request.method === 'HEAD' ? null : body, res);
+  for (const h of ['ETag', 'Last-Modified', 'Content-Length', 'Content-Encoding']) out.headers.delete(h);
+  out.headers.set('Cache-Control', 'public, max-age=60');
+  out.headers.set('x-gj-render', STAMP_RENDER);
+  return out;
+}
+
 // Paths an Access SERVICE token may reach (release-pipeline smoke: create, read back, close one job). Everything
 // else under /admin and /api/admin is staff only. The import path is handled before admin() (see route()).
 const SERVICE_SCOPES = [
   ['POST', /^\/api\/admin\/jobs$/],
+  // 6 Dec P0 follow-up: the staging smoke's console-list load check (IE + UK concurrently x5, deploy/smoke.py
+  // admin_list_concurrency) reads the list exactly as the console does. Read-only; production lists no service token.
+  ['GET', /^\/api\/admin\/jobs$/],
   ['GET', ADMIN_JOB_PATH],
   ['POST', ADMIN_CLOSE_PATH],
   // accounts (migration 0006): the staging smoke's sign-in hook (also gated by ACCOUNT_DEBUG_HOOK + dry-run pins) and
@@ -127,6 +237,31 @@ export function twinRedirect(env, site, url, method) {
   return new Response(null, { status, headers: { Location: `${canon.origin}${url.pathname}${url.search}`, 'Cache-Control': 'public, max-age=3600' } });
 }
 
+/**
+ * P0 14 Dec 2026 (sign-in 405): a path of the OTHER edition on this host (www.greenjobs.ie/uk/..., www.greenjobs.co.uk/ie/...)
+ * belongs on that edition's own board origin (CANONICAL_ORIGIN_<SEG>). Before this, no Worker route covered it, so
+ * Pages served a stale static copy whose sign-in form POST answered an empty 405. GET/HEAD: 301 to the same path
+ * there. Any other method: 303 to that edition's account page (account forms) or home, as a GET, so a stale form
+ * never re-posts cross-origin (the CSRF check would refuse it) and nothing is sent. Null when the edition has no
+ * board origin, that origin is this host (no loop on staging hosts that serve both paths), or this host is not a
+ * board host (staging workers.dev keeps its R3-2 301).
+ */
+export function wrongEditionRedirect(env, site, url, method) {
+  const seg = String(url.pathname || '').split('/')[1] || '';
+  if ((seg !== 'ie' && seg !== 'uk') || seg === site) return null;
+  // Only on a board host (www.greenjobs.ie / .co.uk, the staging Pages hosts): a non-board host such as staging
+  // workers.dev keeps its own 301 to this edition's board (eye r3 R3-2), unchanged.
+  if (!isBoardHost(env, url.hostname)) return null;
+  const target = boardOrigin(env, seg);
+  if (!target) return null;
+  if (new URL(target).hostname.toLowerCase() === String(url.hostname || '').toLowerCase()) return null;
+  if (method === 'GET' || method === 'HEAD') {
+    return new Response(null, { status: 301, headers: { Location: `${target}${url.pathname}${url.search}`, 'Cache-Control': 'public, max-age=3600' } });
+  }
+  const account = url.pathname === `/${seg}/account` || url.pathname.startsWith(`/${seg}/account/`);
+  return new Response(null, { status: 303, headers: { Location: `${target}/${seg}/${account ? 'account/' : ''}`, 'Cache-Control': 'no-store' } });
+}
+
 /** GAP 1: every board page this Worker renders says so (`x-gj-render: worker`), so a smoke can tell it from Pages. */
 export function markWorkerRender(res) {
   if (!res) return res;
@@ -156,9 +291,16 @@ export function createHandler(deps = {}) {
 
     if (method === 'GET') {
       if (path === '/admin') return new Response(null, { status: 301, headers: { Location: '/admin/' } });
-      if (path === '/admin/') return consoleHtml(site, auth.email);
+      if (path === '/admin/') {
+        // staff only (never the employer page, which is built from the same console): where self-registered companies wait
+        const res = consoleHtml(site, auth.email);
+        const html = (await res.text()).replace('</header>', '<p><a href="/admin/accounts#pending-companies">Pending companies (self-registered, awaiting approval)</a></p></header>')
+          .replace('</main>', `${signupsCardHtml(site, now)}\n</main>`);
+        return new Response(html, { status: res.status, headers: res.headers });
+      }
       if (path === '/admin/newsletter') return env.NEWSLETTER_ENABLED === '1' ? newsletterConsoleHtml(site, auth.email) : err('not_found', 404);
       if (path === '/admin/newsletter.js') return env.NEWSLETTER_ENABLED === '1' ? newsletterConsoleJs() : err('not_found', 404);
+      if (path === SIGNUPS_PATH) return signupsExport(ctx, auth.kind);
       if (path === '/api/admin/list-measures') return json({ measures: await listMeasures(env, now) });
       if (NEWSLETTER_ADMIN.test(path)) return newsletterAdmin(ctx, path);
       if (path === '/admin/review') return reviewHtml(site, auth.email);
@@ -167,12 +309,18 @@ export function createHandler(deps = {}) {
       if (path === '/admin/accounts') return accountsConsoleHtml(site, auth.email);
       if (path === '/admin/accounts.js') return accountsConsoleJs();
       if (path === '/api/admin/accounts') return accountLookup(ctx);
+      if (path === '/admin/companies') return auth.kind === 'staff' ? companiesConsoleHtml(site, auth.email) : err('forbidden', 403);
+      if (path === '/admin/companies.js') return companiesConsoleJs();
+      if (path === COMPANIES_API) return auth.kind === 'staff' ? listCompanies(ctx) : err('forbidden', 403);
+      if (path === REGISTRATIONS_PATH) return auth.kind === 'staff' ? staffListRegistrations(ctx) : err('forbidden', 403);
       if (path === CV_MANIFEST_PATH) return cvManifest(ctx);
       if (path === '/admin/entitlements') return toolsHtml(site, auth.email, true);
       if (path === '/admin/entitlements.js') return staffEntitlementsJs();
       if (path === '/api/admin/entitlements') return staffListEntitlements(ctx);
       if (path.startsWith('/admin/')) return consoleAsset(path.slice(7)) || err('not_found', 404);
       if (path === '/api/admin/jobs') return listAdminJobs(ctx);
+      if (path === '/api/admin/employers') return listAdminEmployers(ctx);
+      if (path === '/api/admin/employer-logos') return auth.kind === 'staff' ? listEmployerLogos(ctx) : err('forbidden', 403);
       const m = ADMIN_JOB_PATH.exec(path);
       if (m) return getAdminJob(ctx, m[1]);
       return err('not_found', 404);
@@ -191,6 +339,31 @@ export function createHandler(deps = {}) {
     if (method === 'POST' && path === ADD_COLLEAGUE_PATH) {
       if (auth.kind !== 'staff') return err('forbidden', 403); // a person adds logins, never a service token
       return addColleague(ctx, mailer);
+    }
+    if (method === 'POST' && path === CREATE_COMPANY_PATH) {
+      if (auth.kind !== 'staff') return err('forbidden', 403); // a person creates a company, never a service token
+      return staffCreateCompany(ctx, mailer);
+    }
+    const logo = LOGO_UPLOAD_PATH.exec(path);
+    if (method === 'POST' && logo) {
+      if (auth.kind !== 'staff') return err('forbidden', 403); // staff set a company's logo, never a service token
+      return uploadLogo(ctx, logo[1]);
+    }
+    // the browser sends the id percent-encoded (ie%3Agj%3A...); match the decoded path so Edit / Disable / Enable find it
+    let coPath = path;
+    try { coPath = decodeURIComponent(path); } catch { /* malformed: no match below */ }
+    const co = COMPANY_PATH.exec(coPath);
+    if (co && ((method === 'PUT' && !co[2]) || (method === 'POST' && co[2]))) {
+      if (auth.kind !== 'staff') return err('forbidden', 403); // a person edits / disables a company, never a service token
+      if (!co[1].startsWith(`${site}:`)) return err('not_found', 404);
+      if (co[2] === 'disable') return disableCompany(ctx, co[1]);
+      if (co[2] === 'enable') return enableCompany(ctx, co[1]);
+      return editCompany(ctx, co[1]);
+    }
+    const decide = REGISTRATION_DECIDE.exec(path);
+    if (method === 'POST' && decide) {
+      if (auth.kind !== 'staff') return err('forbidden', 403); // a person approves a company, never a service token
+      return staffDecideRegistration(ctx, decodeURIComponent(decide[1]), decide[2], mailer);
     }
     const ent = ADMIN_ENT_PATH.exec(path);
     if (method === 'PUT' && ent) {
@@ -211,6 +384,8 @@ export function createHandler(deps = {}) {
   async function route(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === '/api/health') return health(request, env, clock());
+    // Staff sign-in fallback IdP (src/staff_idp.js): off unless STAFF_IDP_ENABLED = "1"; only on STAFF_IDP_ISSUER's host + path.
+    if (isStaffIdpPath(env, url)) return staffIdpRoute({ request, env, now: clock(), deps: { rate, mailTransport: deps.mailTransport }, ctx });
     const site = siteForHost(env, url.hostname);
     if (!site) return err('unknown_host', 404);
     const path = url.pathname;
@@ -218,6 +393,11 @@ export function createHandler(deps = {}) {
     const method = request.method;
     const twin = twinRedirect(env, site, url, method);
     if (twin) return twin;
+    // After the twin (the apex keeps its 301/308 to www first, GAP 2), then the other edition's own host.
+    const wrongEd = wrongEditionRedirect(env, site, url, method);
+    if (wrongEd) return wrongEd;
+    // Staff-uploaded employer logos (routes/logos.js): read from R2 by the employer's current D1 key, on any host.
+    if (isLogoServePath(path)) return serveLogo(request, env, site, path);
 
     // Feed import is server to server: an Access JWT (staff or an allow-listed service token) or bearer BUILD_TOKEN.
     if (path === '/api/admin/import') {
@@ -258,9 +438,37 @@ export function createHandler(deps = {}) {
         const live = (await getJob(env, site, `${site}:strat:${old[1]}`, now, null)).status === 200;
         return new Response(null, { status: 301, headers: { Location: `/${site}/jobs/${live ? `${old[1]}/` : ''}`, 'Cache-Control': 'public, max-age=300' } });
       }
-      const page = await cached(request, ctx, async () => markWorkerRender(await boardRoute(request, env, site, now)));
+      // P0 9 Dec: employer and landing pages are rendered here from D1 (their wrangler.toml routes); their static copy
+      // is only the fallback when the render fails (D1 down). A request that already is that fallback (staging: the
+      // Pages proxy hands it back to this Worker) answers 503 instead of looping.
+      const livePage = isLivePagePath(path);
+      if (livePage && request.headers.get(FALLBACK_HEADER)) return liveUnavailable();
+      const slash = method === 'GET' || method === 'HEAD' ? slashRedirectPath(path) : null;
+      if (slash) return new Response(null, { status: 301, headers: { Location: `${slash}${url.search}`, 'Cache-Control': 'public, max-age=3600' } });
+      let page;
+      try {
+        page = await cached(request, ctx, async () => markWorkerRender((await boardRoute(request, env, site, now)) || (await landingRoute(request, env, site, now))));
+      } catch (e) {
+        if (!livePage) throw e;
+        const msg = e && typeof e.message === 'string' && e.message.startsWith('D1_') ? e.message.slice(0, 200) : '';
+        console.error('worker: live page failed, static fallback', e && e.name ? e.name : 'Error', msg, path);
+        return staticFallback(request, originFetch);
+      }
       if (page) return page;
-      // The /{site}/sectors/* route also covers the static sectors overview: hand it back to the origin (Pages).
+      // The /{site}/sectors/* and /{site}/employers/* routes also cover the static overviews: hand them back to the
+      // origin (Pages).
+      const empIndex = EMPLOYERS_INDEX.exec(path);
+      if (empIndex && empIndex[1] === site && (method === 'GET' || method === 'HEAD')) {
+        if (request.headers.get(FALLBACK_HEADER)) return liveUnavailable(); // a proxy handed our own subrequest back: no loop
+        return cached(request, ctx, () => employersIndex(request, env, site, now, url, originFetch, ctx));
+      }
+      // Every other page under /{site}/ is a static page (home, insights, guides, sector overview ...): served from
+      // the origin with the live job figures stamped in. A request that already is our own origin subrequest handed
+      // back by a proxy answers 503 instead of looping.
+      if (path.startsWith(`/${site}/`) && (method === 'GET' || method === 'HEAD')) {
+        if (request.headers.get(FALLBACK_HEADER)) return liveUnavailable();
+        return stampedStatic(request, env, site, now, url, originFetch, ctx);
+      }
       if (STATIC_UNDER_ROUTE.test(path)) return originFetch(request);
     }
 
@@ -268,6 +476,7 @@ export function createHandler(deps = {}) {
     if (cors === null) return err('origin_not_allowed', 403);
     if (method === 'GET' && path === '/api/stats') return cached(request, ctx, () => statsRoute(env, site, now, url, cors));
     if (method === 'GET' && path === '/api/config') return configRoute(env, readSite(url, site), cors);
+    if (method === 'GET' && path === '/api/home') return cached(request, ctx, () => homeRoute(env, readSite(url, site), now, url, cors));
     if (method === 'GET' && path === '/api/jobs' && url.searchParams.get('view') === 'board') {
       return cached(request, ctx, () => boardJobsRoute(env, readSite(url, site), now, url, cors));
     }
@@ -302,7 +511,9 @@ export function createHandler(deps = {}) {
       try {
         return await withSecurityHeaders(await route(request, env, ctx));
       } catch (e) {
-        console.error('worker: unhandled', e && e.name ? e.name : 'Error');
+        // P0 6 Dec: the name alone ("Error") hid a D1 failure; D1's own message carries no bound values, so it is logged.
+        const msg = e && typeof e.message === 'string' && e.message.startsWith('D1_') ? e.message.slice(0, 200) : '';
+        console.error('worker: unhandled', e && e.name ? e.name : 'Error', msg, new URL(request.url).pathname);
         return withSecurityHeaders(err('internal', 500));
       }
     },

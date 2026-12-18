@@ -16,8 +16,9 @@
 // Cron (runNewsletter): sends queued newsletters to active subscribers who consented before queueing, under the
 // shared run/day caps; one ledger row per (subscriber, newsletter) so a re-run never double-sends.
 
-import { CONSOLE_CSP, SECURITY_HEADERS, err, intVar, json, nowIso, sha256Hex, todayUtc, uuidFromSeed } from '../util.js';
+import { CONSOLE_CSP, SECURITY_HEADERS, displayLocations, err, intVar, json, nowIso, sha256Hex, todayUtc, uuidFromSeed } from '../util.js';
 import { escapeHtml, isValidEmail, normEmail } from '../validate.js';
+import { liveWhere } from '../live.js';
 import {
   CONFIRM_TTL_DAYS, DONE_SQL, addDays, board, channelLive, esc, isSuppressed, ledgerMark, listEmail, newRun, page,
   randomNonce, sendListMail, signLink, signingKey, suppress, verifyLink,
@@ -144,7 +145,7 @@ function idList(v, max) {
 }
 
 /** Validate a compose body against this board's live jobs and employers. Returns {ok, value} or {ok:false, errors}. */
-export async function validateNewsletter(db, site, body) {
+export async function validateNewsletter(db, site, body, now = new Date()) {
   const errors = [];
   const subject = typeof body.subject === 'string' ? body.subject.replace(CTRL, ' ').replace(/[\r\n]+/g, ' ').trim() : '';
   if (subject.length < 3 || subject.length > 150) errors.push('subject');
@@ -156,7 +157,7 @@ export async function validateNewsletter(db, site, body) {
   if (!adv.ok) errors.push('advertisers');
   if (!errors.length) {
     for (const id of jobs.value) {
-      const j = await db.prepare("SELECT 1 AS x FROM jobs WHERE id = ?1 AND site = ?2 AND status = 'live'").bind(id, site).first();
+      const j = await db.prepare(`SELECT 1 AS x FROM jobs WHERE id = ?1 AND site = ?2 AND ${liveWhere('jobs', '?3')}`).bind(id, site, nowIso(now)).first();
       if (!j) {
         errors.push('jobs');
         break;
@@ -174,12 +175,12 @@ export async function validateNewsletter(db, site, body) {
   return { ok: true, value: { subject, intro, items_json: JSON.stringify({ jobs: jobs.value, advertisers: adv.value }) } };
 }
 
-async function featured(db, nl) {
+async function featured(db, nl, now) {
   const items = JSON.parse(nl.items_json || '{}');
   const jobs = [];
   for (const id of items.jobs || []) {
     const j = await db.prepare(`SELECT j.id, j.title, j.location, j.sal_text, e.name AS employer FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id
-      WHERE j.id = ?1 AND j.site = ?2 AND j.status = 'live'`).bind(id, nl.site).first();
+      WHERE j.id = ?1 AND j.site = ?2 AND ${liveWhere('j', '?3')}`).bind(id, nl.site, nowIso(now)).first();
     if (j) jobs.push(j); // a job closed after composing simply drops out
   }
   const advertisers = [];
@@ -190,18 +191,18 @@ async function featured(db, nl) {
   return { jobs, advertisers };
 }
 
-export async function renderNewsletter(env, db, secret, nl, { to, subId }) {
+export async function renderNewsletter(env, db, secret, nl, { to, subId, now = new Date() }) {
   const b = board(env, nl.site);
-  const { jobs, advertisers } = await featured(db, nl);
+  const { jobs, advertisers } = await featured(db, nl, now);
   const paras = nl.intro.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   const text = [
     ...paras.flatMap((p) => [p, '']),
-    ...(jobs.length ? ['Featured jobs:', ...jobs.map((j) => `- ${j.title}${j.employer ? `, ${j.employer}` : ''} (${j.location})\n  ${b.jobUrl(j.id)}`), ''] : []),
+    ...(jobs.length ? ['Featured jobs:', ...jobs.map((j) => `- ${j.title}${j.employer ? `, ${j.employer}` : ''} (${displayLocations(j.location)})\n  ${b.jobUrl(j.id)}`), ''] : []),
     ...(advertisers.length ? ['Featured employers:', ...advertisers.map((a) => `- ${a.name}${a.website && /^https:\/\//.test(a.website) ? ` ${a.website}` : ''}`)] : []),
   ].join('\n').trim();
   const html = [
     ...paras.map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`),
-    jobs.length ? `<h2 style="font-size:18px">Featured jobs</h2><ul>${jobs.map((j) => `<li><a href="${esc(b.jobUrl(j.id))}">${esc(j.title)}</a>${j.employer ? `, ${esc(j.employer)}` : ''} (${esc(j.location)})</li>`).join('')}</ul>` : '',
+    jobs.length ? `<h2 style="font-size:18px">Featured jobs</h2><ul>${jobs.map((j) => `<li><a href="${esc(b.jobUrl(j.id))}">${esc(j.title)}</a>${j.employer ? `, ${esc(j.employer)}` : ''} (${esc(displayLocations(j.location))})</li>`).join('')}</ul>` : '',
     advertisers.length ? `<h2 style="font-size:18px">Featured employers</h2><ul>${advertisers.map((a) => `<li>${a.website && /^https:\/\//.test(a.website) ? `<a href="${esc(a.website)}">${esc(a.name)}</a>` : esc(a.name)}</li>`).join('')}</ul>` : '',
   ].join('');
   return listEmail(b, { to, subject: nl.subject, text, html, unsubUrl: await unsubUrl(secret, b, subId) });
@@ -247,7 +248,7 @@ export async function newsletterAdmin(ctx, path) {
     if (method !== 'POST') return err('method_not_allowed', 405);
     const body = await readBody(request);
     if (!body || typeof body !== 'object') return err('invalid_json', 400);
-    const v = await validateNewsletter(db, site, body);
+    const v = await validateNewsletter(db, site, body, now);
     if (!v.ok) return json({ error: 'invalid', fields: v.errors }, 400);
     const id = `${site}:nl:${await uuidFromSeed(`newsletter|${ctx.idemKey}`)}`;
     await db.prepare(`INSERT INTO newsletters (id, site, subject, intro, items_json, status, version, created_by, created_at, updated_at)
@@ -268,14 +269,14 @@ export async function newsletterAdmin(ctx, path) {
     if (!body || typeof body !== 'object') return err('invalid_json', 400);
     if (nl.status !== 'draft') return err('not_draft', 409);
     if (Number(body.version) !== nl.version) return err('version_conflict', 409);
-    const v = await validateNewsletter(db, site, body);
+    const v = await validateNewsletter(db, site, body, now);
     if (!v.ok) return json({ error: 'invalid', fields: v.errors }, 400);
     await db.prepare("UPDATE newsletters SET subject = ?2, intro = ?3, items_json = ?4, version = version + 1, updated_at = ?5 WHERE id = ?1 AND version = ?6 AND status = 'draft'")
       .bind(nl.id, v.value.subject, v.value.intro, v.value.items_json, t, nl.version).run();
     return json({ id: nl.id, version: nl.version + 1, status: 'draft' });
   }
   if (action === 'preview' && method === 'GET') {
-    const p = await renderNewsletter(env, db, secret, nl, { to: actor, subId: 'preview' });
+    const p = await renderNewsletter(env, db, secret, nl, { to: actor, subId: 'preview', now });
     return json({ subject: p.subject, text: p.text, html: p.html, headers: p.headers, recipients: await recipientsCount(db, nl), live: channelLive(env, 'newsletter') });
   }
   if (action === 'test' && method === 'POST') {
@@ -284,7 +285,7 @@ export async function newsletterAdmin(ctx, path) {
     const r = await sendListMail({ env, db, now, run: newRun(env, 1), transport: ctx.transport }, {
       channel: 'newsletter', kind: 'nl_test', key, period: `v${nl.version}`, site,
       build: async () => {
-        const p = await renderNewsletter(env, db, secret, nl, { to: actor, subId: 'test' });
+        const p = await renderNewsletter(env, db, secret, nl, { to: actor, subId: 'test', now });
         return { ...p, subject: `[TEST] ${p.subject}` };
       },
     });
@@ -343,7 +344,7 @@ export async function runNewsletter(ctx) {
             out.skipped++;
             continue;
           }
-          const r = await sendListMail(ctx, { channel: 'newsletter', ...ref, build: () => renderNewsletter(env, db, secret, nl, { to: s.email_norm, subId: s.id }) });
+          const r = await sendListMail(ctx, { channel: 'newsletter', ...ref, build: () => renderNewsletter(env, db, secret, nl, { to: s.email_norm, subId: s.id, now }) });
           if (r.status in out) out[r.status]++;
           if (r.status === 'run_cap' || r.status === 'daily_cap') break;
         }

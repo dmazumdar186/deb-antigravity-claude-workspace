@@ -19,7 +19,7 @@
 //      period = UTC day. frequency 'weekly' (rows created before): from Monday LIST_DIGEST_HOUR_UTC, period = ISO week.
 // Up to MAX_ALERTS_PER_EMAIL (10, as live: "create up to 10 Job Alerts by Email") alerts per address per board.
 
-import { intVar, nowIso, sha256Hex, todayUtc, err, json } from '../util.js';
+import { displayLocations, intVar, nowIso, sha256Hex, todayUtc, err, json } from '../util.js';
 import { liveWhere } from '../live.js';
 import { isValidEmail, normEmail } from '../validate.js';
 import {
@@ -55,6 +55,13 @@ export function canonicalJson(q) {
   return JSON.stringify(sorted);
 }
 
+/** Every region of a job: the job_facets list (H21) when it has one, else the single raw region. */
+function regionsOf(job) {
+  let list = [];
+  try { const v = JSON.parse(job.f_regions || '[]'); if (Array.isArray(v)) list = v.filter((x) => typeof x === 'string'); } catch { list = []; } // malformed list: fall back to the raw region
+  return list.length ? list : (job.region ? [job.region] : []);
+}
+
 function sectorsOf(job) {
   try {
     const v = JSON.parse(job.sectors_json || '[]');
@@ -69,6 +76,8 @@ function sectorsOf(job) {
  * keywords: every word must appear (title, summary, description, employer); sectors/category: any overlap;
  * region: equals job.region or appears in location; job_type: case-insensitive contains;
  * sal_min: excludes only jobs whose known top salary is below it. label, vicinity, period, sal_max: not filters.
+ * F29: a job advertised in the other board's currency (a EUR job on the UK board, a GBP job on the IE board) counts as
+ * unknown salary for sal_min: its figures are never compared with the board-currency threshold, so it is not dropped.
  */
 export function jobMatches(job, q) {
   const lc = (s) => String(s || '').toLowerCase();
@@ -84,10 +93,13 @@ export function jobMatches(job, q) {
   }
   if (q.region) {
     const r = lc(q.region);
-    if (lc(job.region) !== r && !lc(job.location).includes(r)) return false;
+    // H21: any region of the job matches (job_facets list when present, else the single region)
+    if (!regionsOf(job).some((x) => lc(x) === r) && !lc(job.location).includes(r)) return false;
   }
   if (q.job_type && !lc(job.job_type).includes(lc(q.job_type))) return false;
-  const top = job.sal_max ?? job.sal_min;
+  const boardCur = job.site === 'uk' ? 'GBP' : job.site === 'ie' ? 'EUR' : null;
+  const foreign = Boolean(job.currency && boardCur && job.currency !== boardCur);
+  const top = foreign ? null : (job.sal_max ?? job.sal_min);
   if (q.sal_min != null && top != null && Number(top) < Number(q.sal_min)) return false;
   return true;
 }
@@ -137,10 +149,10 @@ export async function confirmEmail(secret, b, { to, subId, token, queries, recon
 export async function digestEmail(secret, b, { to, subId, query, jobs }) {
   const label = describeQuery(query);
   const subject = `${jobs.length} new job${jobs.length === 1 ? '' : 's'} for "${label}" on ${b.name}`;
-  const lines = jobs.map((j) => `- ${j.title}${j.employer ? `, ${j.employer}` : ''} (${j.location})\n  ${b.jobUrl(j.id)}`);
+  const lines = jobs.map((j) => `- ${j.title}${j.employer ? `, ${j.employer}` : ''} (${displayLocations(j.location)})\n  ${b.jobUrl(j.id)}`);
   const text = [`New jobs matching your alert "${label}":`, '', ...lines].join('\n');
   const html = `<p>New jobs matching your alert <strong>${esc(label)}</strong>:</p><ul>${jobs
-    .map((j) => `<li><a href="${esc(b.jobUrl(j.id))}">${esc(j.title)}</a>${j.employer ? `, ${esc(j.employer)}` : ''} (${esc(j.location)})</li>`)
+    .map((j) => `<li><a href="${esc(b.jobUrl(j.id))}">${esc(j.title)}</a>${j.employer ? `, ${esc(j.employer)}` : ''} (${esc(displayLocations(j.location))})</li>`)
     .join('')}</ul>`;
   return listEmail(b, { to, subject, text, html, unsubUrl: await unsubUrl(secret, b, subId) });
 }
@@ -374,12 +386,12 @@ async function reconfirmImports(ctx, secret, stats) {
 }
 
 async function liveJobs(db, site, since, now) {
-  const { results } = await db.prepare(`SELECT j.id, j.title, j.location, j.region, j.job_type, j.sal_min, j.sal_max, j.sectors_json, j.summary,
-      j.description, COALESCE(j.posted_at, j.created_at) AS posted, e.name AS employer
-    FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id
+  const { results } = await db.prepare(`SELECT j.id, j.site, j.currency, j.title, j.location, j.region, j.job_type, j.sal_min, j.sal_max, j.sectors_json, j.summary,
+      j.description, COALESCE(j.posted_at, j.created_at) AS posted, e.name AS employer, f.regions_json AS f_regions
+    FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_facets f ON f.job_id = j.id
     WHERE j.site = ?1 AND ${liveWhere('j', '?4')}
       AND COALESCE(j.posted_at, j.created_at) > ?2 AND COALESCE(j.posted_at, j.created_at) <= ?3
-    ORDER BY posted DESC, j.id LIMIT 2000`).bind(site, since, nowIso(now), nowIso(now).slice(0, 10)).all();
+    ORDER BY posted DESC, j.id LIMIT 2000`).bind(site, since, nowIso(now), nowIso(now)).all();
   return results;
 }
 

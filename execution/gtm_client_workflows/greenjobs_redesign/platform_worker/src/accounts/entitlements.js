@@ -26,6 +26,7 @@ import { safeParam } from '../validate.js';
 import { SQL_AUDIT } from '../routes/admin.js';
 import { cvStore } from './core.js';
 import { truthy } from './profile.js';
+import { liveWhere } from '../live.js';
 
 const HEADERS = { ...SECURITY_HEADERS, 'Content-Security-Policy': CONSOLE_CSP, 'Cache-Control': 'no-store' };
 const POOL = { featured: 'featured_allowance', premium: 'premium_allowance', job_credit: 'job_credits', cv_view: 'cv_credits' };
@@ -98,10 +99,12 @@ async function balances(ctx, who) {
   const out = [];
   for (const e of emps) {
     const ent = await entitlementRow(env.DB, e.employer_id);
+    // Live means the same thing as on every public reader (live.js liveWhere): status live AND the closing date has not
+    // passed at `now`. A status-only count would show an expired featured or premium advert as live.
     const used = await env.DB.prepare(`SELECT
-        (SELECT COUNT(*) FROM jobs j JOIN job_flags f ON f.job_id = j.id WHERE j.employer_id = ?1 AND j.site = ?2 AND j.status = 'live' AND f.featured = 1) AS featured_live,
-        (SELECT COUNT(*) FROM jobs j JOIN job_promotions p ON p.job_id = j.id WHERE j.employer_id = ?1 AND j.site = ?2 AND j.status = 'live' AND p.premium = 1) AS premium_live`)
-      .bind(e.employer_id, site).first();
+        (SELECT COUNT(*) FROM jobs j JOIN job_flags f ON f.job_id = j.id WHERE j.employer_id = ?1 AND j.site = ?2 AND ${liveWhere('j', '?3')} AND f.featured = 1) AS featured_live,
+        (SELECT COUNT(*) FROM jobs j JOIN job_promotions p ON p.job_id = j.id WHERE j.employer_id = ?1 AND j.site = ?2 AND ${liveWhere('j', '?3')} AND p.premium = 1) AS premium_live`)
+      .bind(e.employer_id, site, nowIso(now)).first();
     out.push({ employer_id: e.employer_id, name: e.name, entitlements: view(ent, now), featured_live: used?.featured_live || 0, premium_live: used?.premium_live || 0 });
   }
   return json({ site, employers: out, staff: who.staff });
@@ -176,13 +179,47 @@ const VISIBLE_SQL = `SELECT a.id, a.first_name, a.last_name, a.headline, a.locat
   WHERE a.status = 'active' AND a.email_norm IS NOT NULL
     AND EXISTS (SELECT 1 FROM account_sources s WHERE s.account_id = a.id AND s.site = ?1 AND s.kind = 'candidate')`;
 
-/** Visible to employer CV search: listed only on an explicit "not anonymous" reading and not marked inactive. */
+/**
+ * Base visibility predicate (production rule, baseline 78e6043): CV search, CV view and folder read use it unchanged.
+ * Hidden only on a stored "anonymous = yes" reading or a stored "active = no" reading; no row, NULL, '' (Not set),
+ * blanks and unrecognised values stay listed.
+ */
 export function cvVisible(r) {
   const anon = r.anon === null || r.anon === undefined ? '' : String(r.anon).trim();
   const active = r.active === null || r.active === undefined ? '' : String(r.active).trim();
   if (anon !== '' && truthy(anon)) return false;
   if (active !== '' && !truthy(active)) return false;
   return true;
+}
+
+// Stored 'anonymous' answers that explicitly mean "not anonymous" (profile bool '0' and the export's spellings of no).
+const ANON_EXPLICIT_NO = new Set(['0', 'false', 'no', 'n', 'f', 'off']);
+
+/**
+ * GJ-ADR-R19 folder-add condition, on top of the base predicate: the candidate explicitly chose to be visible.
+ * No row, NULL, '' (Not set), blanks and unrecognised values are not an explicit choice.
+ */
+export function cvVisibilityExplicit(r) {
+  const anon = r.anon === null || r.anon === undefined ? '' : String(r.anon).trim().toLowerCase();
+  return ANON_EXPLICIT_NO.has(anon);
+}
+
+/** Folder add: the base predicate AND the explicit-visibility condition (one rule, no second visibility algorithm). */
+export function cvFolderAddAllowed(r) {
+  return cvVisible(r) && cvVisibilityExplicit(r);
+}
+
+/** Folder add check for one candidate on this site: listed by this board's CV search AND explicitly visible. */
+export async function candidateFolderAddAllowed(db, site, accountId) {
+  const r = await db.prepare(`${VISIBLE_SQL} AND a.id = ?2`).bind(site, accountId).first();
+  return Boolean(r && cvFolderAddAllowed(r));
+}
+
+/** Folder read: the account ids among one folder's items that this board's CV search would list now (base rule). */
+export async function folderVisibleIds(db, site, folderId) {
+  const { results } = await db.prepare(`${VISIBLE_SQL} AND a.id IN (SELECT account_id FROM employer_cv_folder_items WHERE folder_id = ?2)`)
+    .bind(site, folderId).all();
+  return new Set(results.filter((r) => cvVisible(r)).map((r) => r.id));
 }
 
 async function cvAccessFor(ctx, who, url) {
@@ -247,7 +284,9 @@ export async function employerEntitlementRoute(ctx, who, path, method, url) {
     if (path === '/employer/tools.js') return toolsJs();
     if (path === '/api/employer/entitlements') return balances(ctx, who);
     if (path === '/api/employer/cvs') return cvSearch(ctx, who, url);
-    const m = CVS_PATH.exec(path);
+    let cvPath = path; // the page builds the link with encodeURIComponent, so the colon arrives as %3A
+    try { cvPath = decodeURIComponent(path); } catch { /* malformed: no match below */ }
+    const m = CVS_PATH.exec(cvPath);
     if (m && ACCT_RE.test(m[1])) return cvView(ctx, who, url, m[1]);
   }
   return null;
@@ -301,6 +340,12 @@ export async function staffPutEntitlements(ctx, employerId) {
     } else next[c] = intOrNull(v, c, bad);
   }
   if (bad.length) return json({ error: 'invalid_input', fields: bad }, 400);
+  // B5 fix pass (gate MINOR 9): a self-registered company still waiting in Pending companies is approved there (one
+  // path: registration status, approval mail and credits move together), never by clearing `pending` here.
+  if (next.pending === 0 && (cur ? cur.pending : null) !== 0
+    && (await db.prepare("SELECT 1 AS x FROM employer_registrations WHERE employer_id = ?1 AND status = 'pending'").bind(p.value).first())) {
+    return json({ error: 'registration_pending', message: 'This company is waiting in Pending companies: approve it there.' }, 409);
+  }
   const ts = nowIso(now);
   const changed = COLS.filter((c) => (cur ? cur[c] : null) !== next[c]);
   const res = await db.batch([

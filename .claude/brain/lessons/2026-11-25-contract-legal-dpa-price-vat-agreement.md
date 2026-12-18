@@ -2,10 +2,10 @@
 id: 2026-11-25-contract-legal-dpa-price-vat-agreement
 triggers: vat, contract terms, agreement terms, dpa terms, price, pricing, liability, management decision, work permit, permit, legal flag, legal risk, lawyer, authorisation, authorization, payment status, contract status, open risks, blockers, status report
 scope: all
-strength: 2
+strength: 3
 status: active
 created: 2026-11-25
-confirmed: 2026-11-25
+confirmed: 2026-12-06
 source: directives/infrastructure/fact_register.md
 supersedes: 2026-11-20-never-raise-contract-payment-permit-legal
 ---

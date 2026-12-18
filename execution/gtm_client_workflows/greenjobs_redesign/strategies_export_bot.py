@@ -312,7 +312,10 @@ def plan(
     for site in sites:
         for rep in reports:
             if cfg["reports"][rep].get("dated", True):
-                items += [(site, rep, w) for w in windows(since, until, months)]
+                # max_window_months {site: n} caps a report's window (UK jobs: quarters; a year of UK jobs is ~9 MB and
+                # the server builds it slower than timeout_s), so ONE invocation covers all 12 lines for P16 (2026-12-03)
+                m = min(months, int((cfg["reports"][rep].get("max_window_months") or {}).get(site, months)))
+                items += [(site, rep, w) for w in windows(since, until, m)]
             else:
                 items.append((site, rep, None))
     return items
@@ -784,6 +787,70 @@ class R2:
         if r.status_code != 200:
             raise TransportError(f"R2 GET HTTP {r.status_code}")
         return r.json()
+
+    def list_objects(self, rel_prefix: str = "") -> list[dict]:
+        """Every object under prefix/rel_prefix (ListObjectsV2, paginated to the end). Returns
+        [{"key": full key, "rel": key relative to self.prefix, "size": int, "etag": str}]. Read-only.
+        """
+        import xml.etree.ElementTree as ET
+
+        full = (
+            self.key(rel_prefix)
+            if rel_prefix
+            else (self.prefix + "/" if self.prefix else "")
+        )
+        enc = lambda s: quote(
+            s, safe="-_.~"
+        )  # noqa: E731  (sigv4_sign keeps query values as given)
+        out_rows, token = [], None
+        ns = "{http://s3.amazonaws.com/doc/2006-03-01/}"
+        while True:
+            q = f"list-type=2&max-keys=1000&prefix={enc(full)}"
+            if token:
+                q += f"&continuation-token={enc(token)}"
+            url = f"{self.endpoint}/{self.bucket}?{q}"
+            last = None
+            for i in range(TRIES):
+                try:
+                    signed = self._sign(
+                        "GET", url, {}, b"", self._ak, self._sk, "auto", "s3"
+                    )
+                    r = requests.get(url, headers=signed, timeout=120)
+                    if r.status_code >= 500 or r.status_code == 429:
+                        last = f"HTTP {r.status_code}"
+                        time.sleep(2**i)
+                        continue
+                    break
+                except requests.RequestException as e:
+                    last, r = type(e).__name__, None
+                    time.sleep(2**i)
+            else:
+                raise TransportError(f"R2 LIST failed after {TRIES} tries: {last}")
+            if r.status_code != 200:
+                raise TransportError(f"R2 LIST HTTP {r.status_code}")
+            root = ET.fromstring(r.content)
+            for c in root.iter(f"{ns}Contents"):
+                k = c.findtext(f"{ns}Key") or ""
+                if k.endswith("/"):
+                    continue
+                rel = (
+                    k[len(self.prefix) + 1 :]
+                    if self.prefix and k.startswith(self.prefix + "/")
+                    else k
+                )
+                out_rows.append(
+                    {
+                        "key": k,
+                        "rel": rel,
+                        "size": int(c.findtext(f"{ns}Size") or 0),
+                        "etag": (c.findtext(f"{ns}ETag") or "").strip('"'),
+                    }
+                )
+            if (root.findtext(f"{ns}IsTruncated") or "").lower() != "true":
+                return out_rows
+            token = root.findtext(f"{ns}NextContinuationToken")
+            if not token:
+                raise TransportError("R2 LIST truncated without continuation token")
 
     def put_json(self, rel: str, obj: dict) -> None:
         body = json.dumps(obj, indent=1, sort_keys=True).encode("utf-8")
@@ -1389,8 +1456,11 @@ def run_live(
             continue
         admin = admin_factory(site)
         try:
-            admin.reports_page(admin.login())
-            tot = admin_totals_from(admin.page_html, ctx.cfg, site)
+            landing = admin.login()
+            admin.reports_page(landing)
+            # the admin's counters sit on the landing menu ("Site Applications (24,321)", 27 Nov), not only on the
+            # Download Reports page: read both (2026-12-03); the reports page wins where both match
+            tot = {**admin_totals_from(landing, ctx.cfg, site), **admin_totals_from(admin.page_html, ctx.cfg, site)}
             if tot:
                 ctx.store.manifest["admin_totals"].setdefault(site, {}).update(tot)
                 ctx.store.save()
@@ -1467,10 +1537,18 @@ def distinct_rows(ctx: Ctx, active: list[dict], id_column: str | None) -> tuple[
             return None, {}
         hdr, rows = _records(p)
         idx = hdr.index(id_column) if id_column and id_column in hdr else None
+        occ: Counter = Counter()
         for r in rows:
             if not any(c.strip() for c in r):
                 continue
-            k = r[idx].strip() if idx is not None and idx < len(r) and r[idx].strip() else "\x1f".join(r)
+            if idx is not None and idx < len(r) and r[idx].strip():
+                k = r[idx].strip()
+            else:  # no stable id: the n-th copy of a row within ONE file is its own record (2026-12-03: UK has two
+                # identical applications that Jobs.NoApplications counts as 2); the same copy in an overlapping
+                # window still collapses, so the count is the per-file maximum of each row, never a sum
+                whole = "\x1f".join(r)
+                occ[whole] += 1
+                k = f"{whole}\x1e{occ[whole]}"
             seen[k] = dict(zip(hdr, r))  # a later pull of the same id wins
     return len(seen), seen
 

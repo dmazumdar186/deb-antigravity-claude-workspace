@@ -8,6 +8,7 @@
 //   helpers   : salary_label, level_of, is_agency, sanitise_html on the same inputs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { makeWorld, REPO, workerModule } from './helpers.mjs';
@@ -97,6 +98,44 @@ for (const site of ['ie', 'uk']) {
     assert.deepEqual([...new Set(missing)], []);
   });
 
+  // 10 Dec release fix 1: the employer name on a job page links to its company page, in both renderers.
+  test(`parity ${site}: the job page's employer links to /${site}/employers/<slug>/ (build_site.py and the Worker), and the page exists`, async () => {
+    const { employerSlug } = await workerModule('render/pages.js');
+    const w = await worldFor(site);
+    const unesc = (s) => s.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+    const empOf = (html) => /<div class="job__emp">(?:<img\b[^>]*>|<div class="job__logo[^>]*>[^<]*<\/div>)?<span>(.*?)<\/span><\/div>/.exec(html);
+    for (const [id, staticHtml] of Object.entries(B.sites[site].pages)) {
+      const row = B.sites[site].rows.find((r) => r.id.split(':').pop() === id || staticHtml.includes(`data-ev-job="${r.id}"`));
+      const res = await w.fetch(new Request(`https://${HOST[site]}/${site}/jobs/${id}/`));
+      const mine = empOf(await res.text());
+      assert.ok(mine, `${site} ${id}: Worker employer block`);
+      const m = /^<a href="([^"]+)">([^<]+)<\/a>$/.exec(mine[1]);
+      assert.ok(m, `${site} ${id}: Worker employer is a link: ${mine[1]}`);
+      const slug = employerSlug(unesc(m[2]));
+      if (row) assert.equal(slug, employerSlug(row.employer), `${site} ${id}: the slug is the employer's`);
+      assert.equal(m[1], `/${site}/employers/${slug}/`, `${site} ${id}: Worker href`);
+      assert.equal((await w.fetch(new Request(`https://${HOST[site]}${m[1]}`))).status, 200, `${site} ${id}: the Worker serves the linked company page`);
+      // the static build: same visible text, the relative form of the same URL (validate_site.py: relative paths only)
+      const theirs = empOf(staticHtml);
+      assert.ok(theirs, `${site} ${id}: static employer block`);
+      assert.equal(theirs[1], `<a href="../../employers/${slug}/index.html">${m[2]}</a>`, `${site} ${id}: static href`);
+      assert.equal(new URL(`../../employers/${slug}/index.html`, `https://${HOST[site]}/${site}/jobs/${id}/index.html`).pathname, `${m[1]}index.html`);
+      assert.ok(existsSync(resolve(REPO, '.tmp/parity_bridge', site, 'employers', slug, 'index.html')), `${site} ${id}: the static company page is built`);
+    }
+  });
+
+  // 10 Dec release fix 2: closed roles never reach the list, so the "Hide closed roles" option is gone everywhere.
+  test(`parity ${site}: the jobs page has no "Hide closed roles" option; the other closing-date options stay (both renderers)`, async () => {
+    const w = await worldFor(site);
+    const res = await w.fetch(new Request(`https://${HOST[site]}/${site}/jobs/`));
+    for (const [who, html] of [['Worker', await res.text()], ['static', B.sites[site].list_html]]) {
+      assert.ok(!html.includes('Hide closed roles'), `${who}: option removed`);
+      const sel = /<select\b[^>]*id="f-close"[^>]*>([\s\S]*?)<\/select>/.exec(html);
+      assert.ok(sel, `${who}: the closing-date select is still there`);
+      assert.deepEqual([...sel[1].matchAll(/<option value="([^"]*)"/g)].map((x) => x[1]), ['', '7', '14', '30'], `${who}: options`);
+    }
+  });
+
   test(`parity ${site}: /api/stats equals build_site.py's figures exactly`, async () => {
     const w = await worldFor(site);
     const res = await w.fetch(new Request(`https://${HOST[site]}/api/stats?site=${site}`));
@@ -147,6 +186,32 @@ test('parity: the sanitiser port matches sanitise_html on employer HTML (benign 
       assert.equal(got, out, s);
     }
   }
+});
+
+// Release A2 (10 Dec 2026): the four corpus fixes (plain-text entities, empty <p> glue, <font> mid-word, "</b</p>")
+// give byte-identical output in the static build and the Worker, on the same inputs (parity_bridge A2_HTML / A2_PLAIN).
+test('parity A2: the four sanitiser fixes give identical static and Worker output', async () => {
+  const { sanitiseHtml, descriptionHtml } = await workerModule('render/sanitise.js');
+  const { renderDescription } = await workerModule('validate.js');
+  const base = 'https://www.greenjobs.ie/jobs/x/';
+  assert.equal(Object.keys(B.a2_html).length, 7, 'seven employer-HTML cases');
+  assert.equal(Object.keys(B.a2_plain).length, 4, 'four plain-text cases');
+  for (const [k, { in: s, out }] of Object.entries(B.a2_html)) assert.equal(sanitiseHtml(s, base), out, k);
+  for (const [k, { in: s, out }] of Object.entries(B.a2_plain)) assert.equal(descriptionHtml(s, base, renderDescription), out, k);
+  // and each fix holds on the Python side too (parity alone would pass if both regressed together)
+  const h = (k) => B.a2_html[k].out;
+  const p = (k) => B.a2_plain[k].out;
+  assert.match(h('fix2_empty_p_between_text'), /First line<br><br>Second line<br><br>Third line/);
+  assert.equal(h('fix2_empty_p_between_paragraphs'), '<p>a</p><p>b</p>');
+  assert.match(h('fix3_font_mid_word'), /Welcome to the team/);
+  assert.ok(!/ab/.test(h('fix3_block_unknown_still_spaced').replace(/<[^>]+>/g, '')), h('fix3_block_unknown_still_spaced'));
+  assert.ok(!/&lt;\/|<\/b</.test(h('fix4_malformed_close')), h('fix4_malformed_close'));
+  assert.ok(!/&lt;\//.test(h('fix4_malformed_close_inline')), h('fix4_malformed_close_inline'));
+  assert.match(h('fix4_hostile_split_stays_text'), /&lt;scr/);
+  assert.match(p('fix1_entities_decoded_once'), /Full\stime &amp; part\u2019time\srole &lt;3 years/);
+  assert.equal(p('fix1_double_encoded_tokens'), '<p>Duties<br>Skills<br>Lift</p>');
+  assert.ok(!/<(?!\/?p>)/.test(p('fix1_decoded_markup_stays_text')), p('fix1_decoded_markup_stays_text'));
+  assert.match(p('fix1_double_amp_decoded_once'), /3 &amp;lt; 4/);
 });
 
 // ---- live board set (2026-11-20): the static insights charts and board search read /api/jobs?view=board through

@@ -18,7 +18,10 @@
   body.appendChild(toast);
   var toastT;
   function say(msg) {
+    /* keep the message inside the part of the page that is on screen (a page wider than the phone, or a zoomed page) */
     toast.textContent = msg; toast.classList.add('is-on');
+    var v = window.visualViewport;
+    if (v) toast.style.translate = Math.round(v.offsetLeft + v.width / 2 - toast.offsetLeft - toast.offsetWidth / 2) + 'px ' + Math.round(v.offsetTop + v.height - parseFloat(getComputedStyle(toast).bottom) - toast.offsetTop - toast.offsetHeight) + 'px';
     clearTimeout(toastT); toastT = setTimeout(function () { toast.classList.remove('is-on'); }, 2200);
   }
 
@@ -103,11 +106,51 @@
     var id = b.getAttribute('data-save'), ids = saved(), i = ids.indexOf(id);
     if (i >= 0) ids.splice(i, 1); else ids.push(id);
     store(SKEY, JSON.stringify(ids));
+    acctSave(id, i >= 0 ? 'remove' : 'save');
     paintSaves();
     say(i >= 0 ? 'Removed from saved roles' : 'Saved — find it under Saved on the jobs page');
     if (i < 0) track('save_role', { job_id: id, src_page: window.location.pathname });
     doc.dispatchEvent(new CustomEvent('gj:saved', { detail: ids }));
   });
+  /* B5: saves sync with the signed-in account */
+  var acct, AU = '/' + ED + '/account/', H = { Accept: 'application/json' }, YKEY = 'gj-synced-' + ED;
+  function synced() { try { var v = JSON.parse(store(YKEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+  /* Both sides use the full job id ('ie:strat:11501648'): the board's data-save and the account's job_id. Signed in,
+     the account is the source of truth. `was` = this board's ids as the account last held them (gj-synced-{site}):
+     a local id the account no longer has but that came from it was removed on another device, so it is DROPPED here,
+     never re-POSTed (B5.1). Only local ids the account never had (saved here, e.g. while signed out) are POSTed.
+     Returns {push, local, synced}. Idempotent: a second run over its own output (account updated) changes nothing. */
+  function mergeSaves(mine, acctJobs, ed, was) {
+    var have = acctJobs.map(function (j) { return j.job_id; }), prev = was || [], local = [], push = [], now = [];
+    mine.forEach(function (id) {
+      if (local.indexOf(id) >= 0) return;
+      if (have.indexOf(id) >= 0) local.push(id);
+      else if (prev.indexOf(id) < 0) { local.push(id); push.push(id); }
+    });
+    acctJobs.forEach(function (j) {
+      if (j.site != ed || now.indexOf(j.job_id) >= 0) return;
+      now.push(j.job_id);
+      if (local.indexOf(j.job_id) < 0) local.push(j.job_id);
+    });
+    return { push: push, local: local, synced: now };
+  }
+  function acctSave(id, a) {
+    acct && fetch(AU + 'saved-jobs', { method: 'POST', credentials: 'same-origin', headers: H, body: new URLSearchParams({ csrf: acct, action: a, job_id: id }) }).then(function (r) {
+      if (!r.ok) return;
+      /* the account now holds (or no longer holds) this id: record it, so a later removal elsewhere is honoured here */
+      var y = synced().filter(function (x) { return x !== id; });
+      if (a == 'save') y.push(id);
+      store(YKEY, JSON.stringify(y));
+    }).catch(Object);
+  }
+  if (body.getAttribute('data-live-api') == '1') fetch(AU, { credentials: 'same-origin', headers: H }).then(function (r) { return r.json(); }).then(function (a) {
+    if (!a.signed_in) return;
+    acct = a.csrf;
+    var m = mergeSaves(saved(), a.saved_jobs || [], ED, synced());
+    store(SKEY, JSON.stringify(m.local)); store(YKEY, JSON.stringify(m.synced));
+    m.push.forEach(function (id) { acctSave(id, 'save'); });
+    paintSaves();
+  }).catch(Object);
   paintSaves();
   window.GJSaved = { list: saved, paint: paintSaves };
 
@@ -116,9 +159,10 @@
   window.GJData = function () {
     if (dataP) return dataP;
     var inline = $('#gj-data');
-    if (inline) { try { dataP = Promise.resolve(JSON.parse(inline.textContent)); return dataP; } catch (e) { /* fall through to fetch */ } }
+    if (inline) { try { var d0 = JSON.parse(inline.textContent); if (d0 && d0.jobs) d0.jobs = G.liveJobs(d0.jobs); dataP = Promise.resolve(d0); return dataP; } catch (e) { /* fall through to fetch */ } }
     var url = body.getAttribute('data-data');
     dataP = url ? fetch(url).then(function (r) { if (!r.ok) throw new Error('data ' + r.status); return r.json(); }) : Promise.resolve({ jobs: [] });
+    dataP = dataP.then(function (d) { if (d && d.jobs) d.jobs = G.liveJobs(d.jobs); return d; });
     return dataP;
   };
 
@@ -272,6 +316,16 @@
     });
   });
 
+  /* ------------------------------------------------ copy an email address (GRE-9; the mailto link stays) */
+  $$('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = b.getAttribute('data-copy');
+      var no = function () { say('Could not copy. The address is ' + t); };
+      if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { say('Email address copied: ' + t); }, no);
+      else no();
+    });
+  });
+
   /* ------------------------------------------------ region map (shared by home + jobs) */
   var tip = doc.createElement('div'); tip.className = 'tip'; tip.setAttribute('role', 'tooltip'); body.appendChild(tip);
   window.GJTip = {
@@ -351,5 +405,49 @@
   $$('.ftr a[href^="tel:0"]').forEach(function (a) {
     var li = a.closest('li'); if (li && /ireland/i.test(li.textContent)) a.setAttribute('href', a.getAttribute('href').replace(/^tel:0/, 'tel:+353'));
   });
+  /* ------------------------------------------------ specialist board logo (request 9, 11 Dec 2026)
+     The eight UK specialist domains forward to the UK board with ?board=<key>&sector=<name>. The header then shows
+     that board's own logo (the files the client supplied) for the rest of the tab session: across pages and
+     refreshes. Keyed on the DOMAIN's board, because conservationjobsuk.com and ecologyjobsuk.com share one sector.
+     Without ?board= a sector that belongs to one board picks it; the shared sector keeps a stored Conservation
+     choice, else Ecology. UK only; the menu and footer keep the GreenJobs logo. */
+  var BOARDS = {
+    conservationjobs: ['ConservationJobs', '86540b66', 'ecology, nature recovery & biodiversity', 1302, 237],
+    ecologyjobs: ['EcologyJobs', '5a61c0a8', 'ecology, nature recovery & biodiversity', 891, 242],
+    environmentaljobs: ['EnvironmentalJobs', '5f8bdbde', 'environmental science & consulting', 1223, 237],
+    renewableenergyjobs: ['RenewableEnergyJobs', 'd60c01a9', 'renewable energy & storage', 1407, 242],
+    solarjobs: ['SolarJobs', '5f170829', 'solar energy', 749, 237],
+    wastejobs: ['WasteJobs', '3f21a39b', 'waste & circular economy', 833, 237],
+    waterjobs: ['WaterJobs', '5775fb1a', 'water & flood', 822, 237],
+    windjobs: ['WindJobs', '4b4dc08e', 'wind energy', 780, 237]
+  };
+  function sget(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  function sset(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* private mode: the logo still shows on this page */ } }
+  function boardOfSector(sec) {
+    var s = String(sec || '').toLowerCase().replace(/\s+/g, ' ').trim(), cur = sget('gj-board'), hit = '';
+    if (!s) return '';
+    if (s.indexOf('conservation') === 0) return 'conservationjobs';
+    Object.keys(BOARDS).forEach(function (k) { if (BOARDS[k][2] === s && (!hit || k === cur)) hit = k; });
+    if (hit === 'conservationjobs' && cur !== hit) hit = 'ecologyjobs';
+    return hit;
+  }
+  function paintBoard(k) {
+    var b = BOARDS[k], a = $('.hdr .logo'), img = a && $('img', a);
+    if (!b || !img || img.getAttribute('data-board') === k) return;
+    img.removeAttribute('srcset');
+    img.src = (body.getAttribute('data-root') || '') + 'assets/boards/' + k + '-' + b[1] + '.jpg';
+    img.width = b[3]; img.height = b[4];
+    img.alt = b[0] + ', part of GreenJobs';
+    img.className = 'logo__board'; img.setAttribute('data-board', k);
+    a.setAttribute('aria-label', b[0] + ', part of GreenJobs UK, home');
+  }
+  function setBoard(k) { if (ED === 'uk' && BOARDS[k]) { sset('gj-board', k); paintBoard(k); } }
+  G.boardFromSector = function (sec) { setBoard(boardOfSector(sec)); };
+  if (ED === 'uk') {
+    var bq = /[?&]board=([a-z]+)/.exec(window.location.search), sq = /[?&]sector=([^&]*)/.exec(window.location.search), sec = '';
+    try { sec = sq ? decodeURIComponent(sq[1].replace(/\+/g, ' ')) : ''; } catch (e) { sec = ''; }
+    var bk = bq && BOARDS[bq[1]] ? bq[1] : boardOfSector(sec) || sget('gj-board');
+    if (BOARDS[bk]) setBoard(bk);
+  }
   window.GJsay = say;
 })();

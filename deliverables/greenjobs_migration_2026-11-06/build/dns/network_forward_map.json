@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-21",
+ "generated": "2026-12-13",
  "generator": "python3 execution/gtm_client_workflows/greenjobs_redesign/ops/redirects.py build (do not edit by hand)",
  "target_host": "https://www.greenjobs.co.uk",
  "path_note": "Targets carry the /uk/ edition prefix: the Pages tree and the Worker serve /uk/<path>, and unprefixed paths 404 (USER_IMPACT_DIFF X3). Sector filters use the sector NAME, which the board matches.",
@@ -12,7 +12,7 @@
     "conservationjobsuk.com",
     "www.conservationjobsuk.com"
    ],
-   "target": "https://www.greenjobs.co.uk/uk/ecology-jobs-uk/",
+   "target": "https://www.greenjobs.co.uk/uk/jobs/?board=conservationjobs&sector=Ecology%2C%20nature%20recovery%20%26%20biodiversity",
    "match": "closest",
    "reason": "No conservation page; 'conservation' is a keyword of the ecology sector, whose landing is /uk/ecology-jobs-uk/.",
    "dns_records": [
@@ -36,7 +36,7 @@
     "ecologyjobsuk.com",
     "www.ecologyjobsuk.com"
    ],
-   "target": "https://www.greenjobs.co.uk/uk/ecology-jobs-uk/",
+   "target": "https://www.greenjobs.co.uk/uk/jobs/?board=ecologyjobs&sector=Ecology%2C%20nature%20recovery%20%26%20biodiversity",
    "match": "exact",
    "reason": "Landing page 'Ecology jobs in the UK'.",
    "dns_records": [
@@ -60,7 +60,7 @@
     "environmentaljobsuk.com",
     "www.environmentaljobsuk.com"
    ],
-   "target": "https://www.greenjobs.co.uk/uk/jobs/?sector=Environmental%20science%20%26%20consulting",
+   "target": "https://www.greenjobs.co.uk/uk/jobs/?board=environmentaljobs&sector=Environmental%20science%20%26%20consulting",
    "match": "closest",
    "reason": "No UK-wide environmental landing (/uk/environmental-jobs-london/ is London only): board filtered to the sector.",
    "dns_records": [
@@ -84,7 +84,7 @@
     "renewableenergyjobsuk.com",
     "www.renewableenergyjobsuk.com"
    ],
-   "target": "https://www.greenjobs.co.uk/uk/renewable-energy-jobs-uk/",
+   "target": "https://www.greenjobs.co.uk/uk/jobs/?board=renewableenergyjobs&sector=Renewable%20energy%20%26%20storage",
    "match": "exact",
    "reason": "Landing page 'Renewable energy jobs in the UK' (wind, solar, storage).",
    "dns_records": [
@@ -108,7 +108,7 @@
     "windjobsuk.com",
     "www.windjobsuk.com"
    ],
-   "target": "https://www.greenjobs.co.uk/uk/jobs/?sector=Wind%20energy",
+   "target": "https://www.greenjobs.co.uk/uk/jobs/?board=windjobs&sector=Wind%20energy",
    "match": "closest",
    "reason": "No wind page: board filtered to 'Wind energy'.",
    "dns_records": [
@@ -132,7 +132,7 @@
     "solarjobsuk.com",
     "www.solarjobsuk.com"
    ],
-   "target": "https://www.greenjobs.co.uk/uk/jobs/?sector=Solar%20energy",
+   "target": "https://www.greenjobs.co.uk/uk/jobs/?board=solarjobs&sector=Solar%20energy",
    "match": "closest",
    "reason": "No solar page: board filtered to 'Solar energy'.",
    "dns_records": [
@@ -156,7 +156,7 @@
     "wastejobsuk.com",
     "www.wastejobsuk.com"
    ],
-   "target": "https://www.greenjobs.co.uk/uk/jobs/?sector=Waste%20%26%20circular%20economy",
+   "target": "https://www.greenjobs.co.uk/uk/jobs/?board=wastejobs&sector=Waste%20%26%20circular%20economy",
    "match": "closest",
    "reason": "No waste page: board filtered to 'Waste & circular economy'.",
    "dns_records": [
@@ -180,7 +180,7 @@
     "waterjobsuk.com",
     "www.waterjobsuk.com"
    ],
-   "target": "https://www.greenjobs.co.uk/uk/jobs/?sector=Water%20%26%20flood",
+   "target": "https://www.greenjobs.co.uk/uk/jobs/?board=waterjobs&sector=Water%20%26%20flood",
    "match": "closest",
    "reason": "No water page: board filtered to 'Water & flood'.",
    "dns_records": [
@@ -213,7 +213,7 @@
    {
     "redirect": {
      "source_url": "conservationjobsuk.com/",
-     "target_url": "https://www.greenjobs.co.uk/uk/ecology-jobs-uk/",
+     "target_url": "https://www.greenjobs.co.uk/uk/jobs/?board=conservationjobs&sector=Ecology%2C%20nature%20recovery%20%26%20biodiversity",
      "status_code": 301,
      "include_subdomains": true,
      "subpath_matching": true,
@@ -224,7 +224,7 @@
    {
     "redirect": {
      "source_url": "ecologyjobsuk.com/",
-     "target_url": "https://www.greenjobs.co.uk/uk/ecology-jobs-uk/",
+     "target_url": "https://www.greenjobs.co.uk/uk/jobs/?board=ecologyjobs&sector=Ecology%2C%20nature%20recovery%20%26%20biodiversity",
      "status_code": 301,
      "include_subdomains": true,
      "subpath_matching": true,
@@ -235,7 +235,7 @@
    {
     "redirect": {
      "source_url": "environmentaljobsuk.com/",
-     "target_url": "https://www.greenjobs.co.uk/uk/jobs/?sector=Environmental%20science%20%26%20consulting",
+     "target_url": "https://www.greenjobs.co.uk/uk/jobs/?board=environmentaljobs&sector=Environmental%20science%20%26%20consulting",
      "status_code": 301,
      "include_subdomains": true,
      "subpath_matching": true,
@@ -246,7 +246,7 @@
    {
     "redirect": {
      "source_url": "renewableenergyjobsuk.com/",
-     "target_url": "https://www.greenjobs.co.uk/uk/renewable-energy-jobs-uk/",
+     "target_url": "https://www.greenjobs.co.uk/uk/jobs/?board=renewableenergyjobs&sector=Renewable%20energy%20%26%20storage",
      "status_code": 301,
      "include_subdomains": true,
      "subpath_matching": true,
@@ -257,7 +257,7 @@
    {
     "redirect": {
      "source_url": "windjobsuk.com/",
-     "target_url": "https://www.greenjobs.co.uk/uk/jobs/?sector=Wind%20energy",
+     "target_url": "https://www.greenjobs.co.uk/uk/jobs/?board=windjobs&sector=Wind%20energy",
      "status_code": 301,
      "include_subdomains": true,
      "subpath_matching": true,
@@ -268,7 +268,7 @@
    {
     "redirect": {
      "source_url": "solarjobsuk.com/",
-     "target_url": "https://www.greenjobs.co.uk/uk/jobs/?sector=Solar%20energy",
+     "target_url": "https://www.greenjobs.co.uk/uk/jobs/?board=solarjobs&sector=Solar%20energy",
      "status_code": 301,
      "include_subdomains": true,
      "subpath_matching": true,
@@ -279,7 +279,7 @@
    {
     "redirect": {
      "source_url": "wastejobsuk.com/",
-     "target_url": "https://www.greenjobs.co.uk/uk/jobs/?sector=Waste%20%26%20circular%20economy",
+     "target_url": "https://www.greenjobs.co.uk/uk/jobs/?board=wastejobs&sector=Waste%20%26%20circular%20economy",
      "status_code": 301,
      "include_subdomains": true,
      "subpath_matching": true,
@@ -290,7 +290,7 @@
    {
     "redirect": {
      "source_url": "waterjobsuk.com/",
-     "target_url": "https://www.greenjobs.co.uk/uk/jobs/?sector=Water%20%26%20flood",
+     "target_url": "https://www.greenjobs.co.uk/uk/jobs/?board=waterjobs&sector=Water%20%26%20flood",
      "status_code": 301,
      "include_subdomains": true,
      "subpath_matching": true,

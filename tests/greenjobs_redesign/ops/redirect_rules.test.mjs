@@ -48,3 +48,17 @@ test('other legacy .asp goes home; new-site paths and unknown hosts pass through
   assert.equal(redirectFor('https://www.greenjobs.ie/jobboard/cands/jobresults.asp?lstRegion=__proto__', table), 'https://www.greenjobs.ie/ie/jobs/');
   assert.equal(redirectFor('https://www.greenjobs.ie/__proto__', table), null);
 });
+
+test('B4: old staff admin bookmarks (/jobboard/admin/...) 301 to the new staff console on both boards, any case/query', () => {
+  const boards = [['www.greenjobs.ie', 'https://www.greenjobs.ie'], ['greenjobs.ie', 'https://www.greenjobs.ie'],
+    ['www.greenjobs.co.uk', 'https://www.greenjobs.co.uk'], ['greenjobs.co.uk', 'https://www.greenjobs.co.uk']];
+  for (const [host, canon] of boards) {
+    for (const p of ['/jobboard/admin/', '/jobboard/admin', '/jobboard/admin/default.asp', '/jobboard/Admin/jobs/editJob.asp?id=123', '/JOBBOARD/ADMIN/x/y/']) {
+      assert.equal(redirectFor(`https://${host}${p}`, table), `${canon}/admin/`, `${host}${p}`);
+    }
+  }
+  // neighbours keep their rules: a look-alike prefix and the rest of /jobboard/ are unchanged
+  assert.equal(redirectFor('https://www.greenjobs.ie/jobboard/administration/', table), 'https://www.greenjobs.ie/ie/');
+  assert.equal(redirectFor('https://www.greenjobs.ie/jobboard/cands/jobresults.asp?pg=2', table), 'https://www.greenjobs.ie/ie/jobs/');
+  assert.equal(redirectFor('https://evil.example/jobboard/admin/', table), null);
+});

@@ -1,0 +1,71 @@
+{
+  "result": {
+    "id": "e41ed8c2-2168-4feb-b476-99c37f7d604b",
+    "uid": "e41ed8c2-2168-4feb-b476-99c37f7d604b",
+    "type": "self_hosted",
+    "name": "GreenJobs staff console STAGING-GJ (staging only)",
+    "aud": "7b57bd9b8c076b5474874b7537358ae3709092314b9947c97c543012c8fe5e55",
+    "created_at": "2026-12-02T17:56:18Z",
+    "updated_at": "2026-12-02T17:56:18Z",
+    "domain": "greenjobs-gj-stg-ie.pages.dev/admin",
+    "self_hosted_domains": [
+      "greenjobs-gj-stg-ie.pages.dev/admin",
+      "greenjobs-gj-stg-ie.pages.dev/api/admin",
+      "greenjobs-gj-stg-uk.pages.dev/admin",
+      "greenjobs-gj-stg-uk.pages.dev/api/admin"
+    ],
+    "destinations": [
+      {
+        "type": "public",
+        "uri": "greenjobs-gj-stg-ie.pages.dev/admin"
+      },
+      {
+        "type": "public",
+        "uri": "greenjobs-gj-stg-ie.pages.dev/api/admin"
+      },
+      {
+        "type": "public",
+        "uri": "greenjobs-gj-stg-uk.pages.dev/admin"
+      },
+      {
+        "type": "public",
+        "uri": "greenjobs-gj-stg-uk.pages.dev/api/admin"
+      }
+    ],
+    "app_launcher_visible": false,
+    "allowed_idps": [
+      "b6ce61e6-3b13-4ce3-86f5-dbe5824d1d99"
+    ],
+    "tags": [],
+    "auto_redirect_to_identity": false,
+    "policies": [
+      {
+        "created_at": "2026-12-02T17:56:18Z",
+        "decision": "allow",
+        "exclude": [],
+        "id": "fa4c9b9f-8109-49ff-b7a7-961a231eb9b1",
+        "include": [
+          {
+            "email": {
+              "email": "debanjan@prodcraft.fyi"
+            }
+          }
+        ],
+        "name": "staging-gj staff (operator only)",
+        "require": [],
+        "uid": "fa4c9b9f-8109-49ff-b7a7-961a231eb9b1",
+        "updated_at": "2026-12-02T17:56:18Z",
+        "reusable": false,
+        "precedence": 1
+      }
+    ],
+    "session_duration": "24h",
+    "enable_binding_cookie": false,
+    "http_only_cookie_attribute": true,
+    "options_preflight_bypass": false,
+    "eager_redirect_cookie_setting": true
+  },
+  "success": true,
+  "errors": [],
+  "messages": []
+}

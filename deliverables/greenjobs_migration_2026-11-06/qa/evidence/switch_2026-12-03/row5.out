@@ -1,0 +1,663 @@
+[dpa] run folder ready (GJ_RUN_DIR); it is deleted when the command ends
+[export] ie: logged in
+[export] ie/recruiters/2026-11-27_2026-12-03@cutoff: 0 rows, 371 bytes, sha256 d5cf8f544ac8
+[export] ie/candidates/2026-11-27_2026-12-03@cutoff: 13 rows, 4100 bytes, sha256 ff048d9d77c6
+[export] ie/jobs/2026-11-27_2026-12-03@cutoff: 19 rows, 69396 bytes, sha256 0921c6ccff2c
+[export] ie/applications/2026-11-27_2026-12-03@cutoff: 21 rows, 3751 bytes, sha256 b4a07c01f717
+[export] ie/alerts/all@cutoff: 18 rows, 7501 bytes, sha256 2522816f61fd
+[export] uk: logged in
+[export] uk/recruiters/2026-11-27_2026-12-03@cutoff: 0 rows, 371 bytes, sha256 d5cf8f544ac8
+[export] uk/candidates/2026-11-27_2026-12-03@cutoff: 42 rows, 12171 bytes, sha256 70485ffae3af
+[export] uk/jobs/2026-11-27_2026-12-03@cutoff: 10 rows, 38274 bytes, sha256 0fb995008e50
+[export] uk/applications/2026-11-27_2026-12-03@cutoff: 35 rows, 6483 bytes, sha256 674083a3a3d4
+[export] uk/alerts/all@cutoff: 89 rows, 29567 bytes, sha256 7dd877cde55e
+[export] M1 ie/recruiters: 0 rows, admin None, UNMEASURED_ACCEPTED
+[export] M1 ie/candidates: 13 rows, admin None, UNMEASURED_ACCEPTED
+[export] M1 ie/jobs: 19 rows, admin None, UNMEASURED_ACCEPTED
+[export] M1 ie/applications: 21 rows, admin 24333, MISMATCH
+[export] M1 ie/alerts: 18 rows, admin None, UNMEASURED_ACCEPTED
+[export] M1 uk/recruiters: 0 rows, admin None, UNMEASURED_ACCEPTED
+[export] M1 uk/candidates: 42 rows, admin None, UNMEASURED_ACCEPTED
+[export] M1 uk/jobs: 10 rows, admin None, UNMEASURED_ACCEPTED
+[export] M1 uk/applications: 35 rows, admin 255451, MISMATCH
+[export] M1 uk/alerts: 89 rows, admin None, UNMEASURED_ACCEPTED
+[export] INCOMPLETE: see reconciliation (exit 4)
+wrote ie_profiles.csv: 5 rows in, 5 kept
+wrote uk_profiles.csv: 10 rows in, 10 kept
+wrote ie_alerts.csv: 18 rows in, 18 kept
+wrote ie_applications.csv: 21 rows in, 21 kept
+wrote ie_registration.csv: 13 rows in, 13 kept
+wrote ie_jobs.csv: 19 rows in, 19 kept
+wrote ie_recruiters.csv: 0 rows in, 0 kept
+wrote uk_alerts.csv: 89 rows in, 89 kept
+wrote uk_applications.csv: 35 rows in, 35 kept
+wrote uk_registration.csv: 42 rows in, 42 kept
+wrote uk_jobs.csv: 10 rows in, 10 kept
+wrote uk_recruiters.csv: 0 rows in, 0 kept
+CUTOFF_OK
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+
+ ⛅️ wrangler 4.166.0 (update available 4.170.0)
+───────────────────────────────────────────────
+Resource location: remote 
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1m⚠️ This process may take some time, during which your D1 database will be unavailable to serve queries.[0m
+
+
+🌀 Executing on remote database greenjobs (80afd052-3b92-419e-8ad9-b5b3d8fc445b):
+🌀 To execute on your local development database, remove the --remote flag from your wrangler command.
+Note: if the execution fails to complete, your DB will return to its original state and you can safely retry.
+├ Checking if file needs uploading
+│
+├ 🌀 Uploading 80afd052-3b92-419e-8ad9-b5b3d8fc445b.5faabb11da21326a.sql
+│ 🌀 Uploading complete.
+│
+🌀 Starting import...
+🌀 Processed 43 queries.
+🚣 Executed 43 queries in 32.01ms (285 rows read, 109 rows written)
+   Database is currently at bookmark 0000008c-0000000e-00005136-28f5c66783733f9c3368037b75a81bb6.
+[
+  {
+    "results": [
+      {
+        "Total queries executed": 43,
+        "Rows read": 285,
+        "Rows written": 109,
+        "Database size (MB)": "1872.42"
+      }
+    ],
+    "success": true,
+    "finalBookmark": "0000008c-0000000e-00005136-28f5c66783733f9c3368037b75a81bb6",
+    "meta": {
+      "served_by": "v3-prod",
+      "served_by_region": "WEUR",
+      "served_by_colo": "LHR",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 32.0139
+      },
+      "duration": 32.0139,
+      "changes": 56,
+      "last_row_id": 16,
+      "changed_db": true,
+      "size_after": 1872420864,
+      "rows_read": 285,
+      "rows_written": 109,
+      "num_tables": 52,
+      "total_attempts": 1
+    }
+  }
+]
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+
+ ⛅️ wrangler 4.166.0 (update available 4.170.0)
+───────────────────────────────────────────────
+Resource location: remote 
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1m⚠️ This process may take some time, during which your D1 database will be unavailable to serve queries.[0m
+
+
+🌀 Executing on remote database greenjobs (80afd052-3b92-419e-8ad9-b5b3d8fc445b):
+🌀 To execute on your local development database, remove the --remote flag from your wrangler command.
+Note: if the execution fails to complete, your DB will return to its original state and you can safely retry.
+├ Checking if file needs uploading
+│
+├ 🌀 Uploading 80afd052-3b92-419e-8ad9-b5b3d8fc445b.0a9acff289f833f3.sql
+│ 🌀 Uploading complete.
+│
+🌀 Starting import...
+🌀 Processed 130 queries.
+🚣 Executed 130 queries in 80.23ms (866 rows read, 241 rows written)
+   Database is currently at bookmark 0000008c-00000026-00005136-688dc7971c827abd070a0548ad1a33f9.
+[
+  {
+    "results": [
+      {
+        "Total queries executed": 130,
+        "Rows read": 866,
+        "Rows written": 241,
+        "Database size (MB)": "1872.45"
+      }
+    ],
+    "success": true,
+    "finalBookmark": "0000008c-00000026-00005136-688dc7971c827abd070a0548ad1a33f9",
+    "meta": {
+      "served_by": "v3-prod",
+      "served_by_region": "WEUR",
+      "served_by_colo": "LHR",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 80.2281
+      },
+      "duration": 80.2281,
+      "changes": 132,
+      "last_row_id": 17,
+      "changed_db": true,
+      "size_after": 1872445440,
+      "rows_read": 866,
+      "rows_written": 241,
+      "num_tables": 52,
+      "total_attempts": 1
+    }
+  }
+]
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+
+ ⛅️ wrangler 4.166.0 (update available 4.170.0)
+───────────────────────────────────────────────
+Resource location: remote 
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1m⚠️ This process may take some time, during which your D1 database will be unavailable to serve queries.[0m
+
+
+🌀 Executing on remote database greenjobs (80afd052-3b92-419e-8ad9-b5b3d8fc445b):
+🌀 To execute on your local development database, remove the --remote flag from your wrangler command.
+Note: if the execution fails to complete, your DB will return to its original state and you can safely retry.
+├ Checking if file needs uploading
+│
+├ 🌀 Uploading 80afd052-3b92-419e-8ad9-b5b3d8fc445b.d6d0a48adfa9f67a.sql
+│ 🌀 Uploading complete.
+│
+🌀 Starting import...
+🌀 Processed 7 queries.
+🚣 Executed 7 queries in 7.08ms (11 rows read, 12 rows written)
+   Database is currently at bookmark 0000008c-0000002e-00005136-533c982afde886dee9392cd000dd5f54.
+[
+  {
+    "results": [
+      {
+        "Total queries executed": 7,
+        "Rows read": 11,
+        "Rows written": 12,
+        "Database size (MB)": "1872.45"
+      }
+    ],
+    "success": true,
+    "finalBookmark": "0000008c-0000002e-00005136-533c982afde886dee9392cd000dd5f54",
+    "meta": {
+      "served_by": "v3-prod",
+      "served_by_region": "WEUR",
+      "served_by_colo": "LHR",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 7.083
+      },
+      "duration": 7.083,
+      "changes": 7,
+      "last_row_id": 17,
+      "changed_db": true,
+      "size_after": 1872449536,
+      "rows_read": 11,
+      "rows_written": 12,
+      "num_tables": 52,
+      "total_attempts": 1
+    }
+  }
+]
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+
+ ⛅️ wrangler 4.166.0 (update available 4.170.0)
+───────────────────────────────────────────────
+Resource location: remote 
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1m⚠️ This process may take some time, during which your D1 database will be unavailable to serve queries.[0m
+
+
+🌀 Executing on remote database greenjobs (80afd052-3b92-419e-8ad9-b5b3d8fc445b):
+🌀 To execute on your local development database, remove the --remote flag from your wrangler command.
+Note: if the execution fails to complete, your DB will return to its original state and you can safely retry.
+├ Checking if file needs uploading
+│
+├ 🌀 Uploading 80afd052-3b92-419e-8ad9-b5b3d8fc445b.a89a5efe0a89d249.sql
+│ 🌀 Uploading complete.
+│
+🌀 Starting import...
+🌀 Processed 14 queries.
+🚣 Executed 14 queries in 8.73ms (23 rows read, 23 rows written)
+   Database is currently at bookmark 0000008c-0000003a-00005136-917cc2ab37c0eec60f9d4af2c9c2f6db.
+[
+  {
+    "results": [
+      {
+        "Total queries executed": 14,
+        "Rows read": 23,
+        "Rows written": 23,
+        "Database size (MB)": "1872.45"
+      }
+    ],
+    "success": true,
+    "finalBookmark": "0000008c-0000003a-00005136-917cc2ab37c0eec60f9d4af2c9c2f6db",
+    "meta": {
+      "served_by": "v3-prod",
+      "served_by_region": "WEUR",
+      "served_by_colo": "LHR",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 8.7287
+      },
+      "duration": 8.7287,
+      "changes": 14,
+      "last_row_id": 18,
+      "changed_db": true,
+      "size_after": 1872449536,
+      "rows_read": 23,
+      "rows_written": 23,
+      "num_tables": 52,
+      "total_attempts": 1
+    }
+  }
+]
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+
+ ⛅️ wrangler 4.166.0 (update available 4.170.0)
+───────────────────────────────────────────────
+Resource location: remote 
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1m⚠️ This process may take some time, during which your D1 database will be unavailable to serve queries.[0m
+
+
+🌀 Executing on remote database greenjobs (80afd052-3b92-419e-8ad9-b5b3d8fc445b):
+🌀 To execute on your local development database, remove the --remote flag from your wrangler command.
+Note: if the execution fails to complete, your DB will return to its original state and you can safely retry.
+├ Checking if file needs uploading
+│
+├ 🌀 Uploading 80afd052-3b92-419e-8ad9-b5b3d8fc445b.325c3bc87842e063.sql
+│ 🌀 Uploading complete.
+│
+🌀 Starting import...
+🌀 Processed 2 queries.
+🚣 Executed 2 queries in 2.07ms (3 rows read, 1 rows written)
+   Database is currently at bookmark 0000008c-0000003e-00005136-79cc8370f1313c672ff4bf396aff4677.
+[
+  {
+    "results": [
+      {
+        "Total queries executed": 2,
+        "Rows read": 3,
+        "Rows written": 1,
+        "Database size (MB)": "1872.45"
+      }
+    ],
+    "success": true,
+    "finalBookmark": "0000008c-0000003e-00005136-79cc8370f1313c672ff4bf396aff4677",
+    "meta": {
+      "served_by": "v3-prod",
+      "served_by_region": "WEUR",
+      "served_by_colo": "LHR",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 2.0651
+      },
+      "duration": 2.0651,
+      "changes": 1,
+      "last_row_id": 18,
+      "changed_db": true,
+      "size_after": 1872449536,
+      "rows_read": 3,
+      "rows_written": 1,
+      "num_tables": 52,
+      "total_attempts": 1
+    }
+  }
+]
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+
+ ⛅️ wrangler 4.166.0 (update available 4.170.0)
+───────────────────────────────────────────────
+Resource location: remote 
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1m⚠️ This process may take some time, during which your D1 database will be unavailable to serve queries.[0m
+
+
+🌀 Executing on remote database greenjobs (80afd052-3b92-419e-8ad9-b5b3d8fc445b):
+🌀 To execute on your local development database, remove the --remote flag from your wrangler command.
+Note: if the execution fails to complete, your DB will return to its original state and you can safely retry.
+├ Checking if file needs uploading
+│
+├ 🌀 Uploading 80afd052-3b92-419e-8ad9-b5b3d8fc445b.f2e5a685d07e7546.sql
+│ 🌀 Uploading complete.
+│
+🌀 Starting import...
+🌀 Processed 4 queries.
+🚣 Executed 4 queries in 2.79ms (7 rows read, 3 rows written)
+   Database is currently at bookmark 0000008c-00000042-00005136-dc4de0ae7af68f176bf19649d81859f5.
+[
+  {
+    "results": [
+      {
+        "Total queries executed": 4,
+        "Rows read": 7,
+        "Rows written": 3,
+        "Database size (MB)": "1872.45"
+      }
+    ],
+    "success": true,
+    "finalBookmark": "0000008c-00000042-00005136-dc4de0ae7af68f176bf19649d81859f5",
+    "meta": {
+      "served_by": "v3-prod",
+      "served_by_region": "WEUR",
+      "served_by_colo": "LHR",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 2.795
+      },
+      "duration": 2.795,
+      "changes": 3,
+      "last_row_id": 18,
+      "changed_db": true,
+      "size_after": 1872449536,
+      "rows_read": 7,
+      "rows_written": 3,
+      "num_tables": 52,
+      "total_attempts": 1
+    }
+  }
+]
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+
+ ⛅️ wrangler 4.166.0 (update available 4.170.0)
+───────────────────────────────────────────────
+Resource location: remote 
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1m⚠️ This process may take some time, during which your D1 database will be unavailable to serve queries.[0m
+
+
+🌀 Executing on remote database greenjobs (80afd052-3b92-419e-8ad9-b5b3d8fc445b):
+🌀 To execute on your local development database, remove the --remote flag from your wrangler command.
+Note: if the execution fails to complete, your DB will return to its original state and you can safely retry.
+├ Checking if file needs uploading
+│
+├ 🌀 Uploading 80afd052-3b92-419e-8ad9-b5b3d8fc445b.74ae98f30cfa3d40.sql
+│ 🌀 Uploading complete.
+│
+🌀 Starting import...
+🌀 Processed 153 queries.
+🚣 Executed 153 queries in 107.51ms (235 rows read, 305 rows written)
+   Database is currently at bookmark 0000008c-000000b6-00005136-57eb78c1afd26d2a8e47adaa06802fc5.
+[
+  {
+    "results": [
+      {
+        "Total queries executed": 153,
+        "Rows read": 235,
+        "Rows written": 305,
+        "Database size (MB)": "1872.58"
+      }
+    ],
+    "success": true,
+    "finalBookmark": "0000008c-000000b6-00005136-57eb78c1afd26d2a8e47adaa06802fc5",
+    "meta": {
+      "served_by": "v3-prod",
+      "served_by_region": "WEUR",
+      "served_by_colo": "LHR",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 107.5072
+      },
+      "duration": 107.5072,
+      "changes": 109,
+      "last_row_id": 19,
+      "changed_db": true,
+      "size_after": 1872580608,
+      "rows_read": 235,
+      "rows_written": 305,
+      "num_tables": 52,
+      "total_attempts": 1
+    }
+  }
+]
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+
+ ⛅️ wrangler 4.166.0 (update available 4.170.0)
+───────────────────────────────────────────────
+Resource location: remote 
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1m⚠️ This process may take some time, during which your D1 database will be unavailable to serve queries.[0m
+
+
+🌀 Executing on remote database greenjobs (80afd052-3b92-419e-8ad9-b5b3d8fc445b):
+🌀 To execute on your local development database, remove the --remote flag from your wrangler command.
+Note: if the execution fails to complete, your DB will return to its original state and you can safely retry.
+├ Checking if file needs uploading
+│
+├ 🌀 Uploading 80afd052-3b92-419e-8ad9-b5b3d8fc445b.223b1a9a403c8b76.sql
+│ 🌀 Uploading complete.
+│
+🌀 Starting import...
+🌀 Processed 81 queries.
+🚣 Executed 81 queries in 50.42ms (165 rows read, 77 rows written)
+   Database is currently at bookmark 0000008c-000000ee-00005136-5471e5940c3bd300a5efdeafb7910486.
+[
+  {
+    "results": [
+      {
+        "Total queries executed": 81,
+        "Rows read": 165,
+        "Rows written": 77,
+        "Database size (MB)": "1872.60"
+      }
+    ],
+    "success": true,
+    "finalBookmark": "0000008c-000000ee-00005136-5471e5940c3bd300a5efdeafb7910486",
+    "meta": {
+      "served_by": "v3-prod",
+      "served_by_region": "WEUR",
+      "served_by_colo": "LHR",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 50.4177
+      },
+      "duration": 50.4177,
+      "changes": 35,
+      "last_row_id": 20,
+      "changed_db": true,
+      "size_after": 1872601088,
+      "rows_read": 165,
+      "rows_written": 77,
+      "num_tables": 52,
+      "total_attempts": 1
+    }
+  }
+]
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+
+ ⛅️ wrangler 4.166.0 (update available 4.170.0)
+───────────────────────────────────────────────
+Resource location: remote 
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1m⚠️ This process may take some time, during which your D1 database will be unavailable to serve queries.[0m
+
+
+🌀 Executing on remote database greenjobs (80afd052-3b92-419e-8ad9-b5b3d8fc445b):
+🌀 To execute on your local development database, remove the --remote flag from your wrangler command.
+Note: if the execution fails to complete, your DB will return to its original state and you can safely retry.
+├ Checking if file needs uploading
+│
+├ 🌀 Uploading 80afd052-3b92-419e-8ad9-b5b3d8fc445b.cf77b15380ac8f2e.sql
+│ 🌀 Uploading complete.
+│
+🌀 Starting import...
+🌀 Processed 75 queries.
+🚣 Executed 75 queries in 38.17ms (126 rows read, 56 rows written)
+   Database is currently at bookmark 0000008c-000000fc-00005136-6f3fb1de2c8c0b9a0ba6392b69f69db6.
+[
+  {
+    "results": [
+      {
+        "Total queries executed": 75,
+        "Rows read": 126,
+        "Rows written": 56,
+        "Database size (MB)": "1872.61"
+      }
+    ],
+    "success": true,
+    "finalBookmark": "0000008c-000000fc-00005136-6f3fb1de2c8c0b9a0ba6392b69f69db6",
+    "meta": {
+      "served_by": "v3-prod",
+      "served_by_region": "WEUR",
+      "served_by_colo": "LHR",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 38.1725
+      },
+      "duration": 38.1725,
+      "changes": 14,
+      "last_row_id": 21,
+      "changed_db": true,
+      "size_after": 1872605184,
+      "rows_read": 126,
+      "rows_written": 56,
+      "num_tables": 52,
+      "total_attempts": 1
+    }
+  }
+]
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+
+ ⛅️ wrangler 4.166.0 (update available 4.170.0)
+───────────────────────────────────────────────
+Resource location: remote 
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1m⚠️ This process may take some time, during which your D1 database will be unavailable to serve queries.[0m
+
+
+🌀 Executing on remote database greenjobs (80afd052-3b92-419e-8ad9-b5b3d8fc445b):
+🌀 To execute on your local development database, remove the --remote flag from your wrangler command.
+Note: if the execution fails to complete, your DB will return to its original state and you can safely retry.
+├ Checking if file needs uploading
+│
+├ 🌀 Uploading 80afd052-3b92-419e-8ad9-b5b3d8fc445b.74653f142950d946.sql
+│ 🌀 Uploading complete.
+│
+🌀 Starting import...
+🌀 Processed 119 queries.
+🚣 Executed 119 queries in 67.48ms (202 rows read, 95 rows written)
+   Database is currently at bookmark 0000008c-00000116-00005136-5edee3e8bf213d995eda48e8d05c35b1.
+[
+  {
+    "results": [
+      {
+        "Total queries executed": 119,
+        "Rows read": 202,
+        "Rows written": 95,
+        "Database size (MB)": "1872.62"
+      }
+    ],
+    "success": true,
+    "finalBookmark": "0000008c-00000116-00005136-5edee3e8bf213d995eda48e8d05c35b1",
+    "meta": {
+      "served_by": "v3-prod",
+      "served_by_region": "WEUR",
+      "served_by_colo": "LHR",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 67.477
+      },
+      "duration": 67.477,
+      "changes": 23,
+      "last_row_id": 22,
+      "changed_db": true,
+      "size_after": 1872621568,
+      "rows_read": 202,
+      "rows_written": 95,
+      "num_tables": 52,
+      "total_attempts": 1
+    }
+  }
+]
+row 5: done
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+
+ ⛅️ wrangler 4.166.0 (update available 4.170.0)
+───────────────────────────────────────────────
+Resource location: remote 
+
+? ⚠️ This process may take some time, during which your D1 database will be unavailable to serve queries.
+  Ok to proceed?
+🤖 Using fallback value in non-interactive context: yes
+🌀 Executing on remote database greenjobs (80afd052-3b92-419e-8ad9-b5b3d8fc445b):
+├ Creating export
+│
+You can also download your export from the following URL manually. This link will be valid for one hour: https://1ad59b064bfa3690063414a9906129e4.r2.cloudflarestorage.com/d1-sqlio-outgoing-prod/80afd052-3b92-419e-8ad9-b5b3d8fc445b-0000008c-00000116-00005136-5edee3e8bf213d995eda48e8d05c35b1.sql?X-Amz-Expires=3600&X-Amz-Date=20261203T100759Z&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=f591b8dcd0794c54409cf0613171d42b%2F20261203%2Fauto%2Fs3%2Faws4_request&X-Amz-SignedHeaders=host&X-Amz-Signature=dd8482c6a16d546635ff9faa65bbf464c702e8c8181338300a6bb32fad8fdc97
+├ Downloading SQL to /tmp/gj_run_gq3i7y28/d1.sql
+│
+🌀 Downloaded to /tmp/gj_run_gq3i7y28/d1.sql successfully!
+d1 snapshot: 4996864 statements in 60s
+row 6: all 4 exit 0
+ALLDONE rc=0
+total 3760996
+drwx------  3 root root       4096 Dec  3 10:09 .
+drwxrwxrwt 14 root root       4096 Dec  3 10:09 ..
+-rw-r--r--  1 root root         10 Dec  3 10:04 .gj_owner_pid
+-rw-r--r--  1 root root        823 Dec  3 10:04 candidate_config.json
+-rw-r--r--  1 root root         11 Dec  3 10:04 cv_ie.json
+-rw-r--r--  1 root root         11 Dec  3 10:04 cv_uk.json
+drwxr-xr-x  4 root root       4096 Dec  3 10:04 cvs
+-rw-r--r--  1 root root 1990005608 Dec  3 10:08 d1.sql
+-rw-r--r--  1 root root 1860022272 Dec  3 10:09 d1.sqlite
+-rw-r--r--  1 root root       6548 Dec  3 10:05 ie_accounts.log
+-rw-------  1 root root      41282 Dec  3 10:05 ie_accounts.sql
+-rw-r--r--  1 root root       7501 Dec  3 10:05 ie_alerts.csv
+-rw-r--r--  1 root root       3751 Dec  3 10:05 ie_applications.csv
+-rw-r--r--  1 root root       5149 Dec  3 10:05 ie_applications.log
+-rw-------  1 root root      53647 Dec  3 10:05 ie_applications.sql
+-rw-r--r--  1 root root       2341 Dec  3 10:05 ie_candidates.log
+-rw-------  1 root root       7636 Dec  3 10:05 ie_candidates.sql
+-rw-------  1 root root        144 Dec  3 10:05 ie_cv_upload.json
+-rw-r--r--  1 root root      69396 Dec  3 10:05 ie_jobs.csv
+-rw-r--r--  1 root root       3791 Dec  3 10:05 ie_jobs.log
+-rw-------  1 root root     309043 Dec  3 10:05 ie_jobs.sql
+-rw-r--r--  1 root root       4204 Dec  3 10:05 ie_profiles.csv
+-rw-r--r--  1 root root       3686 Dec  3 10:05 ie_profiles.log
+-rw-------  1 root root       1705 Dec  3 10:05 ie_profiles.sql
+-rw-r--r--  1 root root        371 Dec  3 10:05 ie_recruiters.csv
+-rw-r--r--  1 root root       4100 Dec  3 10:05 ie_registration.csv
+-rw-r--r--  1 root root       3056 Dec  3 10:05 inputs.json
+-rw-r--r--  1 root root       1082 Dec  3 10:09 recon_accounts_ie.log
+-rw-r--r--  1 root root       1626 Dec  3 10:09 recon_accounts_uk.log
+-rw-------  1 root root      14521 Dec  3 10:09 recon_ie.json
+-rw-------  1 root root        797 Dec  3 10:09 recon_jobs_ie.json
+-rw-r--r--  1 root root        297 Dec  3 10:09 recon_jobs_ie.log
+-rw-------  1 root root        798 Dec  3 10:09 recon_jobs_uk.json
+-rw-r--r--  1 root root        297 Dec  3 10:09 recon_jobs_uk.log
+-rw-------  1 root root      36760 Dec  3 10:09 recon_uk.json
+-rw-r--r--  1 root root      11183 Dec  3 10:05 uk_accounts.log
+-rw-------  1 root root     127310 Dec  3 10:05 uk_accounts.sql
+-rw-r--r--  1 root root      29567 Dec  3 10:05 uk_alerts.csv
+-rw-r--r--  1 root root       6483 Dec  3 10:05 uk_applications.csv
+-rw-r--r--  1 root root       6636 Dec  3 10:05 uk_applications.log
+-rw-------  1 root root      84722 Dec  3 10:05 uk_applications.sql
+-rw-r--r--  1 root root       2346 Dec  3 10:05 uk_candidates.log
+-rw-------  1 root root      15899 Dec  3 10:05 uk_candidates.sql
+-rw-------  1 root root        144 Dec  3 10:05 uk_cv_upload.json
+-rw-r--r--  1 root root      38274 Dec  3 10:05 uk_jobs.csv
+-rw-r--r--  1 root root       3488 Dec  3 10:05 uk_jobs.log
+-rw-------  1 root root     165924 Dec  3 10:05 uk_jobs.sql
+-rw-r--r--  1 root root       8262 Dec  3 10:05 uk_profiles.csv
+-rw-r--r--  1 root root       3690 Dec  3 10:05 uk_profiles.log
+-rw-------  1 root root       4041 Dec  3 10:05 uk_profiles.sql
+-rw-r--r--  1 root root        371 Dec  3 10:05 uk_recruiters.csv
+-rw-r--r--  1 root root      12171 Dec  3 10:05 uk_registration.csv
+[dpa] run folder deleted; command exit 0

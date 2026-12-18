@@ -128,6 +128,137 @@ def test_publish_text():
     check(css == '.a {x: 1;}.b::after { content: ";" }.c,.d { y: 2 }', f"publish_text(css=True): joins after {{ }} ; , only, keeps quoted ';' intact ({css!r})")
 
 
+_ACORN_TOKENS = r"""
+const acorn = require('internal/deps/acorn/acorn/dist/acorn');
+const pairs = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const toks = (s) => { const out = []; for (const t of acorn.tokenizer(s, { ecmaVersion: 'latest', sourceType: 'script' })) out.push(t.type.label + '\u0001' + (t.value === undefined ? '' : String(t.value))); return out; };
+const bad = [];
+for (const [name, a, b] of pairs) {
+  try { const x = toks(a), y = toks(b); if (x.length !== y.length || x.some((v, i) => v !== y[i])) { let i = 0; while (x[i] === y[i]) i++; bad.push(name + ' differs at token ' + i + ': ' + JSON.stringify(x[i]) + ' vs ' + JSON.stringify(y[i])); } }
+  catch (e) { bad.push(name + ': ' + e.message); }
+}
+process.stdout.write(JSON.stringify(bad));
+"""
+
+
+def _token_diffs(pairs: list[tuple[str, str, str]]) -> list[str] | None:
+    """Compare JS token streams (node's bundled acorn, comments excluded); None when node/acorn cannot run."""
+    try:
+        proc = subprocess.run(
+            ["node", "--expose-internals", "-e", _ACORN_TOKENS],
+            input=json.dumps(pairs),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return json.loads(proc.stdout)
+
+
+def test_b541_publish_text_comment_scanner():
+    """B5.4.1 S1: a '/*' inside a // comment, a string or a regex must not open a block comment."""
+    src = (
+        "function init() {\n  // answers /api/* on this host\n  fetch(base + '/api/stats?site=' + ed)\n"
+        "    .catch(function () { /* offline */ });\n  var s = \"/*\", t = '*/';\n  var re = /\\/*x/g;\n"
+        "  return a /* gap */ + b; // keep /* this\n}\nvar u = `x /* y */ ${ {a: 1}.a } z`;\n"
+    )
+    out = build_site.publish_text(src)
+    check(
+        "fetch(base + '/api/stats?site=' + ed)" in out,
+        "b541 S1: a '/api/*' inside a // comment does not swallow the next lines",
+    )
+    check(
+        "/* offline */" not in out and "/* gap */" not in out,
+        "b541 S1: real block comments are still stripped",
+    )
+    check(
+        '"/*"' in out and "'*/'" in out and "/\\/*x/g" in out,
+        "b541 S1: '/*' in strings and regex literals survives",
+    )
+    check(
+        "`x /* y */ ${ {a: 1}.a } z`" in out,
+        "b541 S1: '/*' inside a template literal survives",
+    )
+    check(
+        "a   + b" in out or "a + b" in out or "a  + b" in out,
+        "b541 S1: an inline block comment leaves whitespace, not glued tokens",
+    )
+    tmpl = build_site.publish_text("var h = `\n    <p>\n// not a comment\n    </p>`;\n")
+    check(
+        tmpl == "var h = `\n    <p>\n// not a comment\n    </p>`;\n",
+        f"b541 S1: multi-line template literal kept verbatim ({tmpl!r})",
+    )
+    diffs = _token_diffs(
+        [
+            ("synthetic", src, out),
+            ("template", "var h = `\n    <p>\n// not a comment\n    </p>`;\n", tmpl),
+        ]
+    )
+    if diffs is None:
+        skip("b541 S1: node --expose-internals acorn unavailable (token comparison)")
+    else:
+        check(
+            diffs == [],
+            f"b541 S1: synthetic sources keep every JS token after publish_text ({diffs})",
+        )
+
+
+def test_b541_built_js_tokens_identical(tmp_root: Path):
+    """B5.4.1 S1: every shipped JS file has the same token stream as its source (only comments/whitespace go), every
+    built JS file parses, and the built live.js still fetches /api/stats."""
+    pairs = []
+    for path in sorted((SRC / "js").glob("*.js")):
+        if path.name.endswith(".test.js"):
+            continue
+        text = path.read_text(encoding="utf-8")
+        pairs.append((path.name, text, build_site.publish_text(text)))
+    diffs = _token_diffs(pairs)
+    if diffs is None:
+        skip(
+            "b541 S1: node --expose-internals acorn unavailable (built JS token comparison)"
+        )
+    else:
+        check(
+            diffs == [] and len(pairs) >= 10,
+            f"b541 S1: all {len(pairs)} src/js files publish with an identical token stream ({diffs[:3]})",
+        )
+    out = tmp_root / "site_b541"
+    rc = build_site.build(SRC, out, editions=["ie", "uk"], fixture=FIXTURE)
+    check(rc == 0, "b541 S1: fixture build succeeds")
+    if rc != 0:
+        return
+    live = _read(out / "js" / "live.js")
+    check(
+        "fetch(base + '/api/stats?site=' + ed" in live
+        and "function init()" in live
+        and "apply(document, s)" in live,
+        "b541 S1: built js/live.js still calls /api/stats and applies the answer",
+    )
+    built = [
+        (
+            p.name,
+            (SRC / "js" / p.name).read_text(encoding="utf-8"),
+            p.read_text(encoding="utf-8"),
+        )
+        for p in sorted((out / "js").glob("*.js"))
+    ]
+    diffs = _token_diffs(built)
+    if diffs is not None:
+        check(
+            diffs == [],
+            f"b541 S1: every built js/*.js has its source's exact token stream ({diffs[:3]})",
+        )
+    check(
+        build_site.check_built_js(out) == [],
+        "b541 S1: every built js/*.js parses (node --check) and starts 'use strict'",
+    )
+
+
 def test_guard_output(tmp_root: Path):
     check(bool(build_site.guard_output(SRC, SRC)), "guard_output: refuses --out == --src")
     check(bool(build_site.guard_output(SRC, Path("/etc"))), "guard_output: refuses an --out outside the allowed areas")
@@ -258,6 +389,15 @@ def test_fixture_build(tmp_root: Path):
     uk_home = (out / "uk" / "index.html").read_text(encoding="utf-8")
     check("Senior Ecologist" not in uk_home and "Conservation Officer" in ie_home and "Conservation Officer" in uk_home,
           "integration: UK home/latest never lists an Ireland-only role; the NI role is on both editions")
+    # live test 4 Dec: the home "Latest roles" linked jobs/<n>/index.html (410 on the live board); every home job link is
+    # now the Worker's /{ed}/jobs/<id>/ page, and no home link anywhere targets jobs/<n>/index.html
+    for ed_key, home in (("ie", ie_home), ("uk", uk_home)):
+        hrefs = re.findall(r'href="([^"]*)"', home)
+        legacy = [h for h in hrefs if re.search(r"jobs/[^/\"?]+/index\.html", h)]
+        rows = re.findall(r'<div class="row__body"><h3><a href="([^"]+)"', home)
+        check(not legacy and bool(rows) and all(re.fullmatch(rf"\.\./{ed_key}/jobs/[A-Za-z0-9-]+/", h) for h in rows)
+              and all((out / ed_key / "jobs" / h.split("/")[-2] / "index.html").exists() for h in rows),
+              f"home links: {ed_key} latest rows link ../{ed_key}/jobs/<id>/ (built pages), none to jobs/<n>/index.html (legacy {legacy[:2]}, rows {rows[:2]})")
     ie_jobs = json.loads((out / "ie" / "jobs" / "index.html").read_text(encoding="utf-8").split('id="gj-data">')[1].split("</script>")[0])["jobs"]
     check(len(ie_jobs) == 8 and "8 live" in ie_home and any(j["loc_class"] == "uk" for j in ie_jobs), f"integration: IE hero/dataset count 8 (every scraped role, the London one labelled UK), got {len(ie_jobs)}")
     check("0 roles excluded; 1 UK-only role shown with a UK label" in (out / "ie" / "for-keith" / "index.html").read_text(encoding="utf-8") and "5 Ireland-only roles kept off greenjobs.co.uk" in (out / "uk" / "for-keith" / "index.html").read_text(encoding="utf-8"),
@@ -468,13 +608,28 @@ def test_keith_pages_and_copy(tmp_root: Path):
           "keith A2: IE hero has no employer count and carries the credibility markers")
     check("employers hiring now" in uk_hero and "live roles" in uk_hero, "keith A2: UK hero keeps the employer count")
     check("Work that works <em>for the planet.</em>" in ie and "across Ireland." in ie and "across the UK." in uk, "keith A1: new h1 and edition sub-line")
-    check(ie.count("bcorp-line--footer") == 1 and ie.count("independently certified") >= 3, "keith A3: B Corp explainer in hero trust, header and footer")
+    check(ie.count("bcorp-line--footer") == 1 and ie.count("B Corp Certification is a globally recognised benchmark for businesses that meet independently verified standards of social and environmental performance, accountability and transparency.") >= 3 and "B Corps are businesses independently certified" not in ie, "keith A3 / Rashieda 11 Dec: B Corp explainer (her exact wording) in hero trust, header and footer")
+    check(ie.count("The specialist recruitment network dedicated to the environmental, sustainability and renewable energy sectors since 2008.") == 1 and "wholly dedicated to the green industry sector" not in ie, "Rashieda 11 Dec: GreenJobs Network description, her exact wording, in the footer")
+    _hdr = ie[ie.index("<header"):ie.index("</header>")]
+    check('<a class="hdr__bcorp" href="https://www.bcorporation.net/en-us/" target="_blank" rel="noopener"' in _hdr and _hdr.index("hdr__bcorp") > _hdr.index("hdr__post"),
+          "Rashieda 11 Dec: header B Corp mark links bcorporation.net/en-us/ and sits at the right end of the header")
     check(ie.count('class="sectors stagger"') == 1 and "data-fit" not in ie and "fit-q" not in ie, "keith C2: home has exactly one sector block and no fit panel")
     check('id="h-map"' not in ie and 'id="h-map"' in uk and "See where green employers are hiring" in uk, "keith C1/C4: region band on UK home only, with the new heading")
     check("data-film" not in ie and "film.js" not in ie and not (out / "js" / "film.js").exists() and "data-landscape" in ie, "keith C3: film replaced; film.js not shipped; landscape hero kept")
     check(ie.index('id="h-latest"') < ie.index('id="h-sectors"') < ie.index('id="h-insight"') < ie.index('id="h-why"') < ie.index('id="h-emp"') < ie.index('id="h-alert"'), "keith C1: IE home section order")
     check(uk.index('id="h-latest"') < uk.index('id="h-sectors"') < uk.index('id="h-map"') < uk.index('id="h-insight"') < uk.index('id="h-why"') < uk.index('id="h-emp"') < uk.index('id="h-alert"'), "keith C1: UK home section order")
     check("Advertise once. Reach candidates across the GreenJobs specialist network." in ie, "keith E5: network line in the home employer section")
+    why_text = ("<b>We are the longest running specialist jobsboard and network for the Environmental, Sustainability and Renewables sectors.</b> "
+                "Since 2008, we have successfully connected employers and jobseekers helping fill 1000's of jobs across the environmental, "
+                "sustainability and renewable energy sectors. GreenJobs is also proud to be a <b>Certified B Corporation.</b>")
+    for ed_key, page in (("ie", ie), ("uk", uk)):
+        why = page.split('id="h-why"')[1].split("</section>")[0]
+        check(why_text in why and 'class="facts' not in why, f"B5.3 C: {ed_key} Why GreenJobs carries the client's wording verbatim")
+        hero_mark = page.split('class="hero__trust"')[1].split("</div>")[0]
+        check('<a class="hero__bcorp-link" href="https://www.bcorporation.net/en-us/" target="_blank" rel="noopener"' in hero_mark and 'class="hero__bcorp"' in hero_mark,
+              f"B5.3 B: {ed_key} hero B Corp mark links bcorporation.net in a new tab")
+        if 'data-strip="clients"' in page:
+            check(page.index('data-strip="clients"') < page.index('id="h-latest"'), f"B5.3 Keith 16:57: {ed_key} client logo ticker sits above Latest roles")
     emp_ie = (out / "ie" / "employers" / "index.html").read_text(encoding="utf-8")
     emp_uk = (out / "uk" / "employers" / "index.html").read_text(encoding="utf-8")
     check("Request advertising rates" in emp_ie and 'href="mailto:' in emp_ie and emp_ie.index("Request advertising rates") < emp_ie.index('id="h-orgs"'), "keith E1: rate CTA high on the employers page")
@@ -546,15 +701,135 @@ def test_currency_label_never_converts():
     check(build_site.salary_label(j) == "€5.1k–6k/mo", "currency: label in the advertised currency")
     uk = build_site.salary_label(j, "GBP")
     check(uk.startswith("€5.1k–6k/mo (advertised in euros, about £") and "£" in uk, f"currency: on the UK edition the euro salary keeps € and gains a sterling equivalent ({uk})")
-    check(build_site.salary_label(j, "EUR") == "€5.1k–6k/mo", "currency: same currency -> no note")
-    g = {"sal_min": 50000, "sal_max": 60000, "cur": "GBP", "period": "year", "sal_text": ""}
+    check(
+        build_site.salary_label(j, "EUR") == "€5.1k–6k/mo",
+        "currency: same currency -> no note",
+    )
+    fx_cases = [
+        (
+            {"sal_min": 20, "sal_max": 25, "cur": "EUR", "period": "hour"},
+            "GBP",
+            "€20–25/hr (advertised in euros, about £17–21/hr)",
+        ),
+        (
+            {"sal_min": 20, "sal_max": 25, "cur": "GBP", "period": "hour"},
+            "EUR",
+            "£20–25/hr (advertised in sterling, about €23–29/hr)",
+        ),
+        (
+            {"sal_min": 1000, "sal_max": 1000, "cur": "EUR", "period": "month"},
+            "GBP",
+            "€1k/mo (advertised in euros, about £850/mo)",
+        ),
+        (
+            {"sal_min": 45000, "sal_max": 55000, "cur": "EUR", "period": "year"},
+            "GBP",
+            "€45k–55k (advertised in euros, about £38.5k–47k)",
+        ),
+        (
+            {
+                "sal_min": 30,
+                "sal_max": None,
+                "cur": "EUR",
+                "period": "hour",
+                "sal_text": "",
+            },
+            "GBP",
+            "€30/hr (advertised in euros, about £26/hr)",
+        ),
+    ]
+    for x, ed_cur, want in fx_cases:
+        got = build_site.salary_label(x, ed_cur)
+        check(
+            got == want,
+            f"currency: equivalent rounded by magnitude, never 'about £0/hr' ({got})",
+        )
+    g = {
+        "sal_min": 50000,
+        "sal_max": 60000,
+        "cur": "GBP",
+        "period": "year",
+        "sal_text": "",
+    }
     ie = build_site.salary_label(g, "EUR")
     check(ie.startswith("£50k–60k (advertised in sterling, about €58.5k–70.2k)"), f"currency: sterling on IE -> euro equivalent at 1.17 ({ie})")
     check(build_site.currency_note(g, "EUR") == "Advertised in sterling" and build_site.currency_note(g, "GBP") == "", "currency: note only when currencies differ")
     a = build_site.annual_mid(g, "EUR")
     check(a and abs(a[0] - 58500) < 1 and abs(a[1] - 70200) < 1, "currency: annual_mid converts into the edition currency for comparison")
     check(build_site.annual_mid(g) == (50000, 60000, 55000), "currency: annual_mid without an edition currency is untouched")
-    check(build_site.median_salary([g], "€", "EUR") == "€64.4k" and build_site.median_salary([g], "£", "GBP") == "£55k", "currency: median in the edition currency, never relabelled")
+    check(
+        build_site.median_salary([g], "€", "EUR") == "€64.4k"
+        and build_site.median_salary([g], "£", "GBP") == "£55k",
+        "currency: median in the edition currency, never relabelled",
+    )
+
+
+def test_f30_salary_strip_text_only_salary():
+    """F30 (Gaia, 9 Dec): a salary typed only in the Salary text box is published; the strip never says otherwise."""
+    mk = lambda i, lo, hi: {
+        "id": f"s{i}",
+        "title": f"Role {i}",
+        "employer": "Acme",
+        "sectors": ["Solar energy"],
+        "regions": ["London"],
+        "sal_min": lo,
+        "sal_max": hi,
+        "cur": "GBP",
+        "period": "year",
+        "sal_text": "",
+    }  # noqa: E731
+    others = [mk(1, 45000, 55000), mk(2, 50000, 60000), mk(3, 65000, 75000)]
+    text_only = {**mk(9, None, None), "sal_text": "55000€ - 90000€"}
+    strip = build_site.salary_strip(
+        text_only, others + [text_only], "£", "region", on_map={"London"}, ed_cur="GBP"
+    )
+    check(
+        "hasn't published" not in strip
+        and "roles that do" not in strip
+        and "£45k" not in strip
+        and "sits__line" not in strip,
+        "F30: a text-only salary never gets 'hasn't published a salary' nor a sector range stand-in",
+    )
+    check(
+        '<h2 id="h-sits">Where this role sits</h2>' in strip and "sits__sim" in strip,
+        "F30: the text-only block keeps its heading and similar-roles line (never empty)",
+    )
+    none = {**mk(8, None, None), "sal_text": ""}
+    s2 = build_site.salary_strip(
+        none, others + [none], "£", "region", on_map={"London"}, ed_cur="GBP"
+    )
+    check(
+        re.search(r"hasn't published a salary\. .* roles that do: £45k–£75k \(3\)", s2)
+        is not None,
+        "F30: a job with no salary at all keeps the sector-range line",
+    )
+    ws = {**mk(7, None, None), "sal_text": "   "}
+    check(
+        "hasn't published"
+        in build_site.salary_strip(
+            ws, others, "£", "region", on_map={"London"}, ed_cur="GBP"
+        ),
+        "F30: whitespace-only salary text still counts as no salary",
+    )
+    num = mk(6, 52000, 58000)
+    check(
+        build_site.salary_strip(
+            num, others, "£", "region", on_map={"London"}, ed_cur="GBP"
+        )
+        == build_site.salary_strip(
+            {**num, "sal_text": "£52-58k"},
+            others,
+            "£",
+            "region",
+            on_map={"London"},
+            ed_cur="GBP",
+        )
+        and "sits__svg"
+        in build_site.salary_strip(
+            num, others, "£", "region", on_map={"London"}, ed_cur="GBP"
+        ),
+        "F30: a numeric salary job keeps its chart, unchanged by salary text",
+    )
 
 
 def test_similar_jobs_and_landings(tmp_root: Path):
@@ -1228,14 +1503,27 @@ def test_panel_b_copy_and_consent(tmp_root: Path):
     # 1. cookie copy lists what is stored, never "nothing else"
     check("nothing else" not in home and all(w in home for w in ("theme", "edition", "saved roles", "weekly-email prompt", "dashboard view")),
           "panel B1: cookie dialog lists theme, edition, saved roles, subscribe prompt and dashboard view")
-    # 2. quick job match wording + share is explicit
+    # 2. quick job match wording; no share link, no URL write, form hidden until JS runs (CV stays on device)
     jobs = _read(out / "ie" / "jobs" / "index.html")
-    check("Your information is processed on your device and is not uploaded or stored." in jobs and "Keyword matching, not an assessment of your suitability." in jobs
-          and "Copy shareable link" in jobs and "The link contains your search words." in jobs and "Nothing is uploaded" not in jobs,
-          "panel B2 (re-worded round 2 B / R036): fit panel uses the client sentence verbatim; share note says the link carries the search words")
+    check(
+        "Your information is processed on your device and is not uploaded or stored."
+        in jobs
+        and "Keyword matching, not an assessment of your suitability." in jobs
+        and "Copy shareable link" not in jobs
+        and "The link contains your search words." not in jobs
+        and "Nothing is uploaded" not in jobs
+        and "<noscript>" in jobs
+        and "data-fit-form hidden" in jobs
+        and 'name="fit"' not in jobs,
+        "panel B2 (re-worded round 2 B / R036): fit panel uses the client sentence verbatim; no share control or note; form hidden in HTML with a noscript explanation; textarea unnamed",
+    )
     fit_js = _read(SRC / "js" / "fit.js")
-    check(fit_js.count("'#fit=' + G.encodeFit(") == 1 and "Explicit opt-in" in fit_js.split("'#fit=' + G.encodeFit(")[0][-400:],
-          "panel B2: fit.js writes the hash only inside the share click handler")
+    check(
+        "'#fit=' +" not in fit_js
+        and "G.encodeFit(" not in fit_js
+        and "?q=" not in fit_js,
+        "panel B2: fit.js writes no #fit= fragment and no ?q= search term (CV text never reaches the URL)",
+    )
     # 3. B Corp: generic definition, no text claim beyond the mark's alt on public pages
     public = [p for p in out.rglob("index.html") if "for-keith" not in p.parts]
     bad = []
@@ -1243,11 +1531,14 @@ def test_panel_b_copy_and_consent(tmp_root: Path):
         t = _read(p)
         # 2026-09-28 visual fix: the home hero trust box now opens with the confirmed wording
         # "<b>Certified B Corporation.</b>" beside the mark (client request); that one use is allowed too.
-        stripped = re.sub(r'alt="Certified B Corporation"|<b>Certified B Corporation\.</b>', "", t)
+        # B5.3 (3 Dec): the client's own "Why GreenJobs" wording claims it ("proud to be a Certified B Corporation");
+        # that sentence and the hero link's aria-label (names the mark it wraps) are allowed too.
+        stripped = re.sub(r'alt="Certified B Corporation"|<b>Certified B Corporation\.</b>|proud to be a <b>Certified B Corporation\.</b>'
+                          r'|aria-label="Certified B Corporation \(opens', "", t)
         if "Certified B Corporation" in stripped:
             bad.append(str(p.relative_to(out)))
     check(not bad, f"panel B3: 'Certified B Corporation' appears only as the mark's alt ({bad[:3]})")
-    check("B Corps are businesses independently certified" in home, "panel B3: generic B Corp definition on the home page")
+    check("<p>B Corp Certification is a globally recognised benchmark for businesses that meet independently verified standards of social and environmental performance, accountability and transparency.</p>" in home, "panel B3: generic B Corp definition on the home page")
     keith = _read(out / "ie" / "for-keith" / "index.html")
     check("B Corp status" in keith and "logo" in keith.rsplit("Launch checklist", 1)[1][:1500], "panel B3/11: launch checklist asks for B Corp confirmation and logo permission")
     # 4. UK employers: no placeholder testimonial slots on the public page
@@ -1264,7 +1555,10 @@ def test_panel_b_copy_and_consent(tmp_root: Path):
     emp_ie = _read(out / "ie" / "employers" / "index.html")
     check(" from " not in emp_ie.split('class="lede"')[1].split("</p>")[0] and "employers are on" not in emp_ie, "panel B6: IE employers lede has no employer count")
     check("Request rates and post" not in emp_uk and emp_uk.count("Request advertising rates") >= 3, "panel B6: one CTA label everywhere")
-    check("Send us the job description and logo; we post it and email you when it is live." in emp_uk and "account management" in emp_uk, "panel B6: done-for-you line from brief.md")
+    # B5 (operator 3 Dec): "Posting is done for you" gave way to self-registration; the done-for-you email stays as the secondary route
+    check("Posting is done for you" not in emp_uk and 'account/register-company/index.html"' in emp_uk and "Register your company" in emp_uk
+          and re.search(r'note--dfy">.*Register your company</a>.*href="mailto:[^"]+@[^"]+">', emp_uk) is not None and "account management" in emp_uk,
+          "B5: register-your-company entry point first, info@ email as the secondary route")
     rows = re.findall(r"<tr><th scope=\"row\">(.*?)</th>(.*?)</tr>", emp_uk)
     member_incl = [r for r, cells in rows if cells.count("<td") == 2 and cells.rsplit("<td", 1)[1].startswith(">Included")]
     premium_incl = [r for r, cells in rows if cells.count("<td") == 2 and cells.split("<td", 2)[1].startswith(">Included")]
@@ -1304,7 +1598,10 @@ def test_panel_b_copy_and_consent(tmp_root: Path):
             check(False, f"panel B10: every apply link carries data-ev ({p.relative_to(out)})")
             break
     else:
-        check(True, "panel B10: every apply link carries data-ev with job, employer, sector and region")
+        check(
+            True,
+            "panel B10: every apply link carries data-ev with job, employer, sector and region",
+        )
     check('data-ev="search"' in home and 'data-ev="search"' in jobs and 'data-ev="alert_signup"' in home and 'data-ev="newsletter_signup"' in home
           and 'data-ev="request_rates"' in emp_uk and 'data-ev="post_job_click"' in home, "panel B10: search, alert, newsletter, request-rates and post-job carry data-ev")
     main_js = _read(SRC / "js" / "main.js")
@@ -1521,11 +1818,29 @@ def test_r2b_visitor_voice_and_shell(tmp_root: Path):
     # 18: hero keeps search + Post a job only
     hero = home.split('class="hero"')[1].split('class="hero__alerts"')[0]
     check("Find a job" not in hero and "Post a job" not in hero and 'hero__search' in hero, "r2b visual 18 (superseded 2026-09-29): hero has no CTA pills, search only")
-    # 19: footer wordmark carries the leaf and a long-form date
+    # 19: footer wordmark carries the brand logo and a long-form date
+    # (superseded 2026-12-09: the client's new logo, Rashieda, Gmail 1a25b2ef3695ab5e, replaces the leaf icon + text
+    # wordmark in the header, menu and footer)
     ftr = home.split('<footer class="ftr">')[1]
-    check('class="logo logo--ftr"><svg' in ftr and not re.search(r'live roles on [^<]* as of', ftr) and 'data-live="n_jobs"' in ftr, "r2b visual 19 / eye B3: footer logo has the leaf icon; the live-roles count is data-live with no frozen as-of date")
-    # 21: client sentence verbatim beside the input; share note honest about contents
-    check("Your information is processed on your device and is not uploaded or stored." in jobs and "The link contains your search words." in jobs, "r2b R036 / visual 21: fit hint verbatim, share note names the search words")
+    logo_img = r'<img src="(?:\.\./)*assets/greenjobs-logo\.png" srcset="(?:\.\./)*assets/greenjobs-logo@2x\.png 2x" width="169" height="36" alt="GreenJobs">'
+    check(
+        re.search(r'class="logo logo--ftr">' + logo_img, ftr) is not None
+        and not re.search(r"live roles on [^<]* as of", ftr)
+        and 'data-live="n_jobs"' in ftr,
+        "r2b visual 19 / eye B3: footer logo is the client's logo image (1x/2x); the live-roles count is data-live with no frozen as-of date",
+    )
+    check(
+        len(re.findall(r'class="logo(?: logo--ftr)?"[^>]*>\s*' + logo_img, home)) == 3
+        and "M16 2c6 6 12 10" not in home,
+        "logo 2026-12-09: header, menu and footer all show the client's logo image; the old leaf mark is gone",
+    )
+    # 21: client sentence verbatim beside the input; no share note (share feature removed: CV text never goes into a link)
+    check(
+        "Your information is processed on your device and is not uploaded or stored."
+        in jobs
+        and "The link contains your search words." not in jobs,
+        "r2b R036 / visual 21: fit hint verbatim, no share note",
+    )
     # 26: guides: empty heading gone, closing line once
     check("Career advice and market reports" not in guides and guides.count("More guides follow as the data grows.") == 1, "r2b visual 26: empty guides heading hidden; one closing line")
     # 28: audience tiles: neutral sentences, not italic placeholders
@@ -1764,10 +2079,10 @@ def test_round4_b_copy_css_js(tmp_root: Path):
     popups = _read(SRC / "js" / "popups.js"); fit_js = _read(SRC / "js" / "fit.js"); compass = _read(SRC / "js" / "compass.js")
     # A. honesty: the words "Certified B Corporation" survive only as the mark's alt; hero + footer carry the generic line
     for label, page in (("ie home", home), ("uk home", uk_home)):
-        stripped = page.replace('alt="Certified B Corporation"', "")
+        stripped = re.sub(r'alt="Certified B Corporation"|proud to be a <b>Certified B Corporation\.</b>|aria-label="Certified B Corporation \(opens', "", page)  # B5.3: client wording
         check("Certified B Corporation" not in stripped and "Certified B Corp" not in stripped, f"r4b A: {label} makes no 'Certified B Corp' text claim outside the alt")
         hero = page.split('class="hero__trust"')[1].split("</div>")[0]
-        check('class="hero__bcorp"' in hero and "B Corps are businesses independently certified" in hero, f"r4b A: {label} hero keeps the mark plus the generic B Corp line")
+        check('class="hero__bcorp"' in hero and "<p>B Corp Certification is a globally recognised benchmark for businesses that meet independently verified standards of social and environmental performance, accountability and transparency.</p>" in hero, f"r4b A: {label} hero keeps the mark plus the generic B Corp line")
     check('content:"Certified B Corp"' not in css and ".hdr__bcorp::after" not in css, "r4b A: header shows the B Corp mark only (no CSS text label)")
     # B. visitor voice
     check("when the new site launches" not in home and "when the new site launches" not in uk_home, "r4b B: no 'when the new site launches' build note anywhere on home")
@@ -1795,7 +2110,17 @@ def test_round4_b_copy_css_js(tmp_root: Path):
     check("facebook\\.com" in main_js and "linkedin\\.com" in main_js and "a.remove()" in main_js, "r4b F: footer social buttons get real marks; unknown hosts are dropped")
     check("window.location.search + window.location.hash" in main_js and "rel === here" in main_js, "r4b F: edition switch carries the query/hash when the other edition has the same page")
     check("data-cookie-open" in popups and "--cookie-h" in popups and "html[data-cookie-open] body{padding-bottom:var(--cookie-h" in css, "r4b F: cookie banner reserves its height below the page")
-    check("data-fit-status" in fit_js and 'data-fit-status role="status"' in jobs and "GJsay('Link copied')" not in fit_js, "r4b F: Quick job match status lives in its toolbar, not the fixed toast")
+    # Rewritten 2026-12-11 (Decision 2, privacy): the Quick job match share control and its status line were removed,
+    # so the old "status lives in its toolbar" expectation no longer applies. The privacy-safe state: the tool never
+    # writes to the fixed toast (window.GJsay), never copies a link to the clipboard, and the built jobs page has no share control.
+    check(
+        "GJsay(" not in fit_js
+        and "clipboard" not in fit_js
+        and "data-fit-status" not in fit_js
+        and "Copy shareable link" not in jobs
+        and 'data-fit-status role="status"' not in jobs,
+        "r4b F: Quick job match writes no share link or toast (Decision 2: CV-derived text never leaves the page)",
+    )
     # G. P3 rows
     check("Skip to results" in jobs and jobs.index("Skip to results") < jobs.index("data-rail-home"), "r4b G: jobs page has a skip-to-results link before the filter rail")
     check("lives in this link" not in compass and "Loosened" not in compass, "r4b G: compass result drops the raw URL and developer phrasing")
@@ -1904,6 +2229,51 @@ def test_r2_defects(tmp_root: Path):
     check("• Lead site investigations" in _read(SRC / "js" / "adbuilder.js"), "r2 #11: example text carries a three-line bullet block")
     check(".hbar__v{font-size:var(--small);font-weight:600;width:6ch;min-width:6ch" in css and "min-height:40px" in css.split(".role__meta{")[1].split("}")[0] and ".adb__card .role{min-height:0}" in css, "r2 #18/#19/#20: fixed value column, chip-row min-height, no forced preview card height")
     check('style="max-width:760px"' in _read(SRC / "templates" / "compass.html") and ".fit .sec-head h2{margin-bottom:12px}" in css, "r2 #16: compass intro shares the quiz width; fit heading gap")
+
+
+def test_home_latest_from_live_export(tmp_root: Path):
+    """Rule A (client 3 Dec): the home "Latest roles" come from the live export (release.py --latest-json = the
+    deployed Worker's /api/jobs, newest first), never the snapshot; a job whose closing date has passed never shows,
+    and every row links the Worker's /{ed}/jobs/<slug>/ page."""
+    from datetime import date as _date
+    today = _date(2026, 12, 4)
+    live = {"ie": [
+        {"id": "ie:strat:11519144", "title": "Senior Planner", "employer": "Department of Housing, Local Government and Heritage (DHLGH)",
+         "location": "Dublin", "type": "Permanent", "sal_text": "€70,000", "sectors": ["Policy, planning & advisory"], "posted": "2026-12-03", "closing": "2026-12-17"},
+        {"id": "ie:gaia:9360", "title": "Ecologist", "employer": "Gaia Talent", "location": "Cork", "type": "Contract", "sal_text": "",
+         "sectors": [], "posted": "2026-12-02", "closing": None},
+        {"id": "ie:strat:1", "title": "Closed Yesterday", "employer": "X", "location": "Galway", "type": "Permanent", "sal_text": "",
+         "sectors": [], "posted": "2026-12-01", "closing": "2026-12-03"}]}
+    saved = dict(build_site.LATEST_JOBS)
+    try:
+        build_site.LATEST_JOBS.clear()
+        build_site.LATEST_JOBS.update(live)
+        out = tmp_root / "site_latest"
+        check(build_site.build(SRC, out, editions=["ie", "uk"], fixture=FIXTURE, today=today) == 0, "rule A: fixture build with --latest-json")
+        home = (out / "ie" / "index.html").read_text(encoding="utf-8")
+        rows = re.findall(r'<div class="row__body"><h3><a href="([^"]+)">([^<]+)</a>', home)
+        check([h for h, _ in rows] == ["../ie/jobs/11519144/", "../ie/jobs/gaia-9360/"],
+              f"rule A: ie home Latest roles are exactly the live export's open jobs, newest first, as /ie/jobs/<slug>/ (got {rows})")
+        wp = json.loads((out / build_site.WORKER_PAGES_FILE).read_text(encoding="utf-8"))
+        check(wp == ["ie/jobs/11519144", "ie/jobs/gaia-9360", "ie/jobs/1"] or set(wp) >= {"ie/jobs/11519144", "ie/jobs/gaia-9360"},
+              f"rule A: the build records the Worker-served job pages for the deploy's validate_site run ({wp})")
+        rc = subprocess.run([sys.executable, str(REPO / "execution/gtm_client_workflows/greenjobs_redesign/validate_site.py"), str(out)],
+                            capture_output=True, text=True).stdout
+        check("does not resolve" not in rc, "rule A: standalone validate_site accepts the live Latest links")
+        check("Closed Yesterday" not in home and 'data-closing="2026-12-17"' in home and "Logo_81237.png" in home,
+              "rule A: the closed export row is dropped; rows carry data-closing (live.js) and the employer logo")
+        uk = (out / "uk" / "index.html").read_text(encoding="utf-8")
+        uk_rows = re.findall(r'<div class="row__body"><h3><a href="([^"]+)"', uk)
+        check(all(re.fullmatch(r"\.\./uk/jobs/[A-Za-z0-9-]+/", h) for h in uk_rows), "rule A: uk (no export given) keeps /uk/jobs/<id>/ links")
+        build_site.LATEST_JOBS.clear()
+        out2 = tmp_root / "site_latest_fallback"
+        check(build_site.build(SRC, out2, editions=["ie", "uk"], fixture=FIXTURE, today=_date(2099, 1, 1)) == 0, "rule A: fallback build far in the future")
+        fb = (out2 / "ie" / "index.html").read_text(encoding="utf-8")
+        closings = re.findall(r'data-closing="([0-9-]+)"', fb)
+        check(all(c >= "2099-01-01" for c in closings), f"rule A: without an export no closed job is listed (closings {closings[:3]})")
+    finally:
+        build_site.LATEST_JOBS.clear()
+        build_site.LATEST_JOBS.update(saved)
 
 
 # Last, so script mode (build/run_tests.sh) also runs every test defined above, test_r2_defects included

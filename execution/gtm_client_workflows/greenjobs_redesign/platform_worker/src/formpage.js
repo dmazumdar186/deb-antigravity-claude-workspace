@@ -37,6 +37,7 @@ export function applyMessage(status, body) {
   if (status === 201) return { ok: true, h: 'Application received', text: 'Thank you: it is on its way to the advertiser.' };
   if (status === 200 && body && body.status === 'already_received') return { ok: true, h: 'Application received', text: 'We already had it, so nothing was sent twice.' };
   if (e === 'invalid_input') return { ok: false, h: 'Not sent', text: 'Some fields were missing or not valid: your name, a valid email address and the consent box are required. Please go back and check the form.' };
+  if (e === 'cv_required') return { ok: false, h: 'Not sent', text: 'A CV is required. Please go back and attach your CV (PDF or Word, up to 5 MB).' };
   if (e === 'cv_too_large') return { ok: false, h: 'Not sent', text: 'The CV is too large. Please choose a file under 5 MB.' };
   if (e === 'cv_type' || e === 'cv_empty') return { ok: false, h: 'Not sent', text: 'The CV could not be read. Please choose a PDF or Word file.' };
   if (e === 'apply_externally') return { ok: false, h: 'Apply on the employer\'s site', text: 'This role takes applications on the employer\'s own site.' };
@@ -65,7 +66,7 @@ export async function formResultResponse({ env, site, url, today, kind, res }) {
   const back = kind === 'apply' ? `${root}${site}/jobs/index.html` : `${root}${site}/index.html`;
   const content = `<div class="wrap pagehead"><h1>${esc(m.h)}</h1><p class="lede" role="${m.ok ? 'status' : 'alert'}">${esc(m.text)}</p>`
     + `<p><a class="btn btn--lime" href="${esc(back)}">${kind === 'apply' ? 'Back to all roles' : 'Back to the home page'}<span class="arw" aria-hidden="true">→</span></a></p></div>`;
-  const ctx = shellCtx(site, { page: 'jobs', title: `${m.h} | GreenJobs`, desc: m.text, nJobs: 0, today, indexable: false, reqHost: url.hostname, root });
+  const ctx = shellCtx(site, { page: 'jobs', title: `${m.h} | GreenJobs`, desc: m.text, nJobs: 0, today, indexable: false, reqHost: url.hostname, root, edOrigins: { ie: boardOrigin(env, 'ie'), uk: boardOrigin(env, 'uk') } });
   return new Response(shellPage(ctx, content, []), {
     status: res.status,
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...SECURITY_HEADERS },

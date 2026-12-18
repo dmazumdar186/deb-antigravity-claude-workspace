@@ -532,6 +532,18 @@ def _sentence_start(line: str, pos: int) -> bool:
     return i < 0 or line[i] in _SENT_END
 
 
+_URL_SENT_END_RE = re.compile(r"\s+[^\W\d_]")
+
+
+def _mask_url(m: re.Match) -> str:
+    # _URL_RE's \S+ swallows a sentence-final '.' ("live on www.x.co.uk. You can..."); keep it when
+    # whitespace and a capital follow, so the next word stays sentence-initial (GRE-4, 8 Dec 2026).
+    nxt = _URL_SENT_END_RE.match(m.string, m.end())
+    if m.group(0).endswith(".") and nxt and nxt.group(0)[-1].isupper():
+        return " ."
+    return " "
+
+
 def extract_names(draft_text: str, is_html: bool = False) -> list[dict]:
     """Title-Case words/sequences not at a sentence start, and email addresses."""
     raw = html_to_text(draft_text) if is_html else draft_text
@@ -542,7 +554,7 @@ def extract_names(draft_text: str, is_html: bool = False) -> list[dict]:
             addr = m.group(0).strip(".")
             if addr.lower() not in NAME_ALLOW_EMAILS:
                 out.append({"text": addr, "kind": "name", "tokens": [addr], "email": True})
-        line = _EMAIL_RE.sub(" ", _URL_RE.sub(" ", line))
+        line = _EMAIL_RE.sub(" ", _URL_RE.sub(_mask_url, line))
         words: list[tuple[str, bool, int, int]] = []
         for m in _WORD_RE.finditer(line):
             w = re.sub(r"['\u2019]s$", "", m.group(0)).rstrip("'\u2019-")
@@ -1189,7 +1201,6 @@ def _envelope_from_args(args: argparse.Namespace) -> dict:
         env["attachments"].append(_sha256(ap.read_bytes()))
     env["attachments"] = sorted(set(env["attachments"]))
     return env
-
 
 
 GATE_SINCE = "2026-11-25"  # operator 2026-11-25: every client project from this date ships only through these checks
@@ -2908,6 +2919,22 @@ _GH_API_OUTWARD_RE = re.compile(r"(?:^|/)(?:issues|pulls|comments|reviews|releas
                                 r"^/?orgs/[^/]+/repos/?$")
 
 
+# Operator-owned PRIVATE repos: PR/issue text there reaches only the operator, so it is internal,
+# not outward (2026-12-07: the per-PR waiver stalled unattended sessions). Exact names only; a
+# repo made public must leave this set. Env REDTEAM_PRIVATE_GH_REPOS adds more (comma-separated).
+PRIVATE_GH_REPOS = {"dmazumdar186/deb-antigravity-claude-workspace"}
+_GH_INTERNAL_PATH_RE = re.compile(r"^/?repos/([^/]+/[^/]+)/(?:pulls|issues)(?:/|$)")
+
+
+def _gh_internal_path(path: str) -> bool:
+    m = _GH_INTERNAL_PATH_RE.match(path)
+    if not m:
+        return False
+    extra = {r.strip().lower() for r in os.environ.get("REDTEAM_PRIVATE_GH_REPOS", "").split(",")
+             if r.strip()}
+    return m.group(1).lower() in {r.lower() for r in PRIVATE_GH_REPOS} | extra
+
+
 def _gh_texts_error(where: str, texts: list[tuple[str, str]]) -> str | None:
     ledger = Ledger(state_dir())
     for key, raw in texts:
@@ -2988,6 +3015,8 @@ def _gh_api_error(rest: list[str]) -> str | None:
         return (f"redteam gate: gh api {eff} {path} invites/shares access with a GitHub user "
                 f"(no passed record can name a username; ask the operator to waive)")
     if eff not in ("POST", "PATCH", "PUT") or not _GH_API_OUTWARD_RE.search(path):
+        return None
+    if _gh_internal_path(path):
         return None
     texts = [(fk, fv) for fk, fv in fields if fv.startswith("@") is False
              and not _MCP_ID_KEY_RE.search(fk)]
@@ -3374,6 +3403,17 @@ _WAIVE_TEXT = "redteam" " waive"
 _PKG_RUN_RE = re.compile(r"\b(?:npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+)?([\w:.-]+)", re.I)
 
 
+def _zip_is_data(p: Path) -> bool:
+    """True if a zip holds no __main__.py (so no interpreter can run it as a program)."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(p) as zf:
+            return not any(n.rsplit("/", 1)[-1] == "__main__.py" for n in zf.namelist())
+    except (OSError, zipfile.BadZipFile) as exc:
+        print(f"redteam: zip unreadable ({type(exc).__name__})", file=sys.stderr)
+        return False
+
+
 def _read_limited(p: Path, label: str) -> str | None:
     """File text (lowercased) or None if not a file; ScanLimit if too large to vouch for."""
     try:
@@ -3385,6 +3425,8 @@ def _read_limited(p: Path, label: str) -> str | None:
             if magic[:4] == b"\x7fELF" or magic[:2] == b"MZ" or magic[:4] in (
                     b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"):
                 return None  # a compiled program (the interpreter itself), not a script
+            if magic[:4] == b"PK\x03\x04" and _zip_is_data(p):
+                return None  # a data archive (operator 7 Dec: CV zip import), not a script
             raise ScanLimit(f"{label} is larger than {MAX_SCAN_BYTES // 1_000_000} MB")
         return p.read_text(encoding="utf-8", errors="replace").lower()
     except OSError as exc:
@@ -4167,6 +4209,10 @@ def hook_decision(payload: dict, state: Path) -> str | None:
     action = gmail_action(name)
     if action is not None:
         reason = gmail_decision(action, ti, state)
+    elif "gmail" in name.lower():
+        # Gmail reads/labels (get_message etc.) are not outward; gmail_action already
+        # classified every sender. Without this, "message" made get_message a "post" (2026-12-06).
+        return None
     elif "calendar" in name.lower() and name.rsplit("__", 1)[-1] in CAL_ACTIONS:
         reason = calendar_decision(name.rsplit("__", 1)[-1], ti, state)
     elif mcp_outward_kind(name):

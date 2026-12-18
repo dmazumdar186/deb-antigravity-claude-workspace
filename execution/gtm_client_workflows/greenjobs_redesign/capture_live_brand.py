@@ -513,11 +513,8 @@ def main() -> int:
         wall_new = []
         for w in c["wall"]:
             name = Path(urllib.parse.urlsplit(w["src"]).path).name
-            if not (wall_dir / name).is_file():
-                if store(f, w["src"], wall_dir, files, a.dry_run):
-                    wall_new.append(
-                        {"name": w["name"], "file": name, "source": w["src"]}
-                    )
+            if not (wall_dir / name).is_file() and store(f, w["src"], wall_dir, files, a.dry_run):
+                wall_new.append({"name": w["name"], "file": name, "source": w["src"]})
         sites_out[ed] = {
             "base": SITES[ed],
             "live_jobs": c["total"],

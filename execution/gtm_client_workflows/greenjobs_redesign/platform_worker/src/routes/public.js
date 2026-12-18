@@ -1,15 +1,18 @@
 // Public job reads (site from Host) and the bearer-authenticated export for the static rebuild.
 
-import { err, json, safeEqual, todayUtc } from '../util.js';
+import { displayLocations, err, json, nowIso, safeEqual, todayUtc } from '../util.js';
 import { renderDescription, safeParam } from '../validate.js';
 import { liveWhere } from '../live.js';
 import { isOldPlatformUrl } from '../oldplatform.js';
-import { redactContacts } from '../render/sanitise.js';
+import { descriptionHtml, redactContacts } from '../render/sanitise.js';
+import { feedHtml } from '../render/lib.js';
+import { boardOrigin } from '../formpage.js';
 
 const LIVE_SQL = `SELECT j.id, j.title, e.name AS employer, j.location, j.region, j.job_type, j.sal_min, j.sal_max,
   j.currency, j.period, j.sal_text, j.sectors_json, j.posted_at, j.closing_at, j.created_at, j.summary,
-  j.description, j.apply_mode, j.apply_url, COALESCE(pr.hide_contact, 0) AS hide_contact
+  j.description, j.apply_mode, j.apply_url, COALESCE(pr.hide_contact, 0) AS hide_contact, f.regions_json AS regions_json
   FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_promotions pr ON pr.job_id = j.id
+  LEFT JOIN job_facets f ON f.job_id = j.id
   WHERE j.site = ?1 AND ${liveWhere('j', '?2')}`;
 // Keyset pagination (#22): ?limit= (default 500, floor 1, ceiling 1000) and ?after=<job id> cursor.
 // Every page returns `next` (the last id on the page) or null at the end; callers follow it until null.
@@ -25,6 +28,22 @@ export function parsePage(q, cors) {
   const a = safeParam(raw);
   if (!a.ok) return { ok: false, res: err('invalid_cursor', 400, cors) };
   return { ok: true, limit, after: a.value };
+}
+
+/**
+ * Request 4 (multi-region): every region the job was posted to, in the order chosen. Legacy `region` stays the
+ * first one; a job without a facets row (or an empty list) falls back to its single legacy region.
+ */
+export function jobRegions(r) {
+  let v = [];
+  try {
+    v = JSON.parse(r.regions_json || '[]');
+  } catch {
+    v = [];
+  }
+  const out = [...new Set((Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && x.trim()))];
+  if (out.length) return out;
+  return r.region ? [r.region] : [];
 }
 
 function parseSectors(s) {
@@ -56,7 +75,9 @@ export function toJobsJson(r) {
     id: r.id,
     title: r.title,
     employer: r.employer || '',
-    location: r.location,
+    location: displayLocations(r.location), // B5.1: old-platform "||" lists read "A, B"; D1 keeps the raw value
+    region: r.region || '', // legacy single region (the first one chosen)
+    regions: jobRegions(r), // request 4: all regions; additive, readers of `region` are unchanged
     type: r.job_type || '',
     sal_text: r.sal_text || '',
     sectors: parseSectors(r.sectors_json),
@@ -77,9 +98,9 @@ export async function listJobs(env, site, now, cors, url) {
     const cur = await env.DB.prepare("SELECT COALESCE(posted_at, '') AS k FROM jobs WHERE id = ?1 AND site = ?2").bind(pg.after, site).first();
     if (!cur) return err('invalid_cursor', 400, cors);
     stmt = env.DB.prepare(`${LIVE_SQL} AND (${SORT} < ?4 OR (${SORT} = ?4 AND j.id > ?5)) ORDER BY ${SORT} DESC, j.id LIMIT ?3`)
-      .bind(site, today, pg.limit + 1, cur.k, pg.after);
+      .bind(site, nowIso(now), pg.limit + 1, cur.k, pg.after);
   } else {
-    stmt = env.DB.prepare(`${LIVE_SQL} ORDER BY ${SORT} DESC, j.id LIMIT ?3`).bind(site, today, pg.limit + 1);
+    stmt = env.DB.prepare(`${LIVE_SQL} ORDER BY ${SORT} DESC, j.id LIMIT ?3`).bind(site, nowIso(now), pg.limit + 1);
   }
   const { results } = await stmt.all();
   const page = results.slice(0, pg.limit);
@@ -91,7 +112,7 @@ export async function getJob(env, site, rawId, now, cors) {
   const id = safeParam(rawId);
   if (!id.ok) return err('invalid_id', 400, cors);
   if (!id.value.startsWith(`${site}:`)) return err('not_found', 404, cors);
-  const r = await env.DB.prepare(`${LIVE_SQL} AND j.id = ?3`).bind(site, todayUtc(now), id.value).first();
+  const r = await env.DB.prepare(`${LIVE_SQL} AND j.id = ?3`).bind(site, nowIso(now), id.value).first();
   if (!r) {
     // A job that was public and is now closed or past its closing date is 410 Gone (the board page says the same);
     // a draft or an unknown id stays 404, so a held job's existence is never revealed.
@@ -103,7 +124,8 @@ export async function getJob(env, site, rawId, now, cors) {
     {
       ...toJobsJson(r),
       description: shown(r, r.description),
-      description_html: shown(r, renderDescription(r.description)),
+      // GRE-5: editor-saved descriptions are HTML; sanitise them like the board page does, never escape the tags
+      description_html: shown(r, feedHtml(descriptionHtml(r.description, `${boardOrigin(env, site) || ''}/`, renderDescription))),
       ...publicApply(r),
     },
     200,
@@ -123,7 +145,7 @@ export async function exportJobs(request, env, now) {
   if (!pg.ok) return pg.res;
   const today = todayUtc(now);
   const { results } = await env.DB.prepare(`${LIVE_SQL} AND (?4 IS NULL OR j.id > ?4) ORDER BY j.id LIMIT ?3`)
-    .bind(site, today, pg.limit + 1, pg.after)
+    .bind(site, nowIso(now), pg.limit + 1, pg.after)
     .all();
   const page = results.slice(0, pg.limit);
   const next = results.length > pg.limit ? page[page.length - 1].id : null;
@@ -133,7 +155,6 @@ export async function exportJobs(request, env, now) {
     next,
     jobs: page.map((r) => ({
       ...toJobsJson(r),
-      region: r.region || '',
       sal_min: r.sal_min,
       sal_max: r.sal_max,
       cur: r.currency || '',

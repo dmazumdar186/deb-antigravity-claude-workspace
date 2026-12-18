@@ -1,0 +1,56 @@
+{
+  "backup": {
+    "bookmark": "<dry-run>",
+    "kind": "d1_time_travel_bookmark",
+    "verified": false
+  },
+  "d1_migration_level": "0013_delivery_indexes.sql",
+  "destructive_migrations": [
+    "0001_apply_mode_consent_alerts.sql"
+  ],
+  "env": "production",
+  "executed": false,
+  "finished_at": "2026-12-03T11:15:56Z",
+  "pages_deployments": {
+    "ie": "<dry-run>",
+    "uk": "<dry-run>"
+  },
+  "pending_migrations": [
+    "0001_apply_mode_consent_alerts.sql",
+    "0002_job_facets.sql",
+    "0003_classifier_feed_review_employers.sql",
+    "0004_job_alerts_newsletter.sql",
+    "0005_job_flags_featured.sql",
+    "0006_accounts.sql",
+    "0007_profile_entitlements.sql",
+    "0008_legacy_auth_suppression.sql",
+    "0009_job_history_applications.sql",
+    "0010_employer_history_folders_counters.sql",
+    "0011_employer_profiles.sql",
+    "0012_mail_events.sql",
+    "0013_delivery_indexes.sql"
+  ],
+  "previous": {
+    "d1_bookmark": "<dry-run>",
+    "first_deploy": false,
+    "pages_deployments": {
+      "ie": "<dry-run>",
+      "uk": "<dry-run>"
+    },
+    "worker_version_id": "<dry-run>"
+  },
+  "rollback": null,
+  "run_url": "",
+  "sha": "07ec63d6e43bb59aca55c59c80a30417511c59a8",
+  "smoke": {
+    "status": "not_run"
+  },
+  "staging": {
+    "admin_checks": "skipped_no_access",
+    "env": "staging-gj",
+    "smoke_mode": "full_no_access"
+  },
+  "started_at": "2026-12-03T11:15:56Z",
+  "status": "planned",
+  "worker_version_id": "<dry-run>"
+}

@@ -1,0 +1,45 @@
+{
+  "mode": "employer",
+  "host": "www.greenjobs.co.uk",
+  "email": "debanjan@prodcraft.fyi",
+  "started": "2026-12-06T10:15:11.447Z",
+  "steps": [
+    {
+      "k": "account_page",
+      "at": "2026-12-06T10:15:12.715Z",
+      "status": 200
+    },
+    {
+      "k": "link_requested",
+      "at": "2026-12-06T10:15:14.673Z",
+      "url": "https://www.greenjobs.co.uk/uk/account/",
+      "text": "Skip to content GreenJobs Jobs Sectors Salary explorer Career compass Employers IE UK Sign in Post a job ADVERTISEMENT Sign in to your account New here? Create an account. Registering a company? Regis",
+      "requested_at": "2026-12-06T10:15:14.673Z"
+    },
+    {
+      "k": "link_opened",
+      "at": "2026-12-06T10:15:34.736Z",
+      "status": 200,
+      "landed": "https://www.greenjobs.co.uk/uk/account/verify",
+      "text": "Skip to content GreenJobs Jobs Sectors Salary explorer Career compass Employers IE UK Sign in Post a job ADVERTISEMENT Sign in Press the button to finish signing in. Sign in to GreenJobs FEATURED EMPL"
+    },
+    {
+      "k": "api_employer_jobs",
+      "at": "2026-12-06T10:15:34.962Z",
+      "status": 401,
+      "n_jobs": 0,
+      "keys": [
+        "error"
+      ]
+    },
+    {
+      "k": "employer_dashboard",
+      "at": "2026-12-06T10:15:35.402Z",
+      "status": 200,
+      "url": "https://www.greenjobs.co.uk/uk/account/",
+      "text": "Skip to content GreenJobs Jobs Sectors Salary explorer Career compass Employers IE UK Sign in Post a job ADVERTISEMENT Sign in to your account New here? Create an account. Registering a company? Regis"
+    }
+  ],
+  "pass": false,
+  "finished": "2026-12-06T10:15:35.403Z"
+}

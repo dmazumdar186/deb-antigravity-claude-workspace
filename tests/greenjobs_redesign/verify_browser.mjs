@@ -139,7 +139,7 @@ try {
     check(hits.length > 0 && hits.length <= 6, `${path}: fit returns ${hits.length} hits`);
     check(hits.some((x) => /ecolog/i.test(x.t)) && hits.some((x) => /dublin/i.test(x.s)), `${path}: "ecologist dublin" → ecology roles in Dublin (${hits[0].t} — ${hits[0].s})`);
     check(await page.$eval('[data-fit-out]', (o) => !!o.querySelector('.fit__strip') && !!o.querySelector('.fit__map svg') && !!o.querySelector('.fit__caveat')), `${path}: salary strip, mini map and caveat rendered`);
-    check(await page.evaluate(() => location.hash.startsWith('#fit=')), `${path}: result is in the URL hash (${await page.evaluate(() => location.hash)})`);
+    check(await page.evaluate(() => location.hash === '' && location.search === ''), `${path}: typed result writes nothing to the URL (hash "${await page.evaluate(() => location.hash)}")`);
     check(await page.$eval('[data-fit-out] .hit mark', (m) => /ecolog/i.test(m.textContent)), `${path}: matched term highlighted`);
     await page.fill('#fit-q', 'zzzz qqqq');
     await page.waitForSelector('[data-fit-out] .fit__none', { timeout: 3000 });
@@ -161,7 +161,8 @@ try {
   const board = await (await fetch(base + 'ie/jobs/index.html')).text();
   const data = JSON.parse(board.match(/id="gj-data">(.*?)<\/script>/s)[1]);
   const withSal = data.jobs.find((j) => j.sal_min != null && j.sal_max != null);
-  const noSal = data.jobs.find((j) => j.sal_min == null && j.sal_max == null);
+  // F30: a salary given only as text is published, so it never gets the "hasn't published" line
+  const noSal = data.jobs.find((j) => j.sal_min == null && j.sal_max == null && !String(j.sal_text || '').trim());
   const jp = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await jp.goto(base + 'ie/jobs/' + withSal.href, { waitUntil: 'load' });
   check(await jp.$eval('.sits', (s) => !!s.querySelector('.sits__svg') && s.querySelectorAll('.sits__mark[tabindex="0"]').length > 0 && !!s.querySelector('.sits__table table')), `job ${withSal.id}: salary strip with focusable marks and a table`);

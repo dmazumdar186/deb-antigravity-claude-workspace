@@ -1,0 +1,48 @@
+{
+  "steps": [
+    {
+      "k": "link_requested",
+      "at": "2026-12-04T17:02:38.204Z",
+      "text": "Sign in to your account New here? Create an account. Registering a company? Register your company. GreenJobs has moved to a new site. Used the old site? Your candidate or employer account moved with you. Enter the email address of your account (not a username) and we will email you a sign-in link. I"
+    },
+    {
+      "k": "link_opened",
+      "at": "2026-12-04T17:02:53.073Z",
+      "url": "https://www.greenjobs.co.uk/uk/account/verify",
+      "text": "Skip to content GreenJobs Jobs Sectors Salary explorer Career compass Employers IE UK Sign in Post a job ADVERTISEMENT Sign in Press the button to finish signing in. Sign in to GreenJobs We use essential storage, and with your OK Google Analytics to see which pages help. Nothing analytics-related lo"
+    },
+    {
+      "k": "confirmed",
+      "at": "2026-12-04T17:03:02.862Z",
+      "url": "https://www.greenjobs.co.uk/uk/account/"
+    },
+    {
+      "k": "apps_list",
+      "at": "2026-12-04T17:03:05.144Z",
+      "url": "https://www.greenjobs.co.uk/employer/applications/",
+      "text": "Your jobs and applicants Site uk · signed in as debanjan@prodcraft.fyi · Post and manage jobs · Applicants Job Employer Reference Status Posted Closing Applicants ZZ TEST – please ignore ZZ Test – GreenJobs QA Live 2026-12-04 2026-12-05 1 applicant ZZ TEST – please ignore ZZ Test – GreenJobs QA Closed 2026-12-04 2026-12-05 1 applicant ZZ TEST staff-posted – please ignore ZZ Test – GreenJobs QA Closed 2026-12-04 2026-12-05 0 ZZ TEST – please ignore ZZ Test – GreenJobs QA Closed 2026-12-04 2026-12-05 0"
+    },
+    {
+      "k": "job_apps",
+      "at": "2026-12-04T17:03:07.318Z",
+      "url": "https://www.greenjobs.co.uk/employer/applications/?job=uk%3Agj%3A9599bf0d-1d84-4c4e-9080-60f3ed887880",
+      "text": "ZZ Test – GreenJobs QA · 1 applicant Name Email Applied Files Cover note and answers GreenJobs QA debanjan@prodcraft.fyi 2026-12-04 Download CV All your jobs"
+    },
+    {
+      "k": "downloaded",
+      "at": "2026-12-04T17:03:10.286Z",
+      "i": 0,
+      "name": "cv.docx",
+      "href": "/api/employer/applications/uk%3Aapply%3A1b92dd33-86c3-4774-9d75-77e89a5ec193/files/0"
+    }
+  ],
+  "file_responses": [
+    {
+      "status": 200,
+      "url": "/api/employer/applications/uk%3Aapply%3A1b92dd33-86c3-4774-9d75-77e89a5ec193/files/0",
+      "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "content_disposition": "attachment; filename=\"cv.docx\"",
+      "content_length": "36664"
+    }
+  ]
+}

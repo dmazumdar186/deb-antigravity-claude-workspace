@@ -94,9 +94,12 @@ def test_sector_domains_forward_to_sector_pages(built):
     )
     assert (
         items["windjobsuk.com/"]["target_url"]
-        == "https://www.greenjobs.co.uk/uk/jobs/?sector=Wind%20energy"
+        == "https://www.greenjobs.co.uk/uk/jobs/?board=windjobs&sector=Wind%20energy"
     )
-    assert items["ecologyjobsuk.com/"]["target_url"] == "https://www.greenjobs.co.uk/uk/ecology-jobs-uk/"
+    # 3 Dec switch: landing pages are a build-time snapshot; every sector domain forwards to the LIVE board
+    assert items["ecologyjobsuk.com/"]["target_url"] == (
+        "https://www.greenjobs.co.uk/uk/jobs/?board=ecologyjobs&sector=Ecology%2C%20nature%20recovery%20%26%20biodiversity")
+    assert not any("-jobs-uk/" in items[d + "/"]["target_url"] for d in C.SECTOR_DOMAINS)
 
 
 def test_bulk_list_has_no_query_strings_and_worker_takes_them(built):
@@ -141,9 +144,10 @@ def test_facets_map_with_build_site_vocabulary():
 
 def test_coverage_report_counts_and_lists_leftovers(built):
     _, cov = built
-    # + the 13 account/contact/concern URLs not in redirect_map.json, the 3 CMS URLs it lacks (privacy, terms, cookie
+    # + the 14 account/contact/concern/advertising-form URLs not in redirect_map.json (B5 added
+    # /recruiter-zone-advertising-form.asp), the 3 CMS URLs it lacks (privacy, terms, cookie
     # policy; about + testimonials are recorded) and the live-only URLs (LIVE_EXTRA: /featured-jobs/, JobResults.asp ...)
-    assert cov["old_urls"] == 1206 + 2 * 13 + 2 * 3 + 2 * len(R.LIVE_EXTRA)
+    assert cov["old_urls"] == 1206 + 2 * 14 + 2 * 3 + 2 * len(R.LIVE_EXTRA)
     assert 0 < cov["specific_match_pct"] <= 100
     for l in cov["leftovers"]:
         assert l["target"] in {

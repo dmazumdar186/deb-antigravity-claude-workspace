@@ -9,7 +9,7 @@
 // A decision sets jobs.sectors_json AND job_facets.sectors_json (what the boards render) in one batch. A decided review
 // is final (a replay answers already_decided); a closed job is never taken live (409).
 
-import { CONSOLE_CSP, SECURITY_HEADERS, err, json, nowIso } from '../util.js';
+import { CONSOLE_CSP, SECURITY_HEADERS, displayLocations, err, json, nowIso } from '../util.js';
 import { cleanText, escapeHtml } from '../validate.js';
 import * as Q from '../sql_0003.js';
 import { TAXONOMY } from '../render/lib.js';
@@ -51,7 +51,7 @@ export async function listReview(ctx) {
   const more = results.length > limit;
   return json({
     items: results.slice(0, limit).map((r) => ({
-      job_id: r.job_id, title: r.title, employer: r.employer || '', location: r.location, source: r.source,
+      job_id: r.job_id, title: r.title, employer: r.employer || '', location: displayLocations(r.location), source: r.source,
       job_status: r.job_status, reason: r.reason, suggested: parseList(r.suggested_json), confidence: r.confidence,
       hold: r.hold === 1, status: r.status, decided_by: r.decided_by, decided: r.decided_sectors_json ? parseList(r.decided_sectors_json) : null,
     })),

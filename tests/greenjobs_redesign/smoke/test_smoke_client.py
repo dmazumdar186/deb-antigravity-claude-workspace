@@ -73,6 +73,7 @@ class MockGreenJobs:
         asset_url="/css/styles.css",
         worker_copy=False,
         static_job_page=False,
+        list_status=200,
     ):
         self.static_job_page = static_job_page  # GAP 1: True = the board host serves the static Pages copy
         self.worker_copy = worker_copy  # eye r3 R3-2: True = the old Worker that rendered its own job page copy
@@ -100,6 +101,8 @@ class MockGreenJobs:
         self.applications: set[str] = set()
         self.requests: list[tuple[str, str]] = []
         self.idem: dict[str, str] = {}
+        self.list_calls: list[str] = []
+        self.list_status = list_status
         # the same rule source the smoke samples from; offline (the mock board serves no data/jobs.json)
         probe = smoke.Smoke(cfg, "staging", "full", "0" * 40, transport=lambda *a: smoke.Resp(404, {}))
         self.redirects = {site: dict(probe.redirect_rules(site)) for site in ("ie", "uk")}
@@ -131,6 +134,14 @@ class MockGreenJobs:
         path, q = u.path, parse_qs(u.query)
         if re.fullmatch(r"/(ie|uk)/account(/.*)?", path):
             return self.account(method, path, headers, body)
+        if path == "/api/admin/jobs" and method == "GET":  # console list (admin_list_concurrency), any admin host
+            self.list_calls.append(u.hostname)
+            if headers.get("CF-Access-Client-Id") != "cid" or headers.get("CF-Access-Client-Secret") != "csec":
+                return self.r(401, {"error": "unauthenticated"})
+            if self.list_status != 200:
+                return self.r(self.list_status, {"error": "internal"})
+            assert parse_qs(u.query, keep_blank_values=True) == {"limit": ["50"], "offset": ["0"], "q": [""], "status": [""], "employer": [""]}
+            return self.r(200, {"jobs": [], "next_offset": None, "offset": 0, "limit": 50, "total": 0})
         if (
             u.hostname.endswith("pages.dev")
             or u.hostname in ("greenjobs.ie", "greenjobs.co.uk")
@@ -212,6 +223,8 @@ class MockGreenJobs:
             jm and jm.group(2) in self.jobs
         ):  # production: the Worker route on the board host (staging: the board proxy)
             return self.job_page(jm.group(2))
+        if jm and path not in redirects.values():  # no such job: the Worker answers 404 (production, 4 Dec)
+            return self.r(404, "<html>404</html>")
         if path.startswith(("/ie/", "/uk/")):
             return self.r(200, "<html><body>board</body></html>")
         return self.r(404, "<html>404</html>")
@@ -294,6 +307,8 @@ class MockGreenJobs:
             j = self.jobs[jid]
             if j["mode"] == "link":
                 return self.r(409, {"error": "apply_externally"})
+            if b'name="cv"; filename=' not in body:  # CV required (operator 4 Dec)
+                return self.r(400, {"error": "cv_required", "fields": ["cv"]})
             if jid in self.applications:
                 return self.r(200, {"ok": True, "status": "already_received"})
             self.applications.add(jid)
@@ -306,6 +321,8 @@ class MockGreenJobs:
                 or headers.get("CF-Access-Client-Secret") != "csec"
             ):
                 return self.r(401, {"error": "unauthenticated"})
+            if path == "/api/admin/signups.csv":
+                return self.r(403, {"error": "forbidden"})  # staff only: the Worker refuses every service token
             if headers.get("Origin") != f"{u.scheme}://{u.netloc}" or not headers.get(
                 "Idempotency-Key"
             ):
@@ -399,6 +416,7 @@ def test_full_staging_pass(cfg):
         "redirects[ie]",
         "redirects[uk]",
         "export_auth",
+        "signups_export_staff_only",
         "admin_create[email]",
         "job_visible[link]",
         "apply[link]",
@@ -519,24 +537,58 @@ def test_network_error_is_a_failed_check_not_a_crash(cfg):
 def test_staging_full_without_access_token_fails(cfg):
     _res, by, mock, _ = run(cfg, secrets={"build_token": "bt"})
     assert by["write_flow"]["status"] == "fail"
-    assert not any(m == "POST" and "/api/alerts" not in u for m, u in mock.requests)  # the public alert sign-up needs no token
+    # the public alert sign-up needs no token; the erase probe is anonymous (negative check, never authenticates)
+    assert not any(m == "POST" and "/api/alerts" not in u and smoke.ERASE_PATH not in u for m, u in mock.requests)
 
 
 def test_production_read_only_writes_nothing(cfg):
+    cfg["envs"]["production"].pop("smoke_origins", None)  # the mock serves one origin per site
     res, by, mock, _ = run(cfg, env="production", mode="read_only", secrets={})
-    assert not any(m != "GET" for m, _ in mock.requests)
+    # the only non-GET is the anonymous erase-route refusal probe (no credentials, so it cannot write)
+    assert not any(m != "GET" and smoke.ERASE_PATH not in u for m, u in mock.requests)
     assert by["export_auth"]["status"] == "skip"
     assert by["health[uk]"]["status"] == "pass"
     assert res["status"] == "pass", failed(res)
 
 
 def test_production_canary_is_hidden_and_closed(cfg):
+    cfg["envs"]["production"].pop("smoke_origins", None)  # the mock serves one origin per site
     res, by, mock, _ = run(cfg, env="production", mode="read_only", canary=True)
     assert res["status"] == "pass", failed(res)
     canary = [j for k, j in mock.jobs.items() if k.startswith("ie:smoke-")]
     assert len(canary) == 1 and canary[0]["status"] == "closed"
     assert by["canary_hidden"]["status"] == "pass"
     assert not any(m == "POST" and "/api/apply" in u for m, u in mock.requests)
+
+
+def _apex_smoke(cfg, answer):
+    s = smoke.Smoke(cfg, "production", "read_only", SHA, transport=lambda m, u, h, b: answer(u))
+    s.check_apex_redirect()
+    return {c["name"]: c for c in s.checks}
+
+
+def test_production_smoke_probes_www_and_keeps_the_apex_301_tested(cfg):
+    pr = cfg["envs"]["production"]
+    assert pr["board_urls"]["ie"] == "https://greenjobs.ie"  # build canonical unchanged
+    s = smoke.Smoke(cfg, "production", "read_only", SHA)
+    assert dict(s.sites("board_urls")) == {"ie": "https://www.greenjobs.ie", "uk": "https://www.greenjobs.co.uk"}
+    assert dict(s.sites("worker_urls")) == {"ie": "https://www.greenjobs.ie", "uk": "https://www.greenjobs.co.uk"}
+
+    def good(u):
+        host, path = u.split("/", 3)[2], "/" + u.split("/", 3)[3]
+        return smoke.Resp(301, {"location": f"https://www.{host}{path}"})
+
+    by = _apex_smoke(cfg, good)
+    assert len(by) == 4 and all(c["status"] == "pass" for c in by.values())
+    by = _apex_smoke(cfg, lambda u: smoke.Resp(200, {}))
+    assert all(c["status"] == "fail" for c in by.values())
+    by = _apex_smoke(cfg, lambda u: smoke.Resp(301, {"location": "https://www.greenjobs.ie/"}))
+    assert by["apex_redirect[board_urls:ie]"]["status"] == "fail"  # path dropped
+
+
+def test_apex_check_is_silent_without_smoke_origins(cfg):
+    cfg["envs"]["production"].pop("smoke_origins", None)
+    assert _apex_smoke(cfg, lambda u: smoke.Resp(200, {})) == {}
 
 
 def test_full_mode_never_runs_on_production(cfg):
@@ -630,6 +682,8 @@ def test_alert_signup_is_not_run_on_production(cfg):
     "https://jobs.strategiesuk.net/apply?id=1",
     "https://www.greenjobs.ie/browse-jobs/acme",
 ])
+
+
 def test_old_platform_link_on_a_page_fails(cfg, link):
     res, by, _, _ = run(cfg, old_link=link)
     assert "no_old_platform_links[ie]" in failed(res), by["no_old_platform_links[ie]"]
@@ -808,8 +862,10 @@ def test_r3_2_worker_job_page_must_redirect_to_the_board(cfg):
 def test_r3_1_browser_smoke_applies_once_with_a_pdf_cv(cfg, fake_browser):
     res, by, *_ = run(cfg)
     assert res["status"] == "pass", failed(res)
-    cv = [t for t in fake_browser.specs[0]["tasks"] if t.get("cv")]
+    # CV required (4 Dec): every browser apply attaches the PDF; the IE run keeps its own per-sha CV address
+    cv = [t for t in fake_browser.specs[0]["tasks"] if t.get("cv") and t["name"].startswith("browser_apply_cv")]
     assert [t["name"] for t in cv] == ["browser_apply_cv[ie]"]
+    assert all(t.get("cv") for t in fake_browser.specs[0]["tasks"] if t["kind"] == "apply")
     assert cv[0]["email"] == f"smoke-browser-cv-ie-{SHA[:12]}@example.com"
     assert cv[0]["expect_post"] == cfg["envs"]["staging"]["board_urls"]["ie"] + "/api/apply"
     assert by["browser_apply_cv[ie]"]["status"] == "pass"
@@ -871,3 +927,113 @@ def test_r3_1_browser_smoke_script_attaches_the_pdf(tmp_path):
         assert b'filename="smoke-cv.pdf"' in seen[0]
     finally:
         srv.shutdown()
+
+
+class _R:
+    def __init__(self, status, body):
+        self.status, self._body, self.headers = status, body, {}
+
+    def json(self):
+        return self._body
+
+
+def test_live_api_board_job_ids_come_from_the_paginated_jobs_api(cfg):
+    """3 Dec switch: with live_api the board serves D1's LIVE jobs, so a legacy URL of a job closed since the
+    static snapshot must be expected to go to the list (snapshot jobs.json still listed 11493410)."""
+    s = smoke.Smoke(cfg, "staging", "full", SHA)
+    s.ec = dict(s.ec, live_api=True, redirect_ids_from_live_api=True)
+    calls = []
+
+    def get(url, headers=None):
+        calls.append(url)
+        if "/data/jobs.json" in url:
+            return _R(200, {"jobs": [{"id": "11493410"}]})  # stale snapshot: must NOT be used
+        if "after=p2" in url:
+            return _R(200, {"jobs": [{"id": "ie:strat:3"}], "next": None})
+        return _R(200, {"jobs": [{"id": "ie:strat:1"}, {"id": "ie:strat:2"}], "next": "p2"})
+
+    s.get = get
+    assert s.board_job_ids("ie") == {"1", "2", "3"}
+    assert not any("/data/jobs.json" in u for u in calls) and len(calls) == 2
+
+
+def test_live_api_board_job_ids_unreadable_api_is_none(cfg):
+    s = smoke.Smoke(cfg, "staging", "full", SHA)
+    s.ec = dict(s.ec, live_api=True, redirect_ids_from_live_api=True)
+    s.get = lambda url, headers=None: _R(503, None)
+    assert s.board_job_ids("ie") is None
+
+
+def test_legacy_job_redirect_rules(cfg):
+    """Operator 4 Dec: a legacy job URL passes on 301 -> its own page answering 200, or 301 -> /{site}/jobs/ when the
+    job is not live (page 410 / 404, or closing date passed). Anything else fails."""
+    jobs = {"jobs": [{"id": "111", "closing": "2026-11-01"}, {"id": "222", "closing": "2999-01-01"}]}
+    pages = {"111": 200, "222": 200, "333": 410, "444": 404, "555": 200}
+
+    def answer(u):
+        if u.endswith("/ie/data/jobs.json"):
+            return smoke.Resp(200, {}, json.dumps(jobs).encode())
+        m = re.search(r"/ie/jobs/(\d+)/$", u)
+        return smoke.Resp(pages[m.group(1)] if m else 200, {})
+
+    s = smoke.Smoke(cfg, "production", "read_only", SHA, transport=lambda m, u, h, b: answer(u))
+    base = "https://www.greenjobs.ie"
+    p = lambda jid, got, st=301: s.job_redirect_problem("ie", base, jid, st, got)  # noqa: E731
+    assert p("222", "/ie/jobs/222/") == ""            # live job -> its own page, 200
+    assert p("555", "/ie/jobs/555/") == ""
+    assert p("111", "/ie/jobs/") == ""                # closing date passed -> list
+    assert p("333", "/ie/jobs/") == ""                # page 410 -> list
+    assert p("444", "/ie/jobs/") == ""                # no such job (404) -> list
+    assert "live job sent to the list" in p("222", "/ie/jobs/")
+    assert "want 200" in p("333", "/ie/jobs/333/")    # own page but closed (410)
+    assert "want 301" in p("222", "/ie/jobs/222/", 302)
+    assert "neither" in p("222", "/ie/")
+
+
+def _edge(cfg, old_reads):
+    """A fake edge that serves the OLD build's dashboard (one extra live job) for `old_reads` reads, then the new one."""
+    clock = Clock()
+    mock = MockGreenJobs(cfg, clock)
+    seen = {"n": 0}
+
+    def transport(method, url, headers, body):
+        resp = mock(method, url, headers, body)
+        if method == "GET" and urlsplit(url).path == "/api/stats":
+            seen["stats"] = True  # stats_parity reads /api/stats, then the pages: count only its dashboard reads
+        if method == "GET" and urlsplit(url).path == "/ie/dashboard/" and seen.get("stats"):
+            seen["n"] += 1
+            if old_reads is None or seen["n"] <= old_reads:
+                n = len(mock.live_ids())
+                resp = smoke.Resp(200, resp.headers, resp.body.replace(f'data-stat="kpis.live">{n}<'.encode(), f'data-stat="kpis.live">{n + 1}<'.encode()))
+        return resp
+
+    s = smoke.Smoke(cfg, "staging", "full", SHA, transport=transport, secrets=dict(SECRETS), sleep=clock.sleep, clock=clock.now)
+    res = s.run()
+    return {c["name"]: c for c in res["checks"]}, clock
+
+
+def test_stats_parity_retries_while_the_edge_still_serves_the_old_build(cfg):
+    by, clock = _edge(cfg, old_reads=2)  # stats_parity attempts 1-2 see the old build, attempt 3 the new one
+    c = by["stats_parity[ie]"]
+    assert c["status"] == "pass", c
+    assert c["detail"].startswith("attempt 1: differs, attempt 2: differs, attempt 3: pass;"), c
+
+
+def test_stats_parity_fails_after_3_attempts_on_a_stale_edge(cfg):
+    by, _ = _edge(cfg, old_reads=None)
+    c = by["stats_parity[ie]"]
+    assert c["status"] == "fail" and c["detail"].startswith("attempt 1: differs, attempt 2: differs, attempt 3: differs;"), c
+    assert "kpis.live" in c["detail"]
+    assert smoke.STATS_PARITY_ATTEMPTS == 3 and smoke.STATS_PARITY_WAIT_S == 20
+
+
+def test_admin_list_concurrency_hits_both_boards_x5(cfg):
+    _, by, mock, _ = run(cfg)
+    assert by["admin_list_concurrency"]["status"] == "pass", by["admin_list_concurrency"]
+    assert sorted(set(mock.list_calls)) == ["greenjobs-stg-ie.pages.dev", "greenjobs-stg-uk.pages.dev"]
+    assert len(mock.list_calls) == 10
+
+
+def test_admin_list_concurrency_fails_on_any_500(cfg):
+    _, by, _, _ = run(cfg, list_status=500)
+    assert by["admin_list_concurrency"]["status"] == "fail" and "not 200" in by["admin_list_concurrency"]["detail"]

@@ -1,0 +1,20 @@
+cloudflare token source: CLOUDFLARE_API_TOKEN
+www.greenjobs.ie: now CNAME www-greenjobs-ie.cname.strategiesuk.net proxied=False ttl=300
+flip-time greenjobs.ie: 2026-12-03T10:10:09Z
+  ok: PUT www.greenjobs.ie -> CNAME greenjobs-ie.pages.dev proxied
+greenjobs.ie: now A 212.250.3.80 proxied=False ttl=300
+  ok: PUT greenjobs.ie -> CNAME greenjobs-ie.pages.dev proxied
+greenjobs.ie: writes planned: 2
+  read-back www.greenjobs.ie: ok (1 web record(s))
+  read-back greenjobs.ie: ok (1 web record(s))
+  read-back other records (MX/TXT/mail/send/alerts/...): unchanged (73)
+www.greenjobs.co.uk: now CNAME www-greenjobs-co-uk.cname.strategiesuk.net proxied=False ttl=300
+flip-time greenjobs.co.uk: 2026-12-03T10:10:12Z
+  ok: PUT www.greenjobs.co.uk -> CNAME greenjobs-uk.pages.dev proxied
+greenjobs.co.uk: now A 212.250.3.80 proxied=False ttl=300
+  ok: PUT greenjobs.co.uk -> CNAME greenjobs-uk.pages.dev proxied
+greenjobs.co.uk: writes planned: 2
+  read-back www.greenjobs.co.uk: ok (1 web record(s))
+  read-back greenjobs.co.uk: ok (1 web record(s))
+  read-back other records (MX/TXT/mail/send/alerts/...): unchanged (16)
+spend: 0.00

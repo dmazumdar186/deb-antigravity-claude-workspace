@@ -9,7 +9,12 @@ description: Black-box checks of a deployed GreenJobs environment over HTTPS. Re
     build-export auth, and REAL-BROWSER checks (browser_smoke.mjs, Playwright Chromium): on staging the on-page
     apply form of one email-apply job per board is filled and submitted and must show the success message from the
     edition's API base; on every env a link-apply button must point at the employer's URL and the boards must not
-    overflow at 360-430 px (a browser that cannot start fails the gate). Write checks (staging `full` mode only): create an email-mode and a link-mode job
+    overflow at 360-430 px (a browser that cannot start fails the gate). Console-list load (staging `full`, 6 Dec P0
+    class): GET /api/admin/jobs with the console's exact query on IE and UK at the same moment, x rounds (default 5)
+    concurrently, with the service token; every answer must be 200 and the whole burst must finish inside the budget
+    (environments.json smoke.admin_list_concurrency); in full_no_access it is SKIPPED (no token). Erase-route guard (every
+    mode): an anonymous preview POST to /api/admin/candidates/erase naming nobody must be refused (401/403/Access login;
+    404 = absent), and in `full` the service token must get 403 (staff only); nothing it sends can reach apply. Write checks (staging `full` mode only): create an email-mode and a link-mode job
     through the admin API with the staging Access service token, poll until public (<= 15 min), apply
     in both modes (DRY_RUN, synthetic applicant, no CV), close both, expect the closed status (410).
     Production `read_only` mode writes nothing unless --canary: one hidden draft job, closed at once,
@@ -29,9 +34,12 @@ outputs: JSON {env, mode, sha, status, checks:[{name,status,detail}]} to --out a
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
+import base64
 import html as html_lib
 import http.client
 import json
+import os
 import random
 import re
 import subprocess
@@ -48,6 +56,9 @@ from urllib.parse import urljoin, urlsplit
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
+# Tooling/payload separation (15 Dec): oracles that come from the release payload (redirect rules, build_site) are read
+# from the checkout of the deployed sha when the workflow sets GREENJOBS_PAYLOAD_DIR; this file itself is main's copy.
+PAYLOAD = Path(os.environ["GREENJOBS_PAYLOAD_DIR"]).resolve() if os.environ.get("GREENJOBS_PAYLOAD_DIR") else ROOT
 # pages whose data-stat figures are compared with /api/stats (home, KPI dashboard, jobs page: intro + quick match)
 STAT_PAGES = ("board_home", "board_dashboard", "board_list")
 # pages scanned for links into the retired platform (eye review M3), per board, plus a sample of job pages
@@ -59,9 +70,22 @@ ALERT_SMOKE_EMAIL = "smoke-alerts@example.com"
 # tests/greenjobs_redesign/fixtures/strategies/accounts_smoke/ (REAL header row, fake person on example.com)
 ACCOUNT_SMOKE_EMAIL = "smoke-account@example.com"
 ACCOUNT_SMOKE_LINK = "/api/admin/accounts/smoke-link"
+# staff-only sign-ups CSV (member data): every smoke credential must be refused, never served
+SIGNUPS_EXPORT = "/api/admin/signups.csv"
+# staff-only candidate erasure (release 4b26384, platform_worker src/accounts/erase.js): negative probes only. The body
+# names nobody (an .invalid address), is a preview and never carries a confirm_token, so the HMAC gate stops it even if
+# every auth layer failed open. The anonymous probe also sends no Origin / Idempotency-Key. Never point it at a person.
+ERASE_PATH = "/api/admin/candidates/erase"
+ERASE_PROBE_BODY = {"email": "smoke-nobody@invalid.example", "mode": "preview"}
+ERASE_ANON_REFUSED = (401, 403)
+ERASE_STAFF_ERROR = "forbidden"  # platform_worker util.js err(code, status) -> {"error": code}; the staff gate's code
+
 # environments.json access kinds without a service token (release.py NO_ACCESS_KINDS): smoke runs full_no_access, whose
 # fail-closed probes hit worker_urls only; "board_otp" puts a human-only Access app on the board hosts, never there.
 NO_ACCESS_KINDS = ("none", "board_otp")
+# access kinds whose service-token Access sits on the BOARD hosts only (release.py SERVICE_TOKEN_KINDS): the write flow's
+# admin calls go through the board host there; ProdCraft staging ("prodcraft") keeps them on its Worker host.
+BOARD_ACCESS_KINDS = ("board_service_token",)
 SMOKE_PDF = b"%PDF-1.4\n% GreenJobs staging smoke CV (synthetic)\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 # real-browser checks (deploy/browser_smoke.mjs, eye review r2 N1): the on-page apply form per edition, a link-apply
 # button, phone-width overflow. Fixed applicant per edition: a re-run converges on one application row (DRY_RUN).
@@ -119,6 +143,7 @@ class Resp:
             return None
 
     @property
+
     def text(self) -> str:
         return self.body.decode("utf-8", errors="replace")
 
@@ -137,6 +162,7 @@ def _stat_lookup(stats: Any, path: str) -> tuple[bool, Any]:
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
+
     def redirect_request(
         self, *a: Any, **k: Any
     ) -> None:  # never follow: redirects are asserted, not trusted
@@ -172,6 +198,19 @@ def urllib_transport(
         )
 
 
+STATS_PARITY_ATTEMPTS = 3  # operator 4 Dec: stats_parity retried, 20 s apart (edge propagation after a Pages deploy)
+STATS_PARITY_WAIT_S = 20
+
+
+def forged_access_jwt() -> str:
+    """An unsigned, well-formed JWT (RS256 header, smoke@example.com claim, junk signature) the admin API must refuse.
+    Built at run time so no token-shaped literal sits in source (SAST detected-jwt-token)."""
+    def seg(obj: dict) -> str:
+        return base64.urlsafe_b64encode(json.dumps(obj, separators=(",", ":")).encode()).decode().rstrip("=")
+
+    return f"{seg({'alg': 'RS256'})}.{seg({'email': 'smoke@example.com'})}.AAAA"
+
+
 @dataclass
 class Smoke:
     cfg: dict[str, Any]
@@ -194,6 +233,7 @@ class Smoke:
         self.paths = self.sc["paths"]
 
     # -- helpers
+
     def rec(self, name: str, ok: bool | None, detail: str = "") -> bool:
         status = "skip" if ok is None else ("pass" if ok else "fail")
         self.checks.append({"name": name, "status": status, "detail": detail[:300]})
@@ -226,7 +266,29 @@ class Smoke:
         return self.paths[key].format(**kw)
 
     def sites(self, group: str) -> list[tuple[str, str]]:
-        return [(s, u.rstrip("/")) for s, u in sorted(self.ec[group].items())]
+        # smoke_origins (production, 4 Dec): the apex hosts 301 to www since the cutover, so the smoke probes the
+        # origins users land on; board_urls / worker_urls stay the build's canonical config (release.py)
+        urls = (self.ec.get("smoke_origins") or {}).get(group) or self.ec[group]
+        return [(s, u.rstrip("/")) for s, u in sorted(urls.items())]
+
+    def check_apex_redirect(self) -> None:
+        """With smoke_origins: every configured board/worker origin that differs from its smoke origin must answer
+        301 to the smoke origin, path kept (apex -> www stays tested, not dropped)."""
+        so = self.ec.get("smoke_origins") or {}
+        for group in ("board_urls", "worker_urls"):
+            for site, cfg_url in sorted((self.ec.get(group) or {}).items()):
+                want = ((so.get(group) or {}).get(site) or "").rstrip("/")
+                base = cfg_url.rstrip("/")
+                if not want or want == base:
+                    continue
+                path = f"/{site}/"
+                r = self.get(base + path)
+                loc = r.headers.get("location", "")
+                self.rec(
+                    f"apex_redirect[{group}:{site}]",
+                    r.status == 301 and loc == want + path,
+                    f"{base}{path} -> {r.status} {loc or '(no location)'}; want 301 {want}{path}",
+                )
 
     def access_headers(self) -> dict[str, str] | None:
         cid, sec = self.secrets.get("access_client_id"), self.secrets.get(
@@ -239,6 +301,7 @@ class Smoke:
         )
 
     # -- read checks
+
     def check_health(self) -> None:
         for site, base in self.sites("worker_urls"):
             if not base:
@@ -284,30 +347,39 @@ class Smoke:
                 continue
             n, detail = self.list_all_jobs(base, boards[site])
             self.rec(f"jobs_api[{site}]", n is not None, detail)
-            r = self.get(base + self.p("stats_api"), {"Origin": boards[site]})
-            stats = r.json() if r.status == 200 else None
-            live = (
-                stats.get(self.sc["stats_live_key"])
-                if isinstance(stats, dict)
-                else None
-            )
-            if n is None or not isinstance(live, int):
-                self.rec(
-                    f"stats_parity[{site}]",
-                    False,
-                    f"stats HTTP {r.status}, {self.sc['stats_live_key']}={live!r}, list={n}",
-                )
-                continue
-            ok, detail = live == n, f"stats {live} vs list {n}"
-            compared, bad = self.compare_figures(boards[site], site, stats)
-            if bad:
-                ok, detail = False, f"{detail}; {'; '.join(bad[:3])}"
-            if not compared:
-                ok = False
-                detail += "; figures compared: none (no data-stat markers on home, dashboard or jobs page): FAIL"
-            else:
-                detail += f"; figures compared: {compared} ({len(bad)} differ)"
-            self.rec(f"stats_parity[{site}]", ok, detail)
+            # operator 4 Dec: an edge still serving the previous build right after a deploy is retried, not failed at
+            # once: up to STATS_PARITY_ATTEMPTS reads, STATS_PARITY_WAIT_S apart, each attempt logged in the detail
+            attempts: list[str] = []
+            for i in range(STATS_PARITY_ATTEMPTS):
+                ok, detail = self.stats_parity_once(base, boards[site], site, n)
+                attempts.append(f"attempt {i + 1}: {'pass' if ok else 'differs'}")
+                print(f"  stats_parity[{site}] attempt {i + 1}/{STATS_PARITY_ATTEMPTS}: {'pass' if ok else 'differs'}")
+                if ok or i == STATS_PARITY_ATTEMPTS - 1:
+                    break
+                self.sleep(STATS_PARITY_WAIT_S)
+            self.rec(f"stats_parity[{site}]", ok, (detail if len(attempts) == 1 else ", ".join(attempts) + f"; {detail}"))
+
+    def stats_parity_once(self, base: str, board: str, site: str, n: int | None) -> tuple[bool, str]:
+        """One read of /api/stats against the job list count and every data-stat figure on the board pages."""
+        r = self.get(base + self.p("stats_api"), {"Origin": board})
+        stats = r.json() if r.status == 200 else None
+        live = (
+            stats.get(self.sc["stats_live_key"])
+            if isinstance(stats, dict)
+            else None
+        )
+        if n is None or not isinstance(live, int):
+            return False, f"stats HTTP {r.status}, {self.sc['stats_live_key']}={live!r}, list={n}"
+        ok, detail = live == n, f"stats {live} vs list {n}"
+        compared, bad = self.compare_figures(board, site, stats)
+        if bad:
+            ok, detail = False, f"{detail}; {'; '.join(bad[:3])}"
+        if not compared:
+            ok = False
+            detail += "; figures compared: none (no data-stat markers on home, dashboard or jobs page): FAIL"
+        else:
+            detail += f"; figures compared: {compared} ({len(bad)} differ)"
+        return ok, detail
 
     def compare_figures(self, board: str, site: str, stats: dict[str, Any]) -> tuple[int, list[str]]:
         """Every data-stat figure slot on the board's home page, KPI dashboard and jobs page against /api/stats: the key is a
@@ -514,7 +586,7 @@ class Smoke:
             post_base = board if self.proxied(site) else base
             if self.ec.get("require_dry_run"):
                 if email:
-                    tasks.append({"kind": "apply", "name": f"browser_apply[{site}]", "url": email["url"],
+                    tasks.append({"kind": "apply", "name": f"browser_apply[{site}]", "url": email["url"], "cv": True,
                                   "expect_post": f"{post_base}{self.p('apply_api')}", "email": BROWSER_APPLY_EMAIL.format(site=site)})
                 else:
                     self.rec(f"browser_apply[{site}]", False, "no email-apply job found on the board")
@@ -688,14 +760,14 @@ class Smoke:
         list) these are exactly the rules build_site.py writes to the board's _redirects (one source);
         otherwise the snapshot redirect_map's mapped entries."""
         if self.cfg.get("redirect_source"):
-            pkg = str(HERE.parent)
+            pkg = str(PAYLOAD / "execution" / "gtm_client_workflows" / "greenjobs_redesign")
             if pkg not in sys.path:
                 sys.path.insert(0, pkg)
             import build_site  # noqa: PLC0415  (only for the redirect rules)
 
-            bulk = json.loads((ROOT / self.cfg["redirect_source"]).read_text(encoding="utf-8"))
+            bulk = json.loads((PAYLOAD / self.cfg["redirect_source"]).read_text(encoding="utf-8"))
             return build_site.pages_redirect_rules(bulk, site, self.board_job_ids(site))
-        data = json.loads((ROOT / self.cfg["redirect_map"]).read_text(encoding="utf-8"))
+        data = json.loads((PAYLOAD / self.cfg["redirect_map"]).read_text(encoding="utf-8"))
         return [
             (e["old"], e["target"])
             for e in data["sites"][site]["entries"]
@@ -710,11 +782,68 @@ class Smoke:
         base = dict(self.sites("board_urls")).get(site)
         if not base:
             return None
+        if self.ec.get("live_api") and self.ec.get("redirect_ids_from_live_api"):
+            # opt-in (environments.json `redirect_ids_from_live_api`): with live_api the Worker serves job pages from D1, so the board serves exactly the LIVE
+            # jobs; the static jobs.json is a build-time snapshot that keeps jobs closed since (3 Dec switch:
+            # /jobs/11493410/... closed in D1 -> list, correctly; the snapshot still listed it)
+            return self.live_job_ids(site)
         r = self.get(f"{base}/{site}/data/jobs.json")
         body = r.json() if r.status == 200 else None
         if not isinstance(body, dict) or not isinstance(body.get("jobs"), list):
             return None
         return {str(j.get("id")) for j in body["jobs"] if isinstance(j, dict)}
+
+    def live_job_ids(self, site: str) -> set[str] | None:
+        """Live job ids (numeric part of '<site>:strat:<id>') from the Worker's paginated jobs API; None if unreadable."""
+        base = dict(self.sites("worker_urls")).get(site)
+        origin = dict(self.sites("board_urls")).get(site)
+        if not base:
+            return None
+        ids: set[str] = set()
+        after = None
+        for _ in range(50):  # ceiling: 50 x 1000 rows, as list_all_jobs
+            q = f"?site={site}&limit=1000" + (f"&after={after}" if after else "")
+            r = self.get(base + self.p("jobs_api") + q, {"Origin": origin})
+            body = r.json() if r.status == 200 else None
+            if not isinstance(body, dict) or not isinstance(body.get("jobs"), list):
+                return None
+            ids |= {
+                str(j.get("id")).rsplit(":", 1)[-1]
+                for j in body["jobs"]
+                if isinstance(j, dict)
+            }
+            after = body.get("next")
+            if not after:
+                return ids
+        return None
+
+    def job_redirect_problem(self, site: str, base: str, jid: str, status: int, got: str) -> str:
+        """Operator 4 Dec: a legacy job URL passes when it 301s to the job's own /{site}/jobs/<id>/ page and that page
+        answers 200 (job live), or to /{site}/jobs/ when the job is not live (its page answers 410, or 404 = no such
+        job, or its closing date in the board's jobs.json has passed). Anything else fails. '' = pass."""
+        page = f"/{site}/jobs/{jid}/"
+        if status != 301:
+            return f"want 301, got {status}"
+        if got == page:
+            st = self.get(base + page).status
+            return "" if st == 200 else f"job page answers {st}, want 200"
+        if got == f"/{site}/jobs/":
+            closing = self.board_closing(site).get(jid, "")
+            if closing and closing[:10] < time.strftime("%Y-%m-%d", time.gmtime()):
+                return ""
+            st = self.get(base + page).status
+            return "" if st in (404, 410) else f"job page answers {st}: a live job sent to the list"
+        return f"target {got} is neither {page} nor /{site}/jobs/"
+
+    def board_closing(self, site: str) -> dict[str, str]:
+        cache = self.__dict__.setdefault("_closing", {})
+        if site not in cache:
+            base = dict(self.sites("board_urls")).get(site, "")
+            r = self.get(f"{base}/{site}/data/jobs.json") if base else Resp(0, {})
+            body = r.json() if r.status == 200 else None
+            jobs = body.get("jobs") if isinstance(body, dict) else None
+            cache[site] = {str(j.get("id")): str(j.get("closing") or "") for j in jobs or [] if isinstance(j, dict)}
+        return cache[site]
 
     def redirect_sample(self, site: str) -> list[tuple[str, str]]:
         entries = self.redirect_rules(site)
@@ -731,10 +860,14 @@ class Smoke:
             for old, target in sample:
                 r = self.get(base + old)
                 loc = r.headers.get("location", "")
-                if (
-                    r.status != 301
-                    or urlsplit(urljoin(base + old, loc)).path != urlsplit(target).path
-                ):
+                got = urlsplit(urljoin(base + old, loc)).path
+                jm = re.match(r"^/jobs/(\d+)/", old)
+                if jm:  # a legacy job URL is judged by the job's live state, not by a frozen redirect list
+                    why = self.job_redirect_problem(site, base, jm.group(1), r.status, got)
+                    if why:
+                        bad.append(f"{old} -> {r.status} {loc or '-'} ({why})")
+                    continue
+                if r.status != 301 or got != urlsplit(target).path:
                     bad.append(f"{old} -> {r.status} {loc or '-'}")
                     continue
                 t = self.get(urljoin(base + old, loc))
@@ -774,6 +907,7 @@ class Smoke:
         )
 
     # -- write checks
+
     def admin(
         self, method: str, base: str, path: str, body: dict[str, Any], key: str
     ) -> Resp:
@@ -794,17 +928,19 @@ class Smoke:
                 return r, waited
             self.sleep(self.sc["job_visible_poll_s"])
 
-    def multipart(self, fields: dict[str, str]) -> tuple[bytes, str]:
+    def multipart(self, fields: dict[str, str], cv: bytes | None = None) -> tuple[bytes, str]:
         b = f"----greenjobs-smoke-{uuid.uuid5(NS, self.sha).hex}"
         parts = [
             f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'
             for k, v in fields.items()
         ]
-        return (
-            "".join(parts) + f"--{b}--\r\n"
-        ).encode(), f"multipart/form-data; boundary={b}"
+        body = "".join(parts).encode()
+        if cv is not None:  # the on-site form requires a CV (operator 4 Dec)
+            body += (f'--{b}\r\nContent-Disposition: form-data; name="cv"; filename="cv.pdf"\r\n'
+                     "Content-Type: application/pdf\r\n\r\n").encode() + cv + b"\r\n"
+        return body + f"--{b}--\r\n".encode(), f"multipart/form-data; boundary={b}"
 
-    def apply(self, base: str, origin: str, job_id: str) -> Resp:
+    def apply(self, base: str, origin: str, job_id: str, cv: bool = True) -> Resp:
         body, ct = self.multipart(
             {
                 "job_id": job_id,
@@ -815,7 +951,8 @@ class Smoke:
                 # The real form stamps its render time (anti-bot); the Worker rejects
                 # submissions under 3 s old or without it (validate.js checkRenderTs).
                 "ts": str(int(time.time() * 1000) - 5000),
-            }
+            },
+            SMOKE_PDF if cv else None,
         )
         return self.send(
             "POST",
@@ -839,6 +976,12 @@ class Smoke:
             self.rec("write_flow", False, "no Worker host")
             return
         origin = dict(self.sites("board_urls"))[site]
+        # admin calls go where Access is: the board host for access = board_service_token (staging-gj), else the
+        # Worker host (ProdCraft staging: Access in front of workers.dev). Public reads and API applies stay on the Worker.
+        adm = self.admin_base(site, base)
+        # the smoke's service token must NOT reach the staff-only sign-ups export (member data): 403, never a file
+        sx = self.get(adm + SIGNUPS_EXPORT, {**(self.access_headers() or {}), "Origin": adm})
+        self.rec("signups_export_staff_only", sx.status == 403, f"service token GET {SIGNUPS_EXPORT} -> HTTP {sx.status} (want 403)")
         tag = self.sha[:12]
         common = {
             "employer": "GreenJobs Staging Smoke",
@@ -864,7 +1007,7 @@ class Smoke:
         }
         ids: dict[str, str] = {}
         for mode, body in jobs.items():
-            r = self.admin("POST", base, self.p("admin_jobs"), body, f"create-{mode}")
+            r = self.admin("POST", adm, self.p("admin_jobs"), body, f"create-{mode}")
             jid = (r.json() or {}).get("id") if r.status in (200, 201) else None
             if self.rec(f"admin_create[{mode}]", bool(jid), f"HTTP {r.status}"):
                 ids[mode] = jid
@@ -895,6 +1038,9 @@ class Smoke:
                     )
                 else:
                     self.account_flow(site, base, jid)
+                    n = self.apply(base, origin, jid, cv=False)  # CV required (operator 4 Dec): refused, nothing stored
+                    self.rec("apply[no_cv]", n.status == 400 and (n.json() or {}).get("error") == "cv_required",
+                             f"HTTP {n.status}, error={(n.json() or {}).get('error')!r}")
                     a = self.apply(base, origin, jid)
                     body = a.json() or {}
                     ok = (a.status == 201 and body.get("delivery") == "dry_run") or (
@@ -908,7 +1054,7 @@ class Smoke:
         finally:  # always close what this run opened, even after a failed check
             for mode, jid in ids.items():
                 r = self.admin(
-                    "POST", base, self.p("admin_close", id=jid), {}, f"close-{mode}"
+                    "POST", adm, self.p("admin_close", id=jid), {}, f"close-{mode}"
                 )
                 self.rec(
                     f"admin_close[{mode}]",
@@ -930,7 +1076,7 @@ class Smoke:
         """Staging: sign in as the synthetic imported account through the staging-only hook (service token), then on
         the board host (Worker-rendered through the Pages proxy): read the account, save the smoke job, store a CV,
         one-click apply with it (DRY_RUN: recorded, never sent), sign out."""
-        r = self.admin("POST", base, ACCOUNT_SMOKE_LINK, {"email": ACCOUNT_SMOKE_EMAIL}, "account-link")
+        r = self.admin("POST", self.admin_base(site, base), ACCOUNT_SMOKE_LINK, {"email": ACCOUNT_SMOKE_EMAIL}, "account-link")
         token = (r.json() or {}).get("token") if r.status == 201 else None
         if not self.rec("account_sign_in_link", bool(token), f"HTTP {r.status}"):
             return
@@ -970,13 +1116,124 @@ class Smoke:
         out = call("/sign-out", {"csrf": csrf}, cookie)
         self.rec("account_sign_out", out.status == 200, f"HTTP {out.status}")
 
+    def admin_base(self, site: str, worker_base: str, any_access: bool = False) -> str:
+        """Host for admin calls on `site`: the board host where it routes to the Worker and Access is there
+        (BOARD_ACCESS_KINDS, or any_access for the console-list check, which always reads where staff do), else the
+        Worker host."""
+        board = dict(self.sites("board_urls")).get(site)
+        on_board = any_access or self.ec.get("access") in BOARD_ACCESS_KINDS
+        return board if on_board and self.proxied(site) and board else worker_base
+
+    def admin_list_targets(self) -> list[tuple[str, str]]:
+        """(site, origin) for the console list: the board host where it routes to the Worker (staff use it), else the
+        Worker host."""
+        boards = dict(self.sites("board_urls"))
+        return [(s, self.admin_base(s, w, any_access=True)) for s, w in self.sites("worker_urls") if w]
+
+    def check_admin_list_concurrency(self) -> None:
+        """6 Dec P0 class (two consoles at once -> D1 queued -> /api/admin/jobs 500): the console's list query on every
+        site at the same moment, `rounds` times over, all in flight together, with the service token. Pass = every
+        answer 200 with a jobs array AND the burst inside budget_s."""
+        cfg = self.sc.get("admin_list_concurrency") or {}
+        rounds, budget = int(cfg.get("rounds", 5)), float(cfg.get("budget_s", 15))
+        path = cfg.get("path", "/api/admin/jobs?limit=50&offset=0&q=&status=&employer=")
+        if self.access_headers() is None:
+            self.rec("admin_list_concurrency", False, "GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET not set (required in full mode)")
+            return
+        targets = self.admin_list_targets()
+        calls = [(site, base) for _ in range(rounds) for site, base in targets]
+
+        def one(site_base: tuple[str, str]) -> tuple[str, int, int | None, float]:
+            site, base = site_base
+            t0 = self.clock()
+            r = self.get(base + path, {**(self.access_headers() or {}), "Origin": base, "Accept": "application/json"})
+            body = r.json() if r.status == 200 else None
+            n = len(body["jobs"]) if isinstance(body, dict) and isinstance(body.get("jobs"), list) else None
+            return site, r.status, n, self.clock() - t0
+
+        t0 = self.clock()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(calls) or 1) as ex:
+            res = list(ex.map(one, calls))
+        took = self.clock() - t0
+        bad = [f"{s}:{st}" for s, st, n, _ in res if st != 200 or n is None]
+        slow = max((d for *_, d in res), default=0.0)
+        self.rec(
+            "admin_list_concurrency",
+            bool(calls) and not bad and took <= budget,
+            f"{len(calls)} concurrent GET {path.split('?')[0]} ({', '.join(s for s, _ in targets)} x{rounds}): "
+            f"{len(calls) - len(bad)}/{len(calls)} 200, burst {took:.1f}s, slowest {slow:.1f}s (budget {budget:.0f}s)"
+            + (f"; not 200: {', '.join(bad[:10])}" if bad else ""),
+        )
+
+    def check_erase_route_guarded(self) -> None:
+        """Negative security probes for POST /api/admin/candidates/erase (staff only). Per site:
+        erase_refused_unauthenticated: no credentials, on the Worker host and the admin host (where they differ): 401/403
+        or a 302/303 to the Cloudflare Access login = refused; 404 = route absent (safe, detail "absent"); 2xx, other 3xx,
+        5xx or a network error fails. Every mode: it never authenticates, so it cannot write (read_only included).
+        erase_refused_service_token (mode full only): with a same-origin Origin and a fresh Idempotency-Key (so the CSRF
+        and idempotency gates pass), the smoke service token must get 403 {"error": "forbidden"} (the staff gate) or 404
+        if absent; 403 with any other code (e.g. csrf) = "staff check not reached", fail; anything else fails.
+        Header values are never logged."""
+        body = json.dumps(ERASE_PROBE_BODY).encode()
+        base_h = {"Content-Type": "application/json", "Accept": "application/json"}
+        for site, worker in self.sites("worker_urls"):
+            if not worker:
+                self.rec(f"erase_refused_unauthenticated[{site}]", False, "no Worker host")
+                continue
+            hosts = list(dict.fromkeys([worker, self.admin_base(site, worker)]))
+            outcomes = []
+            for host in hosts:
+                r = self.send("POST", host + ERASE_PATH, dict(base_h), body)
+                loc = r.headers.get("location", "")
+                if r.status in ERASE_ANON_REFUSED:
+                    outcomes.append(("refused", f"{urlsplit(host).hostname} -> HTTP {r.status}"))
+                elif r.status in (302, 303) and "cloudflareaccess" in (urlsplit(loc).hostname or ""):
+                    outcomes.append(("refused", f"{urlsplit(host).hostname} -> HTTP {r.status} Access login"))
+                elif r.status == 404:
+                    outcomes.append(("absent", f"{urlsplit(host).hostname} -> HTTP 404 absent"))
+                else:
+                    outcomes.append(("bad", f"{urlsplit(host).hostname} -> HTTP {r.status}"))
+            ok = all(o != "bad" for o, _ in outcomes)
+            absent = all(o == "absent" for o, _ in outcomes)
+            self.rec(
+                f"erase_refused_unauthenticated[{site}]",
+                ok,
+                ("absent: " if ok and absent else "")
+                + f"anonymous POST {ERASE_PATH}: " + "; ".join(d for _, d in outcomes)
+                + ("" if ok else " (want 401/403/Access login/404)"),
+            )
+            if self.mode != "full":
+                continue
+            svc = self.access_headers()
+            if svc is None:
+                self.rec(f"erase_refused_service_token[{site}]", False, "GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET not set (required in full mode)")
+                continue
+            adm = self.admin_base(site, worker)
+            # pass the CSRF and idempotency gates (same-origin Origin, a fresh UUID per call) so a 403 can only come from
+            # the staff gate: auth.js refuses a service token off SERVICE_SCOPES and index.js admin() refuses
+            # auth.kind != 'staff', both as err('forbidden', 403) = {"error": "forbidden"}. Still no confirm_token.
+            h = {**svc, **base_h, "Origin": adm, "Idempotency-Key": str(uuid.uuid4())}
+            r = self.send("POST", adm + ERASE_PATH, h, body)
+            code = (r.json() or {}).get("error") if r.status == 403 and isinstance(r.json(), dict) else None
+            where = f"service token POST {ERASE_PATH} on {urlsplit(adm).hostname} -> HTTP {r.status}"
+            if r.status == 404:
+                ok, detail = True, f"absent: {where}"
+            elif r.status == 403 and code == ERASE_STAFF_ERROR:
+                ok, detail = True, f"{where} error={code!r} (staff check)"
+            elif r.status == 403:
+                ok, detail = False, f"staff check not reached: {where} error={code!r} (want {ERASE_STAFF_ERROR!r})"
+            else:
+                ok, detail = False, f"{where} (want 403 error={ERASE_STAFF_ERROR!r}, or 404 absent)"
+            self.rec(f"erase_refused_service_token[{site}]", ok, detail)
+
     # admin requests a Worker without Access must refuse: (name, method, path key, extra headers)
     FAIL_CLOSED_PROBES = (
         ("anon_console", "GET", "/admin/", {}),
         ("anon_api", "GET", "/api/admin/jobs", {}),
-        ("forged_jwt", "GET", "/api/admin/jobs", {"Cf-Access-Jwt-Assertion": "eyJhbGciOiJSUzI1NiJ9.eyJlbWFpbCI6InNtb2tlQGV4YW1wbGUuY29tIn0.AAAA"}),
+        ("forged_jwt", "GET", "/api/admin/jobs", {"Cf-Access-Jwt-Assertion": forged_access_jwt()}),
         ("anon_write", "POST", "/api/admin/jobs", {"Content-Type": "application/json"}),
         ("anon_smoke_hook", "POST", ACCOUNT_SMOKE_LINK, {"Content-Type": "application/json"}),
+        ("anon_signups_export", "GET", SIGNUPS_EXPORT, {}),
     )
     FAIL_CLOSED_STATUSES = (401, 403, 503)
 
@@ -1051,8 +1308,16 @@ class Smoke:
             self.rec("canary_close", c.status == 200, f"HTTP {c.status}")
 
     # -- run
+
     def run(self) -> dict[str, Any]:
+        if self.mode in ("full", "full_no_access") and self.kind == "production":
+            raise ValueError(f"{self.mode} mode never runs against production")
+        if self.mode == "full_no_access" and self.ec.get("access") not in NO_ACCESS_KINDS:
+            raise ValueError(
+                "full_no_access is only for an environment without Access (environments.json access = none / board_otp)"
+            )
         self.check_health()
+        self.check_apex_redirect()
         self.check_boards()
         self.check_headers()
         self.check_cache_policy()
@@ -1064,24 +1329,27 @@ class Smoke:
         self.check_browser()  # before write_flow: the per-IP apply limit (5 / 10 min) covers 2 browser + 1 CV + 2 API applies
         self.check_redirects()
         self.check_export()
-        if self.mode in ("full", "full_no_access") and self.kind == "production":
-            raise ValueError(f"{self.mode} mode never runs against production")
-        if self.mode == "full_no_access" and self.ec.get("access") not in NO_ACCESS_KINDS:
-            raise ValueError(
-                "full_no_access is only for an environment without Access (environments.json access = none / board_otp)"
-            )
+        self.check_erase_route_guarded()  # negative only: anonymous every mode, service token in full
         if self.mode == "full":
+            self.check_admin_list_concurrency()
             self.write_flow()
         elif self.mode == "full_no_access":
+            self.rec("admin_list_concurrency", None, "SKIPPED-no-access: needs the Access service token (full mode)")
             self.no_access_flow()
         elif self.canary:
             self.canary_flow()
         failed = [c for c in self.checks if c["status"] == "fail"]
+        # Hard gate (operator 7 Dec, failure c): in mode full a SKIP is a check that did not run, so the suite did
+        # not pass. Only full_no_access (explicit operator approval at promote) and read_only may carry skips.
+        skipped = [c for c in self.checks if c["status"] == "skip"]
+        if self.mode == "full" and skipped:
+            failed = failed + skipped
         return {
             "env": self.env,
             "mode": self.mode,
             "sha": self.sha,
             "status": "fail" if failed else "pass",
+            "skipped": [c["name"] for c in skipped],
             "canary": self.canary,
             "checks": self.checks,
         }
@@ -1130,6 +1398,8 @@ def main(argv: list[str] | None = None) -> int:
     for c in result["checks"]:
         print(f"{c['status'].upper():4}  {c['name']:34} {c['detail']}")
     print(f"\nsmoke {args.env} ({mode}): {result['status'].upper()}")
+    if mode == "full" and result.get("skipped"):
+        print(f"FAIL: {len(result['skipped'])} SKIP(s) in mode full: {', '.join(result['skipped'])}", file=sys.stderr)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

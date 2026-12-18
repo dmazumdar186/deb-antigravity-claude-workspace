@@ -3,18 +3,19 @@
 // (/{site}/jobs/<slug>/), so the templates' relative links (../../index.html, ../index.html?sector=)
 // land on the same pages as in the static build. Every value is escaped; descriptions are sanitised.
 
-import { ANALYTICS, BRIEF, MAPS, SHELL, TEMPLATES } from '../site_assets.gen.js';
+import { ANALYTICS, BRIEF, LANDING_LOC, LANDINGS, MAPS, SHELL, TEMPLATES } from '../site_assets.gen.js';
 import { bannerSlots } from './brand.js';
 import {
   CONTRACT_LABEL, LOC_LABEL, SAVE_ICON, TAXONOMY, UNVERIFIED_NOTE, UNVERIFIED_SOURCE, WORKPLACE_LABEL, ago, contractRow,
   FEATURED_TAG, currencyNote, dateLong, edition, esc, isClosed, jobJsonLdPayload, jsonEmbed, jsonLd, locBadge, logoImg, noBreakDash, qs,
-  roleCard, salaryLabel, salaryStrip, similarJobs, isUnverified, sepPair,
+  roleCard, salaryLabel, salaryStats, salaryStrip, similarJobs, isUnverified, sepPair, levelOf,
 } from './lib.js';
 
 export const NAV = [['jobs/index.html', 'Jobs'], ['sectors/index.html', 'Sectors'], ['insights/index.html', 'Salary explorer'],
   ['compass/index.html', 'Career compass'], ['employers/index.html', 'Employers']];
 const BCORP_ALT = 'Certified B Corporation';
-const BCORP_NOTE = 'B Corps are businesses independently certified for social and environmental performance, accountability and transparency.';
+const BCORP_URL = 'https://www.bcorporation.net/en-us/'; // the address Rashieda gave, 11 Dec 2026 (same as build_site.BCORP_URL)
+const BCORP_NOTE = 'B Corp Certification is a globally recognised benchmark for businesses that meet independently verified standards of social and environmental performance, accountability and transparency.';
 const MULTI_COUNT_NOTE = 'A role advertised in several {units} or sectors is counted in each, so totals can exceed the number of live roles.';
 export const ROOT = '/';
 // D-49 / E49: the footer's About / Testimonials / Privacy / Terms / Cookies links (ops/cms_pages.py PAGES, same order;
@@ -83,7 +84,7 @@ export function shellCtx(site, { page, title, desc, samePath = '', switchPath = 
   if (BRIEF.b_corp && BRIEF.bcorp_size) {
     const [w, h] = BRIEF.bcorp_size;
     bcorp = `<img class="bcorp" src="${root}assets/logos/b-corp-logo.svg" alt="${BCORP_ALT}" title="${BCORP_NOTE}" width="${w}" height="${h}" loading="lazy">`;
-    hdrBcorp = `<span class="hdr__bcorp" title="${BCORP_NOTE}"><img src="${root}assets/logos/b-corp-logo.svg" alt="${BCORP_ALT}" width="${w}" height="${h}"></span>`;
+    hdrBcorp = `<a class="hdr__bcorp" href="${BCORP_URL}" target="_blank" rel="noopener" title="${BCORP_NOTE}" aria-label="${BCORP_ALT} (opens bcorporation.net in a new tab)"><img src="${root}assets/logos/b-corp-logo.svg" alt="${BCORP_ALT}" width="${w}" height="${h}"></a>`;
     bcorpFooter = `<p class="bcorp-line bcorp-line--footer">${bcorp}<span>${BCORP_NOTE}</span></p>`;
   }
   const social = (data.social || []).slice(0, 4).map((u) => `<a href="${esc(u)}" rel="noopener" aria-label="${esc(host(u))}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></a>`).join('');
@@ -129,7 +130,7 @@ const APPLY_FORM = (id, action = '/api/apply') => `<form class="job__apply-form"
 <div class="field"><label for="ap-email">Email</label><input class="in" id="ap-email" name="email" type="email" required maxlength="254" autocomplete="email" aria-describedby="ap-email-err"><p class="field__err" id="ap-email-err" data-apply-err="email" hidden></p></div>
 <div class="field"><label for="ap-phone">Phone <span class="field__opt">(optional)</span></label><input class="in" id="ap-phone" name="phone" type="tel" maxlength="40" autocomplete="tel" aria-describedby="ap-phone-err"><p class="field__err" id="ap-phone-err" data-apply-err="phone" hidden></p></div>
 <div class="field"><label for="ap-cover">Cover note <span class="field__opt">(optional)</span></label><textarea class="in" id="ap-cover" name="cover_note" maxlength="5000" rows="4" aria-describedby="ap-cover-err"></textarea><p class="field__err" id="ap-cover-err" data-apply-err="cover_note" hidden></p></div>
-<div class="field"><label for="ap-cv">CV <span class="field__opt">(optional, PDF or Word, up to 5 MB)</span></label><input class="in in--file" id="ap-cv" name="cv" type="file" accept=".pdf,.doc,.docx" aria-describedby="ap-cv-err"><p class="field__err" id="ap-cv-err" data-apply-err="cv" hidden></p></div>
+<div class="field"><label for="ap-cv">CV <span class="field__opt">(PDF or Word, up to 5 MB)</span></label><input class="in in--file" id="ap-cv" name="cv" type="file" accept=".pdf,.doc,.docx" required aria-describedby="ap-cv-err"><p class="field__err" id="ap-cv-err" data-apply-err="cv" hidden></p></div>
 <label class="check check--apply" for="ap-consent"><input id="ap-consent" type="checkbox" name="consent" value="yes" required aria-describedby="ap-consent-err"><span>Send my application to the advertiser of this job</span></label><p class="field__err" id="ap-consent-err" data-apply-err="consent" hidden></p>
 <button class="btn btn--lime" type="submit">Send application</button>
 <p class="note note--live" role="status" data-apply-status hidden></p>
@@ -149,6 +150,13 @@ export function sourceLine(j, domain) {
   let host = '';
   if (j.apply_mode === 'link') { try { host = new URL(j.apply_url).hostname; } catch { host = ''; } }
   return `Description as published ${host ? `on ${esc(host)}` : `by the employer on ${domain}`}; reference ${esc(j.slug || j.id)}.`;
+}
+
+/** The job page's employer name, linked to its company page (routes/board.js employerRoute: a 200 for every employer
+ * with a live job); a slug that route refuses (> 120 chars) stays plain text. Mirrors build_site.py. */
+export function employerLink(site, name) {
+  const slug = employerSlug(name);
+  return slug.length <= 120 ? `<a href="/${site}/employers/${esc(slug)}/">${esc(name)}</a>` : esc(name);
 }
 
 /** One job page: the per-job loop body of build_edition(). */
@@ -175,7 +183,7 @@ export function jobPage(j, jobs, { site, today, canonical, indexable, reqHost = 
       : loc + (where && !namesCountry && !loc.includes('(nationwide)') && j.loc_class !== 'unspecified' ? ` (${where})` : ''))
     : where;
   const salaryCell = (j.sal_text || sal || 'Not disclosed') + (note && sal.includes('about ') ? ` (${note.toLowerCase()}, about ${sal.split('about ').slice(1).join('about ').replace(/\)+$/, '')})` : '');
-  const rows = [['Location', locRow], ['Workplace', j.workplace !== 'unspecified' ? WORKPLACE_LABEL[j.workplace] : ''], ['Contract', contractRow(j)], ['Level', j.level],
+  const rows = [['Location', locRow], ['Regions', j.regions.length > 1 ? j.regions.join(', ') : ''], ['Workplace', j.workplace !== 'unspecified' ? WORKPLACE_LABEL[j.workplace] : ''], ['Contract', contractRow(j)], ['Level', j.level],
     ['Salary', salaryCell], ['Salary source', salarySourceLine(j)], ['Advertised by', j.agency ? 'Recruitment agency' : 'Direct employer'],
     ['Posted', j.posted ? dateLong(j.posted) : ''], ['Closes', j.closing ? dateLong(j.closing) : ''], ['Sector', j.sectors.join(', ')]];
   const dl = rows.filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
@@ -185,9 +193,9 @@ export function jobPage(j, jobs, { site, today, canonical, indexable, reqHost = 
   const sector = j.sectors[0] || '';
   const jsonld = `<script type="application/ld+json">${jsonLd(jobJsonLdPayload(j, site))}</script>`;
   const body = {
-    jsonld, vt_name: 'jt-' + String(j.id).replace(/[^A-Za-z0-9_-]/g, '-'), title: esc(noBreakDash(j.title)), employer: esc(j.employer), logo: logoImg(j, '/', 'job__logo'), sal_caveat: salCaveat, closed_chip: closedChip,
+    jsonld, vt_name: 'jt-' + String(j.id).replace(/[^A-Za-z0-9_-]/g, '-'), title: esc(noBreakDash(j.title)), employer: esc(j.employer), employer_link: employerLink(site, j.employer), logo: logoImg(j, '/', 'job__logo'), sal_caveat: salCaveat, closed_chip: closedChip,
     meta, dl, desc_html: bodyHtml, ...applyCtx(j, domain), domain, source_line: sourceLine(j, domain), id: esc(j.id), region: esc(j.regions[0] || ''), closing: esc(j.closing || ''),
-    sal_sticky: `<span class="job__sticky-sal">${esc(sal || 'Salary not disclosed')}</span>`,
+    sal_sticky: `<span class="job__sticky-sal">${esc(sal || String(j.sal_text || '').trim() || 'Salary not disclosed')}</span>`, // G73: a text-only salary is published
     similar: similar.map((s) => roleCard(s, '/', '', today, ed.currency)).join(''),
     similar_hidden: similar.length ? '' : ' hidden', // eye M5: no empty block when nothing is similar
     sector_link: `../index.html?sector=${qs(sector)}`, sector: esc(sector),
@@ -252,7 +260,7 @@ export function listRow(j, today, edCur) {
     + `<button class="save" type="button" data-save="${esc(j.id)}" data-title="${esc(j.title)}" aria-pressed="false" aria-label="Save: ${esc(j.title)}">${SAVE_ICON}</button></article>`;
 }
 
-export function listPage({ site, today, all, shown, page, pages, filters, tally, canonical, indexable, heading = '', samePath = 'jobs/index.html', reqHost = '', edOrigins = null }) {
+export function listPage({ site, today, all, shown, page, pages, filters, tally, canonical, indexable, heading = '', samePath = 'jobs/index.html', reqHost = '', edOrigins = null, baseSector = '' }) {
   const ed = edition(site);
   const topRegions = tally.regions.filter((r) => r.on_map);
   const facets = datasetFacets(site, all, tally);
@@ -260,6 +268,8 @@ export function listPage({ site, today, all, shown, page, pages, filters, tally,
     today, jobs: all.map((j) => slim(j)), sectors: facets.sectors, regions: facets.regions, types: facets.types, contracts: facets.contracts,
     currency: facets.currency, regionUnit: facets.regionUnit, jobsHref: `/${site}/jobs/index.html`, home: facets.home, edition: site,
     live: true, // rendered from D1 on this request: api.js does not re-fetch it
+    // F24: a sector page's own sector; jobs.js starts its filter there so it lists what the server rendered
+    ...(baseSector ? { sector: baseSector } : {}),
   };
   const pagesPalette = jsonEmbed([...NAV.map(([href, lbl]) => ({ t: lbl, h: `/${site}/${href}` })), { t: 'Home', h: `/${site}/index.html` }]);
   const mapList = topRegions.map((r) => `<a href="/${site}/jobs/index.html?loc=${qs(r.name)}"${r.n ? '' : ' class="is-zero"'}><span>${esc(r.name)}</span><b class="num">${r.n}</b></a>`).join('');
@@ -279,7 +289,7 @@ export function listPage({ site, today, all, shown, page, pages, filters, tally,
     wp_select: selectPairs('f-wp', 'Workplace', ['office', 'hybrid', 'remote', 'site', 'unspecified'].filter((k) => has((j) => j.workplace === k)).map((k) => [k, WORKPLACE_LABEL[k]]), 'Any workplace'),
     level_select: selectPairs('f-level', 'Career level', TAXONOMY.levels.filter((lv) => has((j) => j.level === lv)).map((lv) => [lv, lv]), 'Any level'),
     ct_select: selectPairs('f-ct', 'Contract', Object.keys(CONTRACT_LABEL).filter((k) => has((j) => j.contract.includes(k))).map((k) => [k, CONTRACT_LABEL[k]]), 'Any contract'),
-    close_select: selectPairs('f-close', 'Closing date', [['7', 'Closing within 7 days'], ['14', 'Closing within 14 days'], ['30', 'Closing within 30 days'], ['open', 'Hide closed roles']], 'Any closing date'),
+    close_select: selectPairs('f-close', 'Closing date', [['7', 'Closing within 7 days'], ['14', 'Closing within 14 days'], ['30', 'Closing within 30 days']], 'Any closing date'),
     emp_select: selectPairs('f-emp', 'Advertised by', [['direct', 'Direct employer'], ['agency', 'Recruitment agency']], 'Employers and agencies'),
     only_label: esc(site === 'ie' ? 'Hide UK/abroad-only roles' : 'Hide Ireland/abroad-only roles'),
     only_hint: esc(site === 'ie' ? 'Keeps Ireland, Northern Ireland, remote and Ireland-and-UK roles; hides roles advertised only in the UK or abroad.' : 'Keeps UK, Northern Ireland, remote and Ireland-and-UK roles; hides roles advertised only in Ireland or abroad.'),
@@ -321,19 +331,144 @@ export function profileParagraphs(text) {
   return String(text || '').split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean)
     .map((b) => `<p>${b.split('\n').map((ln) => esc(ln.trim())).join('<br>')}</p>`).join('');
 }
-export function employerPage({ site, today, name, profile, jobs, all, canonical, indexable, reqHost = '', edOrigins = null }) {
+// The company's logo in the employer page head (staff upload or BRAND capture); sized inline like the job page's
+// .adb__hero .job__logo, so no stylesheet change is needed. Alt = the escaped employer name.
+const EMP_LOGO_STYLE = 'width:auto;max-width:160px;height:56px;object-fit:contain;background:var(--white);border-radius:10px;padding:6px;border:1px solid var(--line);margin-bottom:12px';
+function empLogo(lg, name) {
+  return `<img class="emp__logo" src="/assets/logos/${esc(lg.logo)}" alt="${esc(name)}" width="${lg.lw || 200}" height="${lg.lh || 80}" style="${EMP_LOGO_STYLE}" decoding="async">`;
+}
+// F25 E (10 Dec): a staff-created (console, approved) company with no live job yet still has a page: its name, its logo
+// when one is on file, "No open roles right now" and a link to the jobs page, never indexed (noindex on this variant only).
+export const NO_OPEN_ROLES = 'No open roles right now';
+export function employerPage({ site, today, name, logo = null, profile, jobs, all, canonical, indexable, reqHost = '', edOrigins = null, emptyConsole = false }) {
   const ed = edition(site);
   const n = jobs.length;
   const rows = jobs.map((j) => listRow(j, today, ed.currency)).join('');
-  const content = `<div class="wrap pagehead"><h1>${esc(name)}</h1>`
-    + `<p class="lede">${n ? `${n} live ${n === 1 ? 'role' : 'roles'} on GreenJobs ${esc(ed.short)}.` : `No live roles on GreenJobs ${esc(ed.short)} right now.`}</p></div>`
+  const lede = n ? `${n} live ${n === 1 ? 'role' : 'roles'} on GreenJobs ${esc(ed.short)}.`
+    : emptyConsole ? `${NO_OPEN_ROLES}.` : `No live roles on GreenJobs ${esc(ed.short)} right now.`;
+  const content = `<div class="wrap pagehead">${logo && logo.logo ? empLogo(logo, name) : ''}<h1>${esc(name)}</h1>`
+    + `<p class="lede">${lede}</p></div>`
     + `<div class="wrap doc emp-profile" style="padding-bottom:var(--pad-y)">`
     + (profile ? `<section class="emp-profile__about" aria-label="About ${esc(name)}">${profileParagraphs(profile)}</section>` : '')
     + (rows ? `<div class="list">${rows}</div>` : '')
     + `<p><a class="btn btn--lime" href="/${site}/jobs/index.html">See all ${all.length} live roles<span class="arw" aria-hidden="true">→</span></a></p></div>`;
   const ctx = shellCtx(site, {
     page: 'employers', title: `${name} jobs | GreenJobs ${ed.short}`, desc: `${name}: company profile and live green jobs on GreenJobs ${ed.short}.`,
-    samePath: 'employers/index.html', canonical, nJobs: all.length, today, indexable, reqHost, edOrigins, liveJobs: all,
+    samePath: 'employers/index.html', canonical, nJobs: all.length, today, indexable: emptyConsole ? false : indexable, reqHost, edOrigins, liveJobs: all,
+  });
+  const out = shellPage(ctx, content, []);
+  return emptyConsole ? out.replace('<meta name="robots" content="noindex,nofollow">', '<meta name="robots" content="noindex">') : out;
+}
+
+// F25 A/F (10 Dec): the live employer list injected into the static /{site}/employers/ page by the Worker. `hiring`:
+// employers with >= 1 live job ({ name, slug, n }), the count is the employer page's own (same live set, same
+// employerSlug); `waiting`: approved console companies with no live job yet, listed after them.
+export function employersIndexSection(site, hiring, waiting) {
+  const ed = edition(site);
+  const row = (e, label) => `<a class="secrow" href="/${site}/employers/${esc(e.slug)}/" data-emp="${esc(e.slug)}"><span><b>${esc(e.name)}</b></span><span>${label}</span></a>`;
+  const rows = hiring.map((e) => row(e, `${e.n} live ${e.n === 1 ? 'role' : 'roles'}`)).join('')
+    + waiting.map((e) => row(e, esc(NO_OPEN_ROLES))).join('');
+  if (!rows) return '';
+  return `<section class="wrap band--tight" aria-labelledby="h-live-emp" data-live-employers="${hiring.length + waiting.length}">`
+    + `<div class="sec-head"><div><h2 id="h-live-emp">Employers on GreenJobs ${esc(ed.short)}</h2>`
+    + `<p>${hiring.length} ${hiring.length === 1 ? 'organisation' : 'organisations'} with live roles today. Choose one for its profile and open roles.</p></div></div>`
+    + `<div class="seclist">${rows}</div></section>`;
+}
+
+// F25 B (10 Dec): build_site.py home_row(), the home "Latest roles" row, rendered from a live job so a role posted
+// after the last build shows on the home page (live.js inserts it). Links to the job page as the Worker serves it.
+export function homeRow(j, site, today, edCur = '') {
+  const sal = salaryLabel(j, edCur) || String(j.sal_text || '').trim().slice(0, 60);
+  const sec = j.sectors && j.sectors[0] ? `<span class="tag tag--sec"><i style="background:${esc(j.color || '')}"></i><span class="tag__t">${esc(j.sectors[0])}</span></span>` : '';
+  return `<article class="row${j.featured ? ' row--feat' : ''}" data-id="${esc(j.slug)}"${j.closing ? ` data-closing="${esc(String(j.closing).slice(0, 10))}"` : ''}>${logoImg(j, '/')}`
+    + `<div class="row__body"><h3><a href="/${site}/jobs/${esc(j.slug)}/">${esc(j.title)}</a></h3>`
+    + `<div class="row__meta"><span>${esc(j.employer)}</span><span aria-hidden="true">·</span><span>${esc(j.location)}</span>`
+    + (j.featured ? FEATURED_TAG : '') + `<span class="tag tag--lvl" title="Career level">${esc(levelOf(j.title))}</span>`
+    + (sal ? `<span class="tag tag--sal">${esc(sal)}</span>` : '') + locBadge(j) + `${sec}</div></div>`
+    + `<div class="row__r"><time datetime="${esc(j.posted || '')}">${esc(ago(j.posted, today))}</time><span>${esc(j.type || '')}</span></div>`
+    + `<button class="save" type="button" data-save="${esc(j.slug)}" data-title="${esc(j.title)}" aria-pressed="false" aria-label="Save: ${esc(j.title)}">${SAVE_ICON}</button></article>`;
+}
+
+// F25 G (10 Dec): the home strip of employers hiring now (build_site.py employers_strip() cell markup), live, shown
+// next to the curated client wall. Each tile links to the employer's page.
+export function homeEmployersStrip(site, hiring) {
+  if (!hiring.length) return '';
+  const cells = hiring.map((e) => {
+    const inner = e.logo
+      ? `<img src="/assets/logos/${esc(e.logo)}" alt="${esc(e.name)}" width="${Number(e.lw) || 200}" height="${Number(e.lh) || 80}" loading="lazy" decoding="async">`
+      : `<span class="mono" aria-hidden="true">${esc(String(e.name).slice(0, 1).toUpperCase())}</span><span>${esc(e.name)}</span>`;
+    return `<a class="emp" href="/${site}/employers/${esc(e.slug)}/">${inner}</a>`;
+  }).join('');
+  return `<div class="emp-live" data-live-employers="${hiring.length}"><h3 class="emp__sub" style="margin-top:24px">Employers hiring now</h3>`
+    + `<div class="marq marq--static" data-strip="hiring"><div class="marq__track">${cells}</div></div></div>`;
+}
+
+// P0 9 Dec: the SEO landing pages (G2) rendered from live D1 rows with build_site.py's rules (LANDINGS, LANDING_LOC,
+// landing_pages, landing_intro, landing_jsonld, landing_search_href), so their counts never lag a static build.
+/** Counter.most_common(k): count desc, ties in first-seen order (Array sort is stable). */
+const mostCommon = (items, k) => {
+  const m = new Map();
+  for (const x of items) m.set(x, (m.get(x) || 0) + 1);
+  return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, k).map(([x]) => x);
+};
+/** The landing spec of `site` named `slug`, or null. */
+export const landingSpec = (site, slug) => (LANDINGS[site] || []).find((s) => s.slug === slug) || null;
+/** build_site.landing_pages() for one spec: the roles the board's "only" toggle keeps (LANDING_LOC), then the sector
+ *  (any of) or the region. */
+export function landingJobs(site, spec, all) {
+  const loc = new Set(LANDING_LOC[site] || []);
+  const pool = all.filter((j) => loc.has(j.loc_class));
+  if (spec.kind === 'sector') {
+    const want = new Set(spec.sectors);
+    return pool.filter((j) => j.sectors.some((s) => want.has(s)));
+  }
+  return pool.filter((j) => j.regions.includes(spec.region));
+}
+/** build_site.landing_intro(): plain language, every figure from the jobs; escaped. */
+export function landingIntro(site, spec, jobs) {
+  const ed = edition(site);
+  const n = jobs.length;
+  const nEmp = new Set(jobs.map((j) => j.employer)).size;
+  const stats = salaryStats(jobs, ed);
+  const top = mostCommon(jobs.map((j) => j.employer), 2);
+  const onMap = new Set(ed.regions);
+  const regions = mostCommon(jobs.flatMap((j) => j.regions.filter((r) => onMap.has(r))), Infinity);
+  const sectors = mostCommon(jobs.flatMap((j) => j.sectors), 3);
+  const empPhrase = site === 'uk' && nEmp >= 5 ? ` from ${nEmp} employers` : '';
+  let p1 = `GreenJobs ${ed.short} lists ${n} live ${spec.topic} ${n === 1 ? 'role' : 'roles'} in ${spec.region || ed.name} this week${empPhrase}`
+    + `${top.length ? (empPhrase ? ' including ' : ' from ') + top.join(' and ') : ''}. `;
+  p1 += stats.n_disc ? `${stats.n_disc} of them publish a salary; the median is ${stats.median} a year. ` : 'None of them publishes a salary yet. ';
+  if (spec.kind === 'sector' && regions.length) p1 += regions.length > 1 ? `Most are in ${regions.slice(0, 2).join(' and ')}. ` : `All are in ${regions[0]}. `;
+  else if (spec.kind !== 'sector' && sectors.length) p1 += `Mainly ${sectors.map((s) => s.toLowerCase()).join(', ')}. `;
+  p1 += `Every listing links to the original advert on ${SHELL[site].site}.`;
+  return esc(p1);
+}
+export function landingSearchHref(spec, jobsHref = '../jobs/index.html') {
+  return spec.kind === 'sector' ? `${jobsHref}?sector=${qs([...spec.sectors].sort().join('|'))}&only=1` : `${jobsHref}?loc=${qs(spec.region)}&only=1`;
+}
+/** A landing page, or null when no live role matches (build_site builds none; the caller answers 404). */
+export function landingPage({ site, today, spec, all, canonical, indexable, reqHost = '', edOrigins = null }) {
+  const ed = edition(site);
+  const built = (LANDINGS[site] || []).map((s) => [s, landingJobs(site, s, all)]).filter(([, js]) => js.length);
+  const inPage = (built.find(([s]) => s.slug === spec.slug) || [null, []])[1];
+  const n = inPage.length;
+  if (!n) return null;
+  const items = inPage.slice(0, 50).map((j, i) => {
+    const item = { ...jobJsonLdPayload(j, site) };
+    delete item['@context'];
+    return { '@type': 'ListItem', position: i + 1, url: j.url, item };
+  });
+  const related = built.filter(([s]) => s.slug !== spec.slug).map(([s]) => `<li><a href="../${s.slug}/index.html">${esc(s.h1)}</a></li>`).join('')
+    + '<li><a href="../guides/salary-guide/index.html">Green salary guide</a></li>';
+  const content = render(TEMPLATES.landing, {
+    jsonld: `<script type="application/ld+json">${jsonLd({ '@context': 'https://schema.org', '@type': 'ItemList', itemListElement: items })}</script>`,
+    h1: esc(spec.h1), intro: landingIntro(site, spec, inPage), search_href: landingSearchHref(spec), n: String(n),
+    roles: inPage.map((j) => roleCard(j, '/', '', today, ed.currency)).join(''), related,
+  });
+  const ctx = shellCtx(site, {
+    page: 'jobs', title: `${spec.h1} — ${n} live ${n === 1 ? 'role' : 'roles'} | GreenJobs ${ed.short}`,
+    desc: `${n} live ${spec.topic} roles in ${spec.region || ed.name} on GreenJobs ${ed.short}, with disclosed salaries and employers.`,
+    samePath: `${spec.slug}/index.html`, switchPath: 'jobs/index.html', canonical, nJobs: all.length, today, indexable, reqHost, edOrigins, liveJobs: all,
   });
   return shellPage(ctx, content, []);
 }

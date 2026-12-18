@@ -1,0 +1,1331 @@
+{
+ "env": "staging-gj",
+ "run_id": "mxs-5917d3f3",
+ "rows": [
+  {
+   "case_id": "J1-SIGNIN-007",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "FAIL",
+   "reason": "needs staff Access identity on staging: the sign-out leg of staff sign-out (the anonymous half passed: /admin/ redirects to Access login) needs a real staff Access session; automation holds only the staging service token, which the Worker limits to SERVICE_SCOPES (auth.js authenticateStaff refuses service tokens), and a staff sign-in needs an emailed one-time code the operator holds (ops/staff_sig",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "page text after sign-out; HTTP 302/401",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "anon /admin/ asks for sign-in",
+      "ok": true,
+      "detail": "HTTP 302 -> misty-sea-a24f.cloudflareaccess.com"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:21:57+00:00",
+   "duration_ms": 339,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-SIGNIN-007",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "FAIL",
+   "reason": "needs staff Access identity on staging: the sign-out leg of staff sign-out (the anonymous half passed: /admin/ redirects to Access login) needs a real staff Access session; automation holds only the staging service token, which the Worker limits to SERVICE_SCOPES (auth.js authenticateStaff refuses service tokens), and a staff sign-in needs an emailed one-time code the operator holds (ops/staff_sig",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "page text after sign-out; HTTP 302/401",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "anon /admin/ asks for sign-in",
+      "ok": true,
+      "detail": "HTTP 302 -> misty-sea-a24f.cloudflareaccess.com"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:21:58+00:00",
+   "duration_ms": 1267,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-SIGNIN-012",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the ie board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "HTTP 403 body code=forbidden",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:21:58+00:00",
+   "duration_ms": 602,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-SIGNIN-012",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the uk board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "HTTP 403 body code=forbidden",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 1293,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-SIGNIN-013",
+   "env": "staging-gj",
+   "site": "-",
+   "status": "PASS",
+   "reason": "4 check(s) passed",
+   "evidence": {
+    "url": null,
+    "assertion": "release check-config output; diff of the two lists",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "Access policy list (access_setup.py) == production STAFF_EMAILS",
+      "ok": true,
+      "detail": "6 vs 6 addresses"
+     },
+     {
+      "name": "staff_signin_proof STAFF list == production STAFF_EMAILS",
+      "ok": true,
+      "detail": "6 vs 6"
+     },
+     {
+      "name": "release.py check-config exits 0 (drift guard)",
+      "ok": true,
+      "detail": "exit 0 staging: ok staging-gj: ok production: ok"
+     },
+     {
+      "name": "a changed address is detected as drift",
+      "ok": true,
+      "detail": "comparison is exact-set"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 261,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "ci",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J1-LIST-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the ie board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "row counts per filter vs D1 count",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-LIST-001",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the uk board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "row counts per filter vs D1 count",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-LIST-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the ie board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "filtered rows = D1 count for company",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-LIST-002",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the uk board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "filtered rows = D1 count for company",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-LIST-003",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the ie board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "no HTTP 429 in HAR; request count",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "live_signin",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-LIST-003",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the uk board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "no HTTP 429 in HAR; request count",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "live_signin",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-LIST-004",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the ie board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "HTTP 200, 0 rows",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-LIST-004",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the uk board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "HTTP 200, 0 rows",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-ACCOUNTS-003",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the ie board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "CSV row counts vs D1",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-ACCOUNTS-003",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the uk board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "CSV row counts vs D1",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-ACCOUNTS-004",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the ie board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "HTTP 200 empty CSV",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-ACCOUNTS-004",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the uk board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "HTTP 200 empty CSV",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-ACCOUNTS-007",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the ie board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "HTTP 200 bodies",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-ACCOUNTS-007",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the uk board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "HTTP 200 bodies",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-PERM-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the ie board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "tab list page text",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-PERM-001",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the uk board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "tab list page text",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-PERM-004",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the ie board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "HTTP 403",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-PERM-004",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the uk board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "HTTP 403",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-SIGNIN-003",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the ie board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "page text; cookie cleared",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-SIGNIN-003",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the uk board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "page text; cookie cleared",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-APPS-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the ie board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "application count vs D1; CV HTTP 200",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-APPS-001",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the uk board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "application count vs D1; CV HTTP 200",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-APPS-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the ie board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "HTTP 404; page text",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-APPS-002",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the uk board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "HTTP 404; page text",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-JOBS-003",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the ie board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "scrollWidth ≤ 390",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-JOBS-003",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the uk board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "scrollWidth ≤ 390",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-JOBS-006",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "FAIL",
+   "reason": "feature not built: no card payment exists (no provider, checkout or buy-credits route in the Worker); the credit balance is staff-granted only (matrix note: awaits Gaia payment provider). Nothing was charged or written.",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "payment receipt; credit ledger row",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "a card-payment route/provider exists in the Worker source",
+      "ok": false,
+      "detail": "no payment provider, checkout route or buy-credits handler in platform_worker/src"
+     },
+     {
+      "name": "credits are granted by staff allowance, not by purchase",
+      "ok": true,
+      "detail": "accounts/entitlements.js"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 96,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_write",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-JOBS-006",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "FAIL",
+   "reason": "feature not built: no card payment exists (no provider, checkout or buy-credits route in the Worker); the credit balance is staff-granted only (matrix note: awaits Gaia payment provider). Nothing was charged or written.",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "payment receipt; credit ledger row",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "a card-payment route/provider exists in the Worker source",
+      "ok": false,
+      "detail": "no payment provider, checkout route or buy-credits handler in platform_worker/src"
+     },
+     {
+      "name": "credits are granted by staff allowance, not by purchase",
+      "ok": true,
+      "detail": "accounts/entitlements.js"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 88,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_write",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-ISOLATION-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the ie board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "company list vs employer_accounts",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-ISOLATION-001",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the uk board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "company list vs employer_accounts",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-ISOLATION-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the ie board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "HTTP 403/404 per id",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P0",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-ISOLATION-002",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the uk board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "HTTP 403/404 per id",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P0",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J4-ONBOARD-003",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "FAIL",
+   "reason": "feature not built: no card payment exists (no provider, checkout or buy-credits route in the Worker); the credit balance is staff-granted only (matrix note: awaits Gaia payment provider). Nothing was charged or written.",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "payment receipt",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "a card-payment route/provider exists in the Worker source",
+      "ok": false,
+      "detail": "no payment provider, checkout route or buy-credits handler in platform_worker/src"
+     },
+     {
+      "name": "credits are granted by staff allowance, not by purchase",
+      "ok": true,
+      "detail": "accounts/entitlements.js"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 103,
+   "journey": "J4",
+   "priority": "P1",
+   "needs": "live_write",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J4-ONBOARD-003",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "FAIL",
+   "reason": "feature not built: no card payment exists (no provider, checkout or buy-credits route in the Worker); the credit balance is staff-granted only (matrix note: awaits Gaia payment provider). Nothing was charged or written.",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "payment receipt",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "a card-payment route/provider exists in the Worker source",
+      "ok": false,
+      "detail": "no payment provider, checkout route or buy-credits handler in platform_worker/src"
+     },
+     {
+      "name": "credits are granted by staff allowance, not by purchase",
+      "ok": true,
+      "detail": "accounts/entitlements.js"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 92,
+   "journey": "J4",
+   "priority": "P1",
+   "needs": "live_write",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J6-SMOKE-002",
+   "env": "staging-gj",
+   "site": "-",
+   "status": "PASS",
+   "reason": "4 check(s) passed",
+   "evidence": {
+    "url": null,
+    "assertion": "failing run + alert message id",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "smoke result status is fail when every route answers 500",
+      "ok": true,
+      "detail": "status=fail, 35 failing check(s)"
+     },
+     {
+      "name": "health check among the failures",
+      "ok": true,
+      "detail": "health[ie], health[uk], apex_redirect[board_urls:ie], apex_redirect[board_urls:uk]"
+     },
+     {
+      "name": "a failed smoke blocks the promote (verify_promotable)",
+      "ok": true,
+      "detail": "GateError raised"
+     },
+     {
+      "name": "alert path accepts the failure line (dry-run, nothing sent)",
+      "ok": true,
+      "detail": "exit 0 dry-run: GreenJobs smoke FAIL staging-gj: health[ie]"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": [
+     "alert dry-run only: no Telegram message id exists (sending would notify the operator)"
+    ]
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 154,
+   "journey": "J6",
+   "priority": "P0",
+   "needs": "ci",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J6-SANITY-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the ie board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "run report",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J6",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J6-SANITY-001",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "Cloudflare Access refused the staging-gj service token on the uk board (HTTP 401 from the Access edge, not the Worker): the secret that pairs with the staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "run report",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 0,
+   "journey": "J6",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J6-SANITY-002",
+   "env": "staging-gj",
+   "site": "-",
+   "status": "PASS",
+   "reason": "8 check(s) passed",
+   "evidence": {
+    "url": null,
+    "assertion": "deploy record; version id",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "rollback dry-run exits 0 from a deploy record",
+      "ok": true,
+      "detail": "exit 0"
+     },
+     {
+      "name": "rollback targets the recorded previous Worker version",
+      "ok": true,
+      "detail": "ver-prev-0000"
+     },
+     {
+      "name": "rollback targets the recorded previous UK Worker version",
+      "ok": true,
+      "detail": "ver-prev-uk"
+     },
+     {
+      "name": "rollback targets the recorded previous Pages (ie)",
+      "ok": true,
+      "detail": "dep-prev-ie"
+     },
+     {
+      "name": "rollback targets the recorded previous Pages (uk)",
+      "ok": true,
+      "detail": "dep-prev-uk"
+     },
+     {
+      "name": "rollback never restores D1 automatically",
+      "ok": true,
+      "detail": "D1 note present"
+     },
+     {
+      "name": "rollback is recorded (planned) in the ledger record",
+      "ok": true,
+      "detail": "status=rollback_planned"
+     },
+     {
+      "name": "a record with no previous version refuses (exit 3, names unroute)",
+      "ok": true,
+      "detail": "exit 3"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": [
+     "version id of the live restore is not observable offline; the planned commands carry the recorded ids"
+    ]
+   },
+   "ran_at": "2026-12-10T08:22:01+00:00",
+   "duration_ms": 272,
+   "journey": "J6",
+   "priority": "P1",
+   "needs": "ci",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J6-REGR-001",
+   "env": "staging-gj",
+   "site": "-",
+   "status": "FAIL",
+   "reason": "a DAILY production regression is scheduled (as the case states): no daily production regression found in the continuity register",
+   "evidence": {
+    "url": null,
+    "assertion": "CI run id; evidence store",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "ci_runner tests origin/main, ledgers each sha, alerts on failure",
+      "ok": true,
+      "detail": "ci_runner.py markers"
+     },
+     {
+      "name": "promote requires a green CI run for the exact sha",
+      "ok": true,
+      "detail": "GateError on failure and on no run"
+     },
+     {
+      "name": "a green run passes the gate",
+      "ok": true,
+      "detail": "no error"
+     },
+     {
+      "name": "a recurring CI schedule is registered (cloud scheduled task every 6 h)",
+      "ok": true,
+      "detail": "docs/continuity/greenjobs.json"
+     },
+     {
+      "name": "a DAILY production regression is scheduled (as the case states)",
+      "ok": false,
+      "detail": "no daily production regression found in the continuity register"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:01+00:00",
+   "duration_ms": 1,
+   "journey": "J6",
+   "priority": "P0",
+   "needs": "ci",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J6-REGR-002",
+   "env": "staging-gj",
+   "site": "-",
+   "status": "FAIL",
+   "reason": "the 97-case matrix result is a promote gate: release.py / promote.sh never read a matrix result",
+   "evidence": {
+    "url": null,
+    "assertion": "blocked CI run id; alert message id",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "promote refused for failing smoke",
+      "ok": true,
+      "detail": "GateError"
+     },
+     {
+      "name": "promote refused for failing CI",
+      "ok": true,
+      "detail": "GateError"
+     },
+     {
+      "name": "promote refused for a skipped check",
+      "ok": true,
+      "detail": "GateError"
+     },
+     {
+      "name": "promote allowed when CI and smoke are green",
+      "ok": true,
+      "detail": "no error"
+     },
+     {
+      "name": "operator alert line accepted (dry-run)",
+      "ok": true,
+      "detail": "exit 0"
+     },
+     {
+      "name": "the 97-case matrix result is a promote gate",
+      "ok": false,
+      "detail": "release.py / promote.sh never read a matrix result"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T08:22:01+00:00",
+   "duration_ms": 70,
+   "journey": "J6",
+   "priority": "P0",
+   "needs": "ci",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  }
+ ]
+}

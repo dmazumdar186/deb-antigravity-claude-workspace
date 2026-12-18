@@ -23,6 +23,24 @@ PY="$(command -v py || command -v python3 || command -v python)"
 WORKSPACE_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$WORKSPACE_DIR" 2>/dev/null || exit 0
 
+# ----- global hook layer self-heal (directives/infrastructure/global_layer.md) -----
+# Re-install ~/.claude/global_layer + user settings when missing or older than this checkout's layer, so sessions
+# that do NOT start in the repo (cloud handoffs, other projects) still run the workspace hooks.
+if [ "${GJ_GLOBAL_LAYER_OFF:-}" != "1" ] && [ -f scripts/global_layer/install.sh ]; then
+    GL_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/global_layer"
+    GL_HAVE="$(cat "$GL_DIR/VERSION" 2>/dev/null)"
+    GL_FROM="$(head -1 "$GL_DIR/workspace_path" 2>/dev/null | tr -d '\r')"
+    # only when this checkout's layer is NEWER than the installed one: never a downgrade, no ping-pong
+    if bash scripts/global_layer/version.sh --newer "$WORKSPACE_DIR" "$GL_HAVE" "$GL_FROM" 2>/dev/null; then
+        GL_TO="$(command -v timeout)"
+        GJ_WORKSPACE="$WORKSPACE_DIR" ${GL_TO:+$GL_TO 15} bash scripts/global_layer/install.sh --quiet </dev/null >/dev/null 2>&1
+    fi
+fi
+# pushback Stop gate must be registered (directives/infrastructure/pushback_protocol.md); loud line if not
+if [ -f scripts/global_layer/pushback_gate.py ]; then
+    CLAUDE_PROJECT_DIR="$WORKSPACE_DIR" python3 scripts/global_layer/pushback_gate.py --check 2>/dev/null
+fi
+
 GIT_STATUS="$(git status -sb 2>/dev/null | head -20)"
 [[ -z "$GIT_STATUS" ]] && GIT_STATUS="(not a git repo or git unavailable)"
 
@@ -65,7 +83,17 @@ fi
 export JEV_NOTE
 
 # Export so python reads via os.environ (safer than heredoc string interp).
-export GIT_STATUS UNTRACKED_COUNT LAST_COMMIT CLAUDE_VERSION USAGE_DIGEST LOCAL_MD_NOTE JEV_NOTE
+# ----- Open P0/P1 Prodcraft tickets, all tenants (P0 titles <=20 lines + one P1 count line; P1 titles on demand via
+# tracker_to_tickets.py --brief). Runs in every project via the global layer; silent offline or without PRODCRAFT_CF_TOKEN.
+TICKETS_NOTE=""
+if [ -n "${PRODCRAFT_CF_TOKEN:-}" ]; then
+  _TB="$($TIMEOUT_CMD 6 "$PY" execution/crm_and_pm/tracker_to_tickets.py --brief 2>/dev/null)"
+  _P1N="$(printf '%s\n' "$_TB" | grep -c " P1 ")"
+  TICKETS_NOTE="$(printf '%s\n' "$_TB" | grep " P0 " | head -20)"
+  [ "${_P1N:-0}" -gt 0 ] && TICKETS_NOTE="${TICKETS_NOTE}
++ ${_P1N} open P1 (titles: python3 execution/crm_and_pm/tracker_to_tickets.py --brief)"
+fi
+export GIT_STATUS UNTRACKED_COUNT LAST_COMMIT CLAUDE_VERSION USAGE_DIGEST LOCAL_MD_NOTE JEV_NOTE TICKETS_NOTE
 
 "$PY" -c '
 import json, os
@@ -89,8 +117,9 @@ body = (
     "**Claude Code CLI:** " + os.environ.get("CLAUDE_VERSION", "(unknown)") + "\n\n"
     "**Jev:** " + jev_note + "\n"
     + usage_block + local_block
+    + ("\n**Open P0/P1 tickets:**\n```\n" + os.environ["TICKETS_NOTE"] + "\n```\n" if os.environ.get("TICKETS_NOTE") else "")
 )
-print(json.dumps({"additionalContext": body}))
+print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": body}}))  # top-level additionalContext is ignored by Claude Code
 ' 2>/dev/null
 
 exit 0

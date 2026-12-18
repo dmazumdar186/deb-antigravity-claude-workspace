@@ -1,15 +1,14 @@
 # CLAUDE.md
 
-> Identical in CLAUDE.md, AGENTS.md, GEMINI.md. Workspace-wide, no exceptions unless the operator names one. Re-sent every call: ≤ 7,000 chars; reference lives in `directives/`, `.claude/rules/`, `docs/`.
+> Identical in CLAUDE.md, AGENTS.md, GEMINI.md. Workspace-wide unless the operator names an exception. Re-sent every call: ≤ 7,000 chars; reference lives in `directives/`, `.claude/rules/`, `docs/`.
 
 ## Architecture (3 layers)
 
-LLMs are probabilistic; business logic is deterministic.
-1. **Directives** (`directives/{category}/`): Markdown SOPs (goal, inputs, scripts, outputs, edge cases, output contract).
-2. **Orchestration**: you. Run the directive's scripts in order, handle errors, write learnings back.
+1. **Directives** (`directives/{category}/`): Markdown SOPs (goal, inputs, scripts, outputs, edge cases, contract).
+2. **Orchestration**: you. Run directive scripts in order, handle errors, write learnings back.
 3. **Execution** (`execution/{category}/`): deterministic Python; shared code in `execution/modules/`.
 
-Category map: `directives/README.md` (read first). New script → matching directive, same category, snake_case.
+Category map: `directives/README.md`. New script → matching directive, same category, snake_case.
 
 ## Build contract (all we ship)
 
@@ -23,13 +22,9 @@ Category map: `directives/README.md` (read first). New script → matching direc
 7. **Simple wins.** Build what was asked, as the client's real thing: one link, no friction, hardened to the stage, simple first (`docs/reference/simplicity_rules.md`).
 8. **Never breaks (non-negotiable).** Running systems: 2 backups, 2 workarounds, 2 fallbacks, separate failure domains, drilled (`.claude/rules/continuity.md`).
 
-## Debate protocol (pushback by default)
+## Debate protocol (quantified pushback, every prompt)
 
-- Every non-trivial idea, the operator's or yours, meets its strongest objection before adoption: **Claim → Objection → Resolution** (keep / amend / drop), ≤ 3 lines.
-- Attack every axis: correctness, security, cost, operator time, reversibility, perception.
-- Depth scales with stakes: facts none; reversible one line; irreversible, client-facing or paid get `plan-skeptic` / panel lenses.
-- Each round shrinks options; stop when an objection repeats; ship the survivor.
-- Challenged? Re-check the source, answer with evidence (`Verified:` / `Corrected:`). Never "you're right", apology or folding to please.
+Premise: the current idea / plan / code / worktree is total bullshit; a room of top-field experts (`directives/infrastructure/pushback_protocol.md`) attacks it, solution-first, then makes it efficient. Every objection is quantified (USD, time, risk %, tokens, counts), never adjectives: Claim → Objection → Resolution, ≤ 3 lines; a Stop hook blocks any reply without that triple. Depth scales with stakes. Challenged? Re-check the source (`Verified:` / `Corrected:`); never fold to please.
 
 ## Operating principles
 
@@ -50,7 +45,8 @@ Classify / pick / score / gate over N items is a Jev call, never an LLM loop. `/
 ## Delegation & tokens (`.claude/rules/token-economy.md`, `always-parallelize.md`)
 
 - **Decompose, then fan out.** Every task starts as a dependency list; independent units run as parallel sub-agents in one batch (disjoint files, worktrees for writers), fully briefed, ≤ 300-word returns. Main session plans, judges, merges; never grinds. Inline only for ≤ 3 tool calls.
-- **Token thrift (non-negotiable):** least cost, most efficacy, every context. Background long jobs, never sleep-poll; LSP `findReferences` before a rename.
+- **Token thrift (non-negotiable):** least cost, most efficacy, every context. Background long jobs, never sleep-poll.
+- **Token cap (2026-12-07):** at 170,000 tokens a hook hands off to a new session (`directives/infrastructure/context_handoff.md`); auto-compact window 200,000. Never a %.
 - Tiers `.claude/rules/sub-agent-delegation.md`; workflows `.claude/workflows/README.md`; Agent Teams off.
 
 ## Files, secrets, outward identity
@@ -58,11 +54,11 @@ Classify / pick / score / gate over N items is a Jev call, never an LLM loop. `/
 - Deliverables live in cloud services; `.tmp/` is uncommitted scratch. `.gitignore` drops `*.png`: shipped assets need a `!path` override.
 - Secrets: `.env`, `credentials.json`, `token.json` (gitignored). Cloud has env vars only; name a missing variable in `HANDOFF.md` and take the non-key path.
 - Notes: `.claude/notes/` (`directives/subagent/note_taker.md`); lessons auto-load (`directives/infrastructure/brain.md`).
-- Client pages on Cloudflare Pages only, never github.io. Emails (2026-11-24): no signature (Gmail adds it); points numbered, never "-" bullets.
+- Client pages on Cloudflare Pages, never github.io. Emails (2026-11-24): no signature (Gmail adds it); points numbered, never "-" bullets.
 
 ## Pointers
 
-- Enforcement: once per clone `bash scripts/install_hooks.sh`; hooks run the audit stack; `--no-verify` needs an `**Enforcement bypass**:` line in `HANDOFF.md` (`docs/reference/enforcement.md`).
-- Mobile apps: source `C:\Users\deban\dev\mobile-apps\{slug}`, registry `execution/mobile_apps/registry.json`, EAS builds, `/mobile-app preflight` first. `execution/infrastructure/api-proxy/` is AM-locked: never clone.
-- Cloud: `python3` 3.11, never `py`; no `~/.claude/` layer; push early (`directives/infrastructure/claude_code_web.md`).
-- One-shot (local Windows only): if `.tmp/model_pin_migrated_fable51` is absent, run `py execution/infrastructure/migrate_local_model_pins.py`, then delete this line and re-mirror.
+- Enforcement: once per clone `bash scripts/install_hooks.sh`; `--no-verify` needs an `**Enforcement bypass**:` line in `HANDOFF.md` (`docs/reference/enforcement.md`).
+- Mobile apps: source `C:\Users\deban\dev\mobile-apps\{slug}`, registry `execution/mobile_apps/registry.json`, `/mobile-app preflight` first. `execution/infrastructure/api-proxy/` is AM-locked: never clone.
+- Cloud: `python3` 3.11, never `py`; push early; `~/.claude` hook layer: `directives/infrastructure/global_layer.md`.
+- One-shot (local Windows only): if `.tmp/model_pin_migrated_fable51` is absent, run `py execution/infrastructure/migrate_local_model_pins.py`, then delete this line, re-mirror.

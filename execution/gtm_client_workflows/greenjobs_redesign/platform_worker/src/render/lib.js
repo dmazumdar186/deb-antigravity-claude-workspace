@@ -6,6 +6,7 @@
 
 import TAXONOMY from '../taxonomy.json' with { type: 'json' };
 import { NATIONS } from '../site_assets.gen.js';
+import { displayLocations } from '../util.js';
 
 export { TAXONOMY };
 export const UNVERIFIED_SOURCE = 'greenjobs.ie listing (UK-located role)';
@@ -81,6 +82,13 @@ export function fxConvert(amount, from, to) {
   if (from === 'EUR' && to === 'GBP') return amount / FX_GBP_EUR;
   return amount;
 }
+/** fx_round(): round a converted equivalent by its magnitude, so hourly/daily/small monthly figures stay
+ * meaningful ('about £17/hr', not '£0/hr'): < 100 to the whole unit, < 1,000 to the nearest 10, else the
+ * nearest 100 (unchanged for annual and >= 1k monthly figures). */
+export function fxRound(v) {
+  const a = Math.abs(v);
+  return rnd(v, a >= 1000 ? -2 : a >= 100 ? -1 : 0);
+}
 
 // ---- salary (salary_label, currency_note, annual_mid, median_salary, salary_bands, salary_stats)
 /** Python str.lstrip(chars). */
@@ -104,8 +112,8 @@ export function salaryLabel(j, edCur = '') {
   };
   let label = fmt(lo, hi, sym);
   if (edCur && cur && cur !== edCur && fxConvert(1, cur, edCur) !== 1) {
-    const eqLo = lo !== null ? rnd(fxConvert(lo, cur, edCur), -2) : null;
-    const eqHi = hi !== null ? rnd(fxConvert(hi, cur, edCur), -2) : null;
+    const eqLo = lo !== null ? fxRound(fxConvert(lo, cur, edCur)) : null;
+    const eqHi = hi !== null ? fxRound(fxConvert(hi, cur, edCur)) : null;
     label += ` (advertised in ${CUR_NAME[cur] || cur}, about ${fmt(eqLo, eqHi, CUR_SYM[edCur] || '')})`;
   }
   return label;
@@ -366,8 +374,9 @@ export function placeNation(name) {
   return null;
 }
 export function displayLocation(loc) {
-  const parts = String(loc || '').split(',').map((p) => p.trim()).filter(Boolean);
-  if (parts.length < 2) return parts.length ? (LOC_RENAME[parts[0].toLowerCase()] || parts[0]) : String(loc || '').trim();
+  loc = displayLocations(loc); // B5.1: old-platform "A|| B|| C" reads as "A, B, C" before the comma rules below
+  const parts = loc.split(',').map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 2) return parts.length ? (LOC_RENAME[parts[0].toLowerCase()] || parts[0]) : loc;
   const bare = (p) => p.replace(/\s*\(nationwide\)$/i, '').trim();
   const names = [];
   for (const p of parts) {
@@ -403,15 +412,20 @@ export function salaryStrip(j, jobs, sym, unit, onMap, edCur = '') {
     ? `<p class="sits__sim"><b class="num">${sameCounty.length}</b> similar ${sameCounty.length === 1 ? 'role' : 'roles'} ${where} — <a href="../index.html?loc=${qs(county)}&amp;sector=${qs(sector)}">see them</a></p>`
     : `<p class="sits__sim sits__sim--none">No other live roles like this ${where} right now.</p>`;
   if (!mine) {
-    let line;
-    if (inSector.length) {
+    // F30 (Gaia, 9 Dec): a salary given only as text (or figures the chart cannot place) IS published: never say it
+    // is not, and never offer a sector range as a stand-in. Only a job with no salary at all gets the line.
+    const hasSalary = String(j.sal_text || '').trim() !== '' || j.sal_min != null || j.sal_max != null;
+    let line = '';
+    if (hasSalary) {
+      // the similar-roles line below stays; the Salary fact above shows the text as typed
+    } else if (inSector.length) {
       const lo = Math.min(...inSector.map(([, a]) => a[0]));
       const hi = Math.max(...inSector.map(([, a]) => a[1]));
       line = `This employer hasn't published a salary. ${esc(sector)} roles that do: ${moneyK(lo, sym)}–${moneyK(hi, sym)} (${inSector.length}).`;
     } else {
       line = `This employer hasn't published a salary, and no other live ${esc(sector)} role does either.`;
     }
-    return `<section class="sits sits--none" aria-labelledby="h-sits"><div class="wrap"><h2 id="h-sits">Where this role sits</h2><p class="sits__line">${line}</p>${sim}</div></section>`;
+    return `<section class="sits sits--none" aria-labelledby="h-sits"><div class="wrap"><h2 id="h-sits">Where this role sits</h2>${line ? `<p class="sits__line">${line}</p>` : ''}${sim}</div></section>`;
   }
   const vals = [...overall.map(([, a]) => a[2]), mine[0], mine[1]];
   const loAx = Math.floor(Math.min(...vals) / 10000) * 10000;
@@ -456,14 +470,36 @@ export function employmentType(j) {
   return out.length ? (out.length === 1 ? out[0] : out) : 'OTHER';
 }
 
+// B5.1: Google's JobPosting guidance allows a job in several places as an ARRAY of jobLocation Places, one
+// PostalAddress each; a comma list inside one addressLocality is not a locality and is not what Google parses.
+// So a multi-place display location (old-platform "||" lists, already ", "-joined by displayLocation) emits one
+// Place per named place; "anywhere in <nation>" ticks are applicant reach, not a place, and are left out unless
+// nothing else is named. One place keeps the single-object shape the static build (build_site.py) writes.
+function jobLocations(loc, country) {
+  const place = (l) => ({ '@type': 'Place', address: { '@type': 'PostalAddress', addressLocality: l, addressCountry: country } });
+  const parts = displayLocations(loc).split(/\s*,\s*/).filter(Boolean);
+  const named = parts.filter((p) => !/^anywhere in /i.test(p));
+  const use = named.length ? named : parts;
+  return use.length > 1 ? use.map(place) : place(use[0] || displayLocations(loc));
+}
+
+/**
+ * Pure (editor v2, 9 Dec 2026): the board's sanitised description HTML as third-party output (JSON-LD, feeds) takes it.
+ * Underline is unwrapped to its plain text (it reads as a link elsewhere) and each heading becomes a bold paragraph;
+ * the public page keeps both.
+ */
+export function feedHtml(html) {
+  return String(html || '').replace(/<\/?u\b[^>]*>/gi, '').replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi, '<p><strong>$2</strong></p>');
+}
+
 /** job_jsonld_payload(): schema.org JobPosting with the same keys as the static page. */
 export function jobJsonLdPayload(j, site) {
   const lc = j.loc_class || '';
   const country = { ie: 'IE', uk: 'GB', ni: 'GB' }[lc] || (site === 'ie' ? 'IE' : 'GB');
   const p = {
-    '@context': 'https://schema.org', '@type': 'JobPosting', title: j.title, description: j.description_html || `<p>${esc(j.summary)}</p>`,
+    '@context': 'https://schema.org', '@type': 'JobPosting', title: j.title, description: feedHtml(j.description_html) || `<p>${esc(j.summary)}</p>`,
     hiringOrganization: { '@type': 'Organization', name: j.employer },
-    jobLocation: { '@type': 'Place', address: { '@type': 'PostalAddress', addressLocality: j.location, addressCountry: country } },
+    jobLocation: jobLocations(j.location, country),
     url: j.url, directApply: j.apply_mode === 'email',
   };
   if (j.posted) p.datePosted = j.posted;

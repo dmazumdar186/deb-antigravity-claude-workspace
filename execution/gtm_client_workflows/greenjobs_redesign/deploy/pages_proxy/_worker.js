@@ -27,6 +27,12 @@ export default {
         headers: PROXY_HEADERS,
       });
     }
+    // The Worker's own subrequest for the static copy of a page (x-gj-fallback, index.js staticFallback /
+    // stampedStatic): answer it from this project's static files, as the Pages origin does in production, instead of
+    // handing it back to the Worker.
+    if (request.headers.get('x-gj-fallback') && env.ASSETS && typeof env.ASSETS.fetch === 'function') {
+      return env.ASSETS.fetch(request);
+    }
     return env.GJ_WORKER.fetch(request);
   },
 };

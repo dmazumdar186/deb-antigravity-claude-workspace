@@ -30,6 +30,15 @@ def cfg():
     return release.load_config()
 
 
+def live_row(site, i):
+    """One D1 row in the Worker's LIVE_SQL shape (rule A live dataset)."""
+    return {"id": f"{site}:strat:{9000 + i}", "title": f"Ecologist {i}", "employer": "Acme", "location": "Dublin" if site == "ie" else "Leeds",
+            "region": "", "job_type": "Permanent", "sal_min": None, "sal_max": None, "currency": None, "period": None, "sal_text": "",
+            "sectors_json": "[]", "posted_at": "2026-12-01", "closing_at": "2099-01-01", "created_at": "2026-12-01T00:00:00Z",
+            "summary": "Surveys.", "description": "Bird and bat surveys across the region.", "apply_mode": "email", "apply_url": None,
+            "hide_contact": 0}
+
+
 class FakeCF:
     """Records every command; answers wrangler / API calls with canned output."""
 
@@ -44,6 +53,13 @@ class FakeCF:
         self.api_calls: list[tuple[str, str]] = []
         self.gets: list[str] = []
         self.stats_status = 200
+        self.live_jobs = 106
+        self.d1_rows = None  # rows the live D1 read returns per site (None: live_jobs)
+        self.canonical: dict[str, str] = {}  # Pages project -> serving deployment id
+        self.build_polls: dict[str, int] = {}  # build id -> reads of /gj-build.txt
+        self.stale_polls: int | None = 0  # reads that still see the old build (None: never the new one)
+        self.slept: list[float] = []
+        self.rollback_ignored = False  # True: the rollback POST answers success but the domain keeps serving the old one
         self.pending, self.fail_on, self.backup_ok, self.workdir = (
             pending,
             fail_on,
@@ -106,6 +122,14 @@ class FakeCF:
             return 0, "ok"
         if self.fail_on and self.fail_on in line:
             return 1, "boom"
+        if "d1 execute" in line and "--command" in line:
+            # rule A: the live D1 read (release.fetch_live_dataset), one page of read-only SELECT rows
+            sql = argv[argv.index("--command") + 1]
+            assert sql.startswith("SELECT ") and ";" not in sql
+            site = "uk" if "j.site = 'uk'" in sql else "ie"
+            n = self.live_jobs if self.d1_rows is None else self.d1_rows
+            rows = [live_row(site, i) for i in range(n)]
+            return 0, json.dumps([{"results": rows, "success": True, "meta": {}}])
         if " deploy " in f" {line} " and "wrangler" in line and "pages" not in line:
             return 0, f"Uploaded greenjobs-platform\nCurrent Version ID: {V_NEW}\n"
         if "deployments status" in line:
@@ -137,8 +161,21 @@ class FakeCF:
     def http_get(self, url):
         """The deployed Worker's public /api/stats (release.fetch_board_stats); offline."""
         self.gets.append(url)
+        if "/gj-build.txt?b=" in url:
+            # the served build marker: the edge serves the OLD build for `stale_polls` reads, then the new one
+            want = url.split("?b=", 1)[1]
+            n = self.build_polls[want] = self.build_polls.get(want, 0) + 1
+            if self.stale_polls is None or n <= self.stale_polls:
+                return 200, b"old-build-id\n"
+            return 200, (want + "\n").encode()
+        if "/api/jobs?" in url:  # release.fetch_board_latest: the live export's newest jobs (rule A)
+            site = url.split("site=", 1)[1].split("&", 1)[0]
+            jobs = [{"id": f"{site}:strat:{100 + i}", "title": f"Role {i}", "closing": "2099-01-01"} for i in range(8)]
+            return self.stats_status, json.dumps({"today": "2026-12-04", "jobs": jobs}).encode()
         site = url.rsplit("site=", 1)[-1]
-        body = {"site": site, "live_jobs": 2, "salary": {"n_jobs": 2}, "kpis": {"live": 2}}
+        body = {"site": site, "live_jobs": self.live_jobs, "salary": {"n_jobs": 2}, "kpis": {"live": 2}}
+        if self.live_jobs is None:
+            del body["live_jobs"]
         return self.stats_status, json.dumps(body).encode()
 
     def api(self, method, path, token, account, body=None):
@@ -148,9 +185,14 @@ class FakeCF:
             body is not None
         ):  # GAP 1: staging Pages project bound to its Worker (board proxy)
             self.api_bodies = [*getattr(self, "api_bodies", []), (path, body)]
+        proj = path.split("/")[3] if path.startswith("/pages/projects/") else ""
+        if method == "GET" and path == f"/pages/projects/{proj}":
+            # the SERVING deployment (canonical_deployment); the newest one may differ after a rollback
+            return {"success": True, "result": {"canonical_deployment": {"id": self.canonical.get(proj, f"dep-{proj}-latest")}}}
         if method == "GET":
-            proj = path.split("/")[3]
-            return {"success": True, "result": [{"id": f"dep-{proj}-latest"}]}
+            return {"success": True, "result": [{"id": f"dep-{proj}-newest-not-serving"}]}
+        if method == "POST" and path.endswith("/rollback") and not self.rollback_ignored:
+            self.canonical[proj] = path.split("/")[5]
         return {"success": True, "result": {"id": "rolled"}}
 
 
@@ -172,6 +214,7 @@ def mk(cfg, env, tmp_path, fake=None, execute=True):
         workdir=tmp_path / "work" / env,
         environ=environ,
     )
+    rel.sleep = fake.slept.append  # wait_served polls on a fake clock
     return rel, fake
 
 
@@ -185,6 +228,40 @@ def resolved(cfg):
                 for k, v in ec[g].items()
             }
     return c
+
+
+def seed_stored_lkg(rel, fake):
+    """R4 precondition: lkg.json naming the live production state, as bootstrap or a verified commit would write it.
+    Reads live through the same helpers promote uses (Worker version, Pages deployments, extra Workers), so the seed
+    matches the fake. The mismatch refusal is covered in drill/test_release_hardening.py. The fake's call log is
+    cleared so that the test's own call assertions see only what promote does."""
+    worker, _ = rel.previous_version("seed LKG Worker version")
+    extra = {}
+    for xw in rel.ec.get("extra_workers") or []:
+        extra[xw["worker"]], _ = rel.previous_version(
+            f"seed LKG {xw['worker']} version", wrangler_env=xw["wrangler_env"]
+        )
+    pages = {
+        site: rel.serving_pages_deployment(project)
+        for site, project in sorted(rel.ec["pages"].items())
+    }
+    path = rel.ledger_dir / release.LKG_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            {
+                "env": rel.env,
+                "sha": None,
+                "run_id": "seed",
+                "release_id": "seed",
+                "worker_version_id": worker,
+                "pages_deployments": pages,
+                "extra_worker_versions": extra,
+            }
+        ),
+        encoding="utf-8",
+    )
+    fake.calls.clear()
 
 
 @pytest.fixture()
@@ -455,6 +532,8 @@ def staging_pass(sha=SHA, status="pass", mode="full", executed=True):
         {**staging_pass(), "env": "production"},
     ],
 )
+
+
 def test_verify_promotable_rejects(bad):
     with pytest.raises(release.GateError):
         release.verify_promotable(bad, SHA)
@@ -473,6 +552,7 @@ def test_promote_bookmark_precedes_migrations_and_no_d1_export_on_the_runner(
     cfg, tmp_path, no_toml_placeholders
 ):
     rel, fake = mk(resolved(cfg), "production", tmp_path)
+    seed_stored_lkg(rel, fake)
     rec = rel.promote(staging_pass(), allow_destructive=True)
     lines = [" ".join(c) for c in fake.calls]
     i_bm = next(i for i, c in enumerate(lines) if "time-travel info greenjobs" in c)
@@ -505,6 +585,7 @@ def test_promote_bookmark_precedes_migrations_and_no_d1_export_on_the_runner(
 
 def test_promote_refuses_destructive_without_flag(cfg, tmp_path, no_toml_placeholders):
     rel, fake = mk(resolved(cfg), "production", tmp_path)
+    seed_stored_lkg(rel, fake)
     with pytest.raises(release.GateError, match="destructive"):
         rel.promote(staging_pass(), allow_destructive=False)
     assert not any("migrations apply" in " ".join(c) for c in fake.calls)
@@ -514,12 +595,14 @@ def test_promote_refuses_destructive_without_flag(cfg, tmp_path, no_toml_placeho
 
 
 def test_promote_no_pending_needs_no_flag(cfg, tmp_path, no_toml_placeholders):
-    rel, _ = mk(resolved(cfg), "production", tmp_path, FakeCF(pending=""))
+    rel, fake = mk(resolved(cfg), "production", tmp_path, FakeCF(pending=""))
+    seed_stored_lkg(rel, fake)
     assert rel.promote(staging_pass(), allow_destructive=False)["status"] == "deployed"
 
 
 def test_promote_without_bookmark_blocks_migration(cfg, tmp_path, no_toml_placeholders):
     rel, fake = mk(resolved(cfg), "production", tmp_path, FakeCF(backup_ok=False))
+    seed_stored_lkg(rel, fake)
     with pytest.raises(release.GateError, match="bookmark"):
         rel.promote(staging_pass(), allow_destructive=True)
     assert not any("migrations apply" in " ".join(c) for c in fake.calls)
@@ -566,6 +649,7 @@ def test_rollback_restores_previous_worker_and_pages(
         "/pages/projects/greenjobs-uk/deployments/dep-uk-old/rollback",
     ) in fake.api_calls
     assert rec["rollback"]["status"] == "done" and rec["status"] == "rolled_back"
+    assert rec["rolled_back"] is True  # 15 Dec: the durable record says whether production was restored
     assert (
         "time-travel restore greenjobs --bookmark bm-1"
         in rec["rollback"]["d1_manual_restore"]
@@ -583,6 +667,7 @@ def test_rollback_without_previous_is_loud(cfg, tmp_path, no_toml_placeholders):
     with pytest.raises(release.GateError, match="rollback target missing"):
         rel.rollback(rec)
     assert fake.calls == []
+    assert rec["rolled_back"] is False
     assert (
         release.read_ledger(tmp_path / "ledger")[-1]["status"] == "rollback_impossible"
     )
@@ -706,15 +791,19 @@ def test_stage_deploys_the_uk_worker_after_the_primary(cfg, tmp_path, no_toml_pl
 def test_stage_builds_boards_with_live_stats_for_both_editions(cfg, tmp_path, no_toml_placeholders):
     rel, fake = mk(resolved(cfg), "staging", tmp_path)
     rel.stage()
-    assert fake.gets == [
+    assert [u for u in fake.gets if "/gj-build.txt" not in u] == [  # + the served-build waits (one per board)
         "https://greenjobs-platform-staging.debanjan186.workers.dev/api/stats?site=ie",
         "https://greenjobs-platform-staging-uk.debanjan186.workers.dev/api/stats?site=uk",
+        "https://greenjobs-platform-staging.debanjan186.workers.dev/api/jobs?site=ie&limit=8",
+        "https://greenjobs-platform-staging-uk.debanjan186.workers.dev/api/jobs?site=uk&limit=8",
     ]
     builds = [c for c in fake.calls if "build_site.py" in " ".join(c)]
     assert len(builds) == 2
     for b in builds:
         pairs = [b[i + 1] for i, a in enumerate(b) if a == "--stats-json"]
         assert [x.split("=")[0] for x in pairs] == ["ie", "uk"]
+        latest = [b[i + 1] for i, a in enumerate(b) if a == "--latest-json"]  # rule A: home rows from the live export
+        assert [x.split("=")[0] for x in latest] == ["ie", "uk"]
     uk_build = next(b for b in builds if b[b.index("--board-site") + 1] == "uk")
     assert uk_build[uk_build.index("--api-base") + 1] == "https://greenjobs-platform-staging-uk.debanjan186.workers.dev"
     assert json.loads((tmp_path / "work" / "staging" / "stats-uk.json").read_text(encoding="utf-8"))["site"] == "uk"
@@ -729,11 +818,34 @@ def test_stage_stops_when_stats_are_unusable(cfg, tmp_path, no_toml_placeholders
     assert not any("deploy_cloudflare.sh" in " ".join(c) for c in fake.calls)
 
 
-def test_production_does_not_fetch_stats_or_deploy_extra_workers(cfg, tmp_path, no_toml_placeholders):
+@pytest.mark.parametrize("live", [0, 49, None])
+
+
+def test_stage_stops_when_live_jobs_is_below_floor_or_missing(cfg, tmp_path, no_toml_placeholders, live):
+    # B5.4 review: a 0 / missing count must never be published as "0 live" in the static <title>.
+    fake = FakeCF()
+    fake.live_jobs = live
+    rel, fake = mk(resolved(cfg), "staging", tmp_path, fake)
+    with pytest.raises((release.GateError, release.StepError)):
+        rel.stage()
+    assert not any("deploy_cloudflare.sh" in " ".join(c) for c in fake.calls)
+    assert not any("build_site.py" in " ".join(c) for c in fake.calls)
+
+
+def test_production_builds_boards_from_live_www_stats_and_deploys_no_extra_workers(cfg, tmp_path, no_toml_placeholders):
+    # B5.4 (3 Dec 2026): the prod raw-HTML <title> said 168 / 92 live while the list showed 106 / 84, because
+    # production built its boards without --stats-json. Production now reads its own www /api/stats.
     rel, fake = mk(resolved(cfg), "production", tmp_path, execute=False)
     rel.deploy_worker()
     rel.deploy_boards()
-    assert fake.gets == [] and not any("--stats-json" in l or "staging-uk" in l for l in rel.log)
+    assert "GET https://www.greenjobs.ie/api/stats?site=ie" in rel.log
+    assert "GET https://www.greenjobs.co.uk/api/stats?site=uk" in rel.log
+    assert "GET https://www.greenjobs.ie/api/jobs?site=ie&limit=8" in rel.log  # rule A: never the snapshot's roles
+    assert "GET https://www.greenjobs.co.uk/api/jobs?site=uk&limit=8" in rel.log
+    assert fake.gets == []  # dry run: nothing fetched
+    builds = [c for c in fake.calls if "build_site.py" in " ".join(c)]
+    assert all([b[i + 1].split("=")[0] for i, a in enumerate(b) if a == "--stats-json"] == ["ie", "uk"] for b in builds)
+    assert not any("staging-uk" in l for l in rel.log)
 
 
 @pytest.mark.parametrize(
@@ -775,6 +887,8 @@ def test_production_does_not_fetch_stats_or_deploy_extra_workers(cfg, tmp_path, 
         ),
     ],
 )
+
+
 def test_check_config_pins_the_uk_worker(cfg, tmp_path, mutate, needle):
     src = (ROOT / cfg["worker_dir"] / "wrangler.toml").read_text(encoding="utf-8")
     bad = mutate(src)
@@ -806,12 +920,16 @@ def test_stage_seeds_from_gaia_and_staging_seed_then_builds_with_the_same_data(
         for i, c in enumerate(order)
         if "d1 execute" in c and "staging_seed/seed.sql" in c
     )
+    i_live = next(i for i, c in enumerate(order) if "d1 execute" in c and "--command SELECT" in c)
     i_build = next(i for i, c in enumerate(order) if "build_site.py" in c)
-    assert i_feed < i_seed < i_d1 < i_build
+    assert i_feed < i_seed < i_d1 < i_live < i_build
     builds = [c for c in fake.calls if "build_site.py" in " ".join(c)]
     for b in builds:
-        assert b[b.index("--today") + 1] == "2026-11-20"
-        assert b[b.index("--data-dir") + 1].endswith("staging_seed/data")
+        # rule A (operator 4 Dec): the board is built from the live D1 rows (the seed is in D1), dated today (UTC)
+        assert b[b.index("--today") + 1] == release.utc_now()[:10]
+        assert b[b.index("--data-dir") + 1].endswith("live_data")
+    live = json.loads((tmp_path / "work" / "staging" / "live_data" / "ie.json").read_text(encoding="utf-8"))
+    assert live["live_source"] == "d1" and len(live["jobs"]) == fake.live_jobs
     assert rec["seed"]["seed_date"] == "2026-11-20"
     assert not any(
         "seed_staging.sql" in c for c in order
@@ -886,8 +1004,10 @@ def test_production_never_gets_seed_data(cfg, tmp_path, no_toml_placeholders):
     rel.seed()  # seed_public_jobs is false: a no-op
     assert not any("staging_seed" in l or "gaia_feed_sync" in l for l in rel.log)
     rel.seed_data_dir, rel.seed_date = tmp_path / "data", "2026-11-20"
-    with pytest.raises(release.GateError):
-        rel.deploy_boards()
+    rel.deploy_boards()  # dry run: the build is planned from the live D1 read, never the seed / snapshot
+    builds = [l for l in rel.log if "build_site.py" in l]
+    assert builds and all("live_data" in l and str(tmp_path / "data") not in l for l in builds)
+    assert any("d1 execute greenjobs --remote --json --command" in l for l in rel.log)
     assert cfg["envs"]["production"]["seed_public_jobs"] is False
 
 
@@ -944,9 +1064,143 @@ def test_recipient_guard_production_must_be_empty_and_staging_live_must_set_it()
 
 def test_production_toml_with_a_recipient_allowlist_fails_check_config(cfg, tmp_path):
     src = (ROOT / cfg["worker_dir"] / "wrangler.toml").read_text(encoding="utf-8")
-    start = src.index("[env.production.vars]")
-    bad = src[:start] + src[start:].replace('MAIL_RECIPIENT_ALLOWLIST = ""', 'MAIL_RECIPIENT_ALLOWLIST = "a@example.org"', 1)
+    vstart = src.index("\n", src.index("[env.production.vars]")) + 1  # prod sets no guard (= deployed Worker): add one
+    bad = src[:vstart] + 'MAIL_RECIPIENT_ALLOWLIST = "a@example.org"\n' + src[vstart:]
     assert bad != src
     p = tmp_path / "wrangler.toml"
     p.write_text(bad, encoding="utf-8")
     assert any("MAIL_RECIPIENT_ALLOWLIST" in x for x in release.check_wrangler_toml(cfg, "production", p))
+
+
+def test_rule_a_parse_d1_rows_skips_wrangler_ansi_warning():
+    out = "\x1b[33m▲ \x1b[43;33m[\x1b[43;30mWARNING\x1b[43;33m]\x1b[0m Proxy environment variables detected.\n\n\n[\n  {\"results\": [{\"id\": \"ie:gj:1\"}], \"success\": true}\n]\n"
+    assert release.parse_d1_rows(out) == [{"id": "ie:gj:1"}]
+    assert release.parse_d1_rows(out.split("\n\n\n", 1)[1] + out.split("\n\n\n", 1)[0]) == [{"id": "ie:gj:1"}]  # stderr after
+    assert release.parse_d1_rows("no json") is None
+    assert release.parse_d1_rows('[\n{"results": [], "success": false}\n]') is None
+    sql = release.live_jobs_sql("ie", "2026-12-04T12:00:00Z", "ie:gj:x'y")
+    assert sql.startswith("SELECT ") and "j.id > 'ie:gj:x''y'" in sql and "apply_email" not in sql
+    with pytest.raises(release.GateError):
+        release.live_jobs_sql("xx", "2026-12-04", None)
+
+
+def test_p0_rollback_target_is_the_serving_deployment_not_the_newest(cfg, tmp_path, no_toml_placeholders):
+    """P0 4 Dec: after an earlier rollback the newest Pages deployment is NOT the one the domain serves; the promote
+    records the serving (canonical) deployment, and a rollback puts exactly that one back and checks it serves."""
+    fake = FakeCF()
+    fake.canonical = {"greenjobs-ie": "1ab467fa-serving", "greenjobs-uk": "b40a57e1-serving"}
+    rel, fake = mk(resolved(cfg), "production", tmp_path, fake)
+    rel.record_previous()
+    assert rel.record["previous"]["pages_deployments"] == {"ie": "1ab467fa-serving", "uk": "b40a57e1-serving"}
+    assert not any(v.endswith("newest-not-serving") for v in rel.record["previous"]["pages_deployments"].values())
+    record = json.loads(json.dumps(rel.record))
+    fake.canonical = {"greenjobs-ie": "new-ie", "greenjobs-uk": "new-uk"}  # the bad release is serving
+    rel2, _ = mk(resolved(cfg), "production", tmp_path, fake)
+    out = rel2.rollback(record)
+    assert out["status"] == "rolled_back"
+    assert fake.canonical == {"greenjobs-ie": "1ab467fa-serving", "greenjobs-uk": "b40a57e1-serving"}
+
+
+def test_p0_rollback_fails_loud_when_the_domain_does_not_serve_the_target(cfg, tmp_path, no_toml_placeholders):
+    fake = FakeCF()
+    fake.canonical = {"greenjobs-ie": "old-ie", "greenjobs-uk": "old-uk"}
+    rel, fake = mk(resolved(cfg), "production", tmp_path, fake)
+    rel.record_previous()
+    record = json.loads(json.dumps(rel.record))
+    fake.canonical = {"greenjobs-ie": "new-ie", "greenjobs-uk": "new-uk"}
+    fake.rollback_ignored = True
+    rel2, _ = mk(resolved(cfg), "production", tmp_path, fake)
+    with pytest.raises(release.StepError):
+        rel2.rollback(record)
+    assert record["rollback"]["status"] == "partial"
+
+
+def test_wait_served_waits_for_the_new_build_before_the_smoke(cfg, tmp_path, no_toml_placeholders):
+    """Operator 4 Dec race: right after a Pages deploy the domain still serves the old build; the release waits until
+    /gj-build.txt answers this build's id (old first, then new) before it returns (and the smoke runs)."""
+    fake = FakeCF()
+    fake.stale_polls = 3
+    rel, fake = mk(resolved(cfg), "production", tmp_path, fake)
+    rel.deploy_boards()
+    ids = rel.record["build_ids"]
+    assert set(ids) == {"ie", "uk"} and all(v.startswith(SHA[:12]) and v.endswith(k) for k, v in ids.items())
+    for site, bid in ids.items():
+        assert fake.build_polls[bid] == 4  # 3 old reads, then the new id
+        assert rel.record["served_after_s"][site] == 3 * release.SERVE_POLL_S
+        assert any(u.startswith(f"https://www.greenjobs.{'ie' if site == 'ie' else 'co.uk'}/gj-build.txt?b=") for u in fake.gets)
+    builds = [c for c in fake.calls if "build_site.py" in " ".join(c)]
+    assert all(c[c.index("--build-id") + 1] in ids.values() for c in builds)
+
+
+def test_wait_served_fails_after_180s_when_the_old_build_stays(cfg, tmp_path, no_toml_placeholders):
+    fake = FakeCF()
+    fake.stale_polls = None
+    rel, fake = mk(resolved(cfg), "production", tmp_path, fake)
+    with pytest.raises(release.StepError, match="after 180s"):
+        rel.deploy_boards()
+    assert sum(fake.slept) == release.SERVE_WAIT_S
+
+
+def test_production_toml_matches_the_deployed_worker_critical_vars(cfg):
+    """C2 6 Dec: [env.production] must equal the deployed Worker (cfb532f5, read via the CF API) so a redeploy from
+    the toml changes nothing. A drift here once meant a redeploy would set DRY_RUN=1 and turn mail off."""
+    import tomllib
+
+    t = tomllib.loads((ROOT / cfg["worker_dir"] / "wrangler.toml").read_text(encoding="utf-8"))
+    prod = t["env"]["production"]
+    v = prod["vars"]
+    assert v["DRY_RUN"] == "0"
+    assert v["LIVE_CONFIRM"] == "send-applications"
+    assert v["MAIL_PROVIDER"] == "resend" and v["LIST_MAIL_PROVIDER"] == "resend"
+    assert v["ACCOUNT_CV_STORE"] == "r2" and v["CV_STORAGE"] == "r2"
+    assert v["PASSWORD_SIGNIN_ENABLED"] == "0" and v["ACCOUNT_DEBUG_HOOK"] == "0"
+    for flag in ("ACCOUNTS_ENABLED", "ALERTS_ENABLED", "NEWSLETTER_ENABLED", "EMPLOYER_POSTING_ENABLED", "STAFF_IDP_ENABLED",
+                 "UPTIME_ENABLED", "OPS_CHECKS_ENABLED", "ROBOTS_INDEX"):
+        assert v[flag] == "1", flag
+    assert prod["triggers"]["crons"] == ["* * * * *"]
+    assert [(b["binding"], b["bucket_name"]) for b in prod["r2_buckets"]] == [("CVS", "greenjobs-cvs")]
+    assert prod["d1_databases"][0]["database_id"] == "80afd052-3b92-419e-8ad9-b5b3d8fc445b"
+
+
+def test_deployed_staging_mirrors_production_cv_store_and_password_signin(cfg):
+    """C2 6 Dec parity: staging-gj (the deployed staging) exercises production's account-CV and sign-in paths."""
+    import tomllib
+
+    t = tomllib.loads((ROOT / cfg["worker_dir"] / "wrangler.toml").read_text(encoding="utf-8"))
+    for env in ("staging-gj", "staging-gj-uk"):
+        v = t["env"][env]["vars"]
+        assert v["ACCOUNT_CV_STORE"] == "r2" and t["env"][env]["r2_buckets"][0]["bucket_name"] == "greenjobs-cvs-staging"
+        assert v["PASSWORD_SIGNIN_ENABLED"] == t["env"]["production"]["vars"]["PASSWORD_SIGNIN_ENABLED"]
+        assert v["DRY_RUN"] == "1"
+
+
+def _full_staging_record(cfg):
+    env = sorted(release.staging_envs(cfg))[0]
+    return {"env": env, "sha": SHA, "executed": True, "smoke": {"status": "pass", "mode": "full"}}
+
+
+@pytest.mark.parametrize("conclusion", ["failure", "cancelled", "timed_out", None])
+def test_c4_promote_refuses_a_sha_whose_ci_did_not_succeed(cfg, conclusion):
+    """C4 6 Dec: verify-promotable checks greenjobs-ci for the exact sha directly; a failing (or absent) CI run is
+    refused even when the staging smoke passed in full."""
+    rec = _full_staging_record(cfg)
+    with pytest.raises(release.GateError, match="CI gate"):
+        release.verify_promotable(rec, SHA, cfg, ci_conclusion=lambda sha: conclusion)
+    seen = []
+    release.verify_promotable(rec, SHA, cfg, ci_conclusion=lambda sha: seen.append(sha) or "success")
+    assert seen == [SHA]  # the gate asks about exactly the promoted sha
+
+
+def test_c4_real_ci_lookup_without_a_token_refuses(monkeypatch):
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    with pytest.raises(release.GateError, match="GH_TOKEN"):
+        release.verify_ci_green(SHA)
+
+
+def test_c4_no_access_promote_needs_a_named_operator_approval(cfg):
+    rec = _full_staging_record(cfg)
+    rec["smoke"] = {"status": "pass", "mode": release.NO_ACCESS_MODE, "admin_fail_closed": "pass"}
+    with pytest.raises(release.GateError, match="--operator-approval"):
+        release.verify_promotable(rec, SHA, cfg, accept_no_access=True)
+    release.verify_promotable(rec, SHA, cfg, accept_no_access=True, operator_approval="operator: Access app pending")

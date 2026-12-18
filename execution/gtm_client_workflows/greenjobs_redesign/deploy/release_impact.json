@@ -1,0 +1,801 @@
+{
+ "description": "GreenJobs maintenance release gate policy (reviewable, main-branch tooling). Maps changed payload files to capabilities, capabilities to the matrix cases that exercise them and the CI tests that cover them. A case is non-blocking only by a rule written here, never because it fails or lacks automation today.",
+ "schema": 1,
+ "glob_semantics": "'**' matches any characters including '/'; '*' matches any characters except '/'; a path may match several capabilities (union).",
+ "skip_markers_regex": [
+  "\\b(?:describe|it|test)\\.skip\\b",
+  "\\b(?:describe|it|test)\\.skipIf\\b",
+  "\\.todo\\(",
+  "\\bx(?:describe|it|test)\\b",
+  "\\.skip\\(",
+  "\\bpytest\\.skip\\(",
+  "\\bpytest\\.mark\\.skip",
+  "\\bskipif\\b",
+  "@unittest\\.skip",
+  "[{,]\\s*(?:skip|todo)\\s*:",
+  "\\bimportorskip\\b"
+ ],
+ "required_ci_jobs": [
+  "python-pytest",
+  "tests",
+  "sast",
+  "worker-vitest",
+  "security-tenant-isolation"
+ ],
+ "ci_job_test_globs": {
+  "python-pytest": {
+   "globs": [
+    "tests/greenjobs_redesign/smoke/**",
+    "tests/greenjobs_redesign/test_dpa_guards.py",
+    "tests/greenjobs_redesign/test_strategies_cv_fetch.py",
+    "tests/greenjobs_redesign/test_repo_member_data.py"
+   ],
+   "evidence": "python -m pytest tests/greenjobs_redesign/smoke"
+  },
+  "tests": {
+   "globs": [
+    "tests/greenjobs_redesign/platform/*.test.mjs",
+    "tests/greenjobs_redesign/ops/**",
+    "tests/greenjobs_redesign/smoke/**",
+    "tests/greenjobs_redesign/test_build.py",
+    "tests/greenjobs_redesign/test_sanitise_xss.py",
+    "tests/greenjobs_redesign/test_pages_files.py",
+    "tests/greenjobs_redesign/test_brand_live.py",
+    "tests/greenjobs_redesign/quick_match_privacy.test.mjs"
+   ],
+   "evidence": "run_tests.sh"
+  },
+  "worker-vitest": {
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/**"
+   ],
+   "evidence": "npm test"
+  },
+  "journeys": {
+   "globs": [
+    "tests/greenjobs_redesign/journeys/journey_*.test.mjs"
+   ],
+   "evidence": "journeys/journey_"
+  },
+  "security-tenant-isolation": {
+   "globs": [
+    "tests/greenjobs_redesign/security/security_routes*.test.mjs",
+    "tests/greenjobs_redesign/security/security_folder_cv_gate.test.mjs"
+   ],
+   "evidence": "security/security_routes"
+  },
+  "sast": {
+   "globs": [],
+   "evidence": "sast"
+  }
+ },
+ "migrations_paths": [
+  "deliverables/greenjobs_migration_2026-11-06/build/d1/migrations/**",
+  "deliverables/greenjobs_migration_2026-11-06/build/d1/schema.sql"
+ ],
+ "baseline_safety_cases": {
+  "J2-ISOLATION-001": "tenant isolation: company switcher shows only linked companies",
+  "J2-ISOLATION-002": "tenant isolation: no IDOR on another employer's jobs, applications or CVs",
+  "J6-SEC-001": "security headers, HTTPS, HSTS, CSP on every host",
+  "J6-SEC-002": "plain HTTP refused, CV storage private, no secrets",
+  "J6-SANITY-001": "post-deploy sanity: sign-in, search, apply, admin list",
+  "J6-SANITY-002": "a rollback target restores previous behaviour",
+  "J6-SMOKE-002": "smoke detects a broken route and fails the run",
+  "J1-PERM-002": "authorization: non-staff refused on /admin",
+  "J1-PERM-003": "authorization: non-staff refused on /api/admin/*",
+  "J1-PERM-004": "authorization: service token refused on staff-only routes",
+  "J2-APPS-001": "privacy: employer sees only own applications and CVs",
+  "J3-SEARCH-001": "core public function: search and open a job",
+  "J3-SEARCH-002": "core public function: apply with and without CV",
+  "J3-SEARCH-004": "public figures equal live /api/stats",
+  "J6-PERF-001": "page and API timings within budget"
+ },
+ "capabilities": {
+  "accounts_signin": {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/**",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/auth.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/staff_idp.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/formpage.js"
+   ],
+   "cases": [
+    "J1-PERM-001",
+    "J1-SIGNIN-001",
+    "J1-SIGNIN-002",
+    "J1-SIGNIN-003",
+    "J1-SIGNIN-004",
+    "J1-SIGNIN-005",
+    "J1-SIGNIN-007",
+    "J1-SIGNIN-008",
+    "J1-SIGNIN-009",
+    "J1-SIGNIN-010",
+    "J1-SIGNIN-011",
+    "J1-SIGNIN-012",
+    "J2-SIGNIN-002",
+    "J2-SIGNIN-003",
+    "J2-SIGNIN-004",
+    "J3-PROFILE-003",
+    "J4-NEG-002",
+    "J4-ONBOARD-004",
+    "J5-REGISTER-001",
+    "J5-REGISTER-003"
+   ],
+   "tests": [
+    "tests/greenjobs_redesign/platform/accounts.test.mjs",
+    "tests/greenjobs_redesign/platform/auth.test.mjs",
+    "tests/greenjobs_redesign/platform/staff_idp.test.mjs",
+    "tests/greenjobs_redesign/platform/legacy_auth_mail.test.mjs",
+    "tests/greenjobs_redesign/platform/member_ux.test.mjs",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/auth.test.mjs",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/staff_positive.test.mjs"
+   ],
+   "ci_jobs": [
+    "tests",
+    "worker-vitest"
+   ],
+   "deployed_by_promote": true,
+   "tooling": false,
+   "rationale": "staff, employer and candidate sign-in, sessions and account records"
+  },
+  "account_erasure": {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/erase.js"
+   ],
+   "cases": [
+    "J3-PROFILE-002"
+   ],
+   "tests": [
+    "tests/greenjobs_redesign/platform/staff_erase.test.mjs",
+    "tests/greenjobs_redesign/platform/accounts.test.mjs"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "tooling": false,
+   "rationale": "account deletion (personal-data erasure)"
+  },
+  "apply": {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/apply.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/applications.js"
+   ],
+   "cases": [
+    "J2-APPS-002",
+    "J3-ALERTS-002",
+    "J5-REGISTER-002",
+    "J5-NEG-001",
+    "J5-NEG-003",
+    "J5-NEG-004",
+    "J5-NEG-006"
+   ],
+   "tests": [
+    "tests/greenjobs_redesign/platform/apply_mode.test.mjs",
+    "tests/greenjobs_redesign/platform/application_email_ticket176.test.mjs",
+    "tests/greenjobs_redesign/platform/employer_applications.test.mjs",
+    "tests/greenjobs_redesign/platform/cv_storage_r2.test.mjs"
+   ],
+   "ci_jobs": [
+    "tests",
+    "journeys"
+   ],
+   "deployed_by_promote": true,
+   "tooling": false,
+   "rationale": "candidate apply, CV handling and application delivery"
+  },
+  "employer_console": {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/console.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/employer.js"
+   ],
+   "cases": [
+    "J1-POST-001",
+    "J1-POST-002",
+    "J1-POST-003",
+    "J1-POST-004",
+    "J1-POST-005",
+    "J2-JOBS-001",
+    "J2-JOBS-002",
+    "J2-JOBS-003",
+    "J4-ONBOARD-002",
+    "J4-NEG-004"
+   ],
+   "tests": [
+    "tests/greenjobs_redesign/platform/console_desc_toolbar.test.mjs",
+    "tests/greenjobs_redesign/platform/console_copy_job.test.mjs",
+    "tests/greenjobs_redesign/platform/console_form_reset.test.mjs",
+    "tests/greenjobs_redesign/platform/employer_applications.test.mjs"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "tooling": false,
+   "rationale": "job posting and employer console"
+  },
+  "rendering_sanitisation": {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/**"
+   ],
+   "cases": [
+    "J1-POST-005",
+    "J5-NEG-005",
+    "J3-SEARCH-003",
+    "J6-UX-001",
+    "J6-UX-002"
+   ],
+   "tests": [
+    "tests/greenjobs_redesign/platform/sanitise.test.mjs"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "tooling": false,
+   "rationale": "server-rendered pages and HTML sanitisation",
+   "tests_note": "tests/greenjobs_redesign/test_sanitise_xss.py is not listed: it carries a pytest skipif (node guard), so under the skip-marker rule it cannot vouch; list it again once that guard fails loud instead of skipping"
+  },
+  "security_headers": {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/security_headers.js"
+   ],
+   "cases": [],
+   "tests": [
+    "tests/greenjobs_redesign/platform/b3_r2_security.test.mjs",
+    "tests/greenjobs_redesign/platform/qa_2026_11_22.test.mjs"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "tooling": false,
+   "rationale": "response security headers (J6-SEC-001/002 are baseline and always required)"
+  },
+  "site_assets": {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/tools/export_site_assets.py"
+   ],
+   "cases": [
+    "J6-UX-001",
+    "J6-UX-002"
+   ],
+   "tests": [
+    "tests/greenjobs_redesign/platform/live_pages_p0.test.mjs",
+    "tests/greenjobs_redesign/platform/footer_linkedin.test.mjs"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "tooling": false,
+   "rationale": "static assets embedded in the Worker bundle"
+  },
+  "mail": {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/mail.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/mail_events.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/listmail/**"
+   ],
+   "cases": [
+    "J1-COMPANY-001",
+    "J3-ALERTS-001",
+    "J3-ALERTS-002",
+    "J3-ALERTS-003",
+    "J4-ONBOARD-001",
+    "J6-EMAIL-001",
+    "J6-EMAIL-002"
+   ],
+   "tests": [
+    "tests/greenjobs_redesign/platform/mail_recipient_guard.test.mjs",
+    "tests/greenjobs_redesign/platform/delivery_alert_label_h20.test.mjs",
+    "tests/greenjobs_redesign/platform/listmail.test.mjs"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "tooling": false,
+   "rationale": "outbound mail, alerts and suppression"
+  },
+  "validation": {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/validate.js"
+   ],
+   "cases": [
+    "J1-COMPANY-003",
+    "J1-POST-005",
+    "J3-PROFILE-004",
+    "J4-NEG-001",
+    "J4-NEG-003",
+    "J5-NEG-002",
+    "J5-NEG-005"
+   ],
+   "tests": [
+    "tests/greenjobs_redesign/platform/validate.test.mjs",
+    "tests/greenjobs_redesign/platform/negative_faults.test.mjs"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "tooling": false,
+   "rationale": "input validation"
+  },
+  "routing": {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/index.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/util.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/ratelimit.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/rate_counter.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/opscheck.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/uptime.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/sql_0003.js"
+   ],
+   "cases": [
+    "J1-LIST-003",
+    "J3-SEARCH-003",
+    "J5-NEG-006",
+    "J6-PERF-002"
+   ],
+   "tests": [
+    "tests/greenjobs_redesign/platform/routes.test.mjs",
+    "tests/greenjobs_redesign/platform/worker.test.mjs",
+    "tests/greenjobs_redesign/platform/e2e_board.test.mjs",
+    "tests/greenjobs_redesign/platform/uptime_cron.test.mjs",
+    "tests/greenjobs_redesign/security/security_routes.test.mjs"
+   ],
+   "ci_jobs": [
+    "tests",
+    "security-tenant-isolation"
+   ],
+   "deployed_by_promote": true,
+   "tooling": false,
+   "rationale": "Worker entry, routing, rate limits and cron"
+  },
+  "staff_admin": {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/admin.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/review.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/import.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/signups.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/admin.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/entitlements.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/job_credit.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/companies.js"
+   ],
+   "cases": [
+    "J1-LIST-001",
+    "J1-LIST-002",
+    "J1-LIST-003",
+    "J1-LIST-004",
+    "J1-ACCOUNTS-001",
+    "J1-ACCOUNTS-002",
+    "J1-ACCOUNTS-003",
+    "J1-ACCOUNTS-004",
+    "J1-ACCOUNTS-005",
+    "J1-ACCOUNTS-006",
+    "J1-ACCOUNTS-007",
+    "J1-ACCOUNTS-008",
+    "J1-COMPANY-002",
+    "J1-COMPANY-003",
+    "J1-COMPANY-004",
+    "J1-COMPANY-005",
+    "J1-COMPANY-006",
+    "J1-COMPANY-007"
+   ],
+   "tests": [
+    "tests/greenjobs_redesign/platform/admin_jobs_prod_p0.test.mjs",
+    "tests/greenjobs_redesign/platform/signups_export.test.mjs",
+    "tests/greenjobs_redesign/platform/companies.test.mjs",
+    "tests/greenjobs_redesign/platform/create_company.test.mjs",
+    "tests/greenjobs_redesign/platform/add_colleague.test.mjs",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/admin_auth_bypass.test.mjs"
+   ],
+   "ci_jobs": [
+    "tests",
+    "worker-vitest"
+   ],
+   "deployed_by_promote": true,
+   "tooling": false,
+   "rationale": "staff console: jobs, accounts, companies, credits, import, review"
+  },
+  "public_board": {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/live.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/live_stamp.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/facets.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/oldplatform.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/taxonomy.json",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/public.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/board.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/landing.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/logos.js"
+   ],
+   "cases": [
+    "J3-SEARCH-003"
+   ],
+   "tests": [
+    "tests/greenjobs_redesign/platform/live_consistency.test.mjs",
+    "tests/greenjobs_redesign/platform/board_wiring.test.mjs",
+    "tests/greenjobs_redesign/platform/live_stamp.test.mjs",
+    "tests/greenjobs_redesign/platform/e2e_board.test.mjs"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "tooling": false,
+   "rationale": "public job board, search, stats and logos (J3-SEARCH-001/002/004 and J6-PERF-001 are baseline)"
+  },
+  "worker_config": {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler.toml",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/package.json",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/package-lock.json",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/vitest.config.mjs"
+   ],
+   "cases": [
+    "J1-SIGNIN-013"
+   ],
+   "tests": [
+    "tests/greenjobs_redesign/platform/staging_flags.test.mjs",
+    "tests/greenjobs_redesign/platform/staging_gj_no_access.test.mjs"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "tooling": false,
+   "rationale": "Worker bindings, vars, dependencies (an unknown runtime change lands here and needs these tests)"
+  },
+  "migrations": {
+   "paths": [
+    "deliverables/greenjobs_migration_2026-11-06/build/d1/migrations/**",
+    "deliverables/greenjobs_migration_2026-11-06/build/d1/schema.sql"
+   ],
+   "cases": [],
+   "tests": [
+    "tests/greenjobs_redesign/smoke/test_release.py"
+   ],
+   "ci_jobs": [
+    "python-pytest"
+   ],
+   "deployed_by_promote": true,
+   "tooling": false,
+   "rationale": "D1 schema: never in a maintenance release",
+   "blocks_in_maintenance": true
+  },
+  "pages_build": {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/build_site.py",
+    "execution/gtm_client_workflows/greenjobs_redesign/validate_site.py",
+    "execution/gtm_client_workflows/greenjobs_redesign/ops/legacy_pages.py",
+    "execution/gtm_client_workflows/greenjobs_redesign/ops/cms_pages.py",
+    "execution/gtm_client_workflows/greenjobs_redesign/ops/generated/**",
+    "execution/gtm_client_workflows/greenjobs_redesign/deploy/pages_proxy/**",
+    "deliverables/greenjobs_redesign_2026-09-22/src/**"
+   ],
+   "cases": [
+    "J6-UX-001",
+    "J6-UX-002"
+   ],
+   "tests": [
+    "tests/greenjobs_redesign/test_build.py",
+    "tests/greenjobs_redesign/test_pages_files.py",
+    "tests/greenjobs_redesign/test_brand_live.py",
+    "tests/greenjobs_redesign/quick_match_privacy.test.mjs",
+    "tests/greenjobs_redesign/ops/test_redirect_targets_resolve.py"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "tooling": false,
+   "rationale": "Pages build inputs (J3-SEARCH-001/004 are baseline)"
+  },
+  "legacy_domain_redirects": {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/ops/redirects.py",
+    "execution/gtm_client_workflows/greenjobs_redesign/ops/sector_redirects.py",
+    "execution/gtm_client_workflows/greenjobs_redesign/ops/generated/bulk_redirects.json",
+    "deliverables/greenjobs_migration_2026-11-06/build/dns/network_forward_map.json"
+   ],
+   "cases": [],
+   "tests": [
+    "tests/greenjobs_redesign/ops/test_redirects.py",
+    "tests/greenjobs_redesign/ops/test_sector_redirects.py"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": false,
+   "tooling": false,
+   "rationale": "Cloudflare bulk redirects for legacy domains: deployed by ops/redirects.py by hand, not by release.py promote",
+   "block_reason": "changes Cloudflare bulk redirects which promote does not deploy; post-deploy J6-SMOKE-001 would fail and roll back"
+  },
+  "release_tooling": {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/deploy/**",
+    "execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py"
+   ],
+   "cases": [
+    "J6-REGR-001",
+    "J6-REGR-002",
+    "J6-SANITY-002"
+   ],
+   "tests": [
+    "tests/greenjobs_redesign/smoke/test_release.py",
+    "tests/greenjobs_redesign/smoke/test_pipeline_hardening.py"
+   ],
+   "ci_jobs": [
+    "python-pytest",
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "tooling": true,
+   "rationale": "release tooling: promote runs main's copy, never the payload's"
+  },
+  "ci_config": {
+   "paths": [
+    ".github/workflows/greenjobs_*.yml",
+    "deliverables/greenjobs_migration_2026-11-06/build/run_tests.sh",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/package.json",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/package-lock.json",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/vitest.config.mjs",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/setup.mjs",
+    "execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt",
+    "tests/greenjobs_redesign/security/local_worker_setup.mjs",
+    "conftest.py",
+    "tests/conftest.py",
+    "tests/greenjobs_redesign/conftest.py",
+    "tests/greenjobs_redesign/**/conftest.py",
+    "pytest.ini",
+    "pyproject.toml",
+    "setup.cfg",
+    "tox.ini",
+    "tests/pytest.ini",
+    "tests/greenjobs_redesign/pytest.ini"
+   ],
+   "cases": [],
+   "tests": [
+    "tests/greenjobs_redesign/smoke/test_pipeline_hardening.py"
+   ],
+   "ci_jobs": [
+    "python-pytest"
+   ],
+   "deployed_by_promote": true,
+   "tooling": false,
+   "rationale": "files that define how the mandatory tests and CI checks run",
+   "blocks_in_maintenance": true,
+   "block_reason": "changes how the mandatory tests or CI run; greenjobs_ci.yml runs from the payload checkout, so this payload could turn its own required checks (tests, worker-vitest, python-pytest) green"
+  },
+  "ops_tooling": {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/ops/**"
+   ],
+   "cases": [],
+   "tests": [
+    "tests/greenjobs_redesign/ops/test_go_live_monitor.py",
+    "tests/greenjobs_redesign/ops/test_redirects.py"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "tooling": true,
+   "rationale": "operator scripts run by hand from main"
+  }
+ },
+ "non_runtime": [
+  "tests/**",
+  "docs/**",
+  "directives/**",
+  ".claude/**",
+  "deliverables/greenjobs_migration_2026-11-06/qa/**",
+  "deliverables/greenjobs_redesign_2026-09-22/site/**",
+  "deliverables/greenjobs_redesign_2026-09-22/proposal/**",
+  "deliverables/greenjobs_redesign_2026-09-22/research/**",
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/**"
+ ],
+ "non_runtime_rationale": "test code, docs, QA notes and the local preview build (site/ is build_site.py --out for local review; Pages deploys a fresh build of src/)",
+ "production_only_protections": {
+  "J1-SIGNIN-006": {
+   "pre": [
+    {
+     "staging_case": "J1-SIGNIN-011"
+    },
+    {
+     "staging_case": "J1-PERM-002"
+    }
+   ],
+   "post": [
+    {
+     "production_smoke": "apex_redirect[board_urls:ie]"
+    },
+    {
+     "production_smoke": "apex_redirect[board_urls:uk]"
+    },
+    {
+     "production_smoke": "apex_redirect[worker_urls:ie]"
+    },
+    {
+     "production_smoke": "apex_redirect[worker_urls:uk]"
+    },
+    {
+     "production_smoke": "health[ie]"
+    },
+    {
+     "production_smoke": "health[uk]"
+    }
+   ],
+   "rationale": "apex sign-in needs a real inbox; staging proves the session and refusal logic, production smoke proves the apex hosts route to the same Worker"
+  },
+  "J2-SIGNIN-001": {
+   "pre": [
+    {
+     "staging_smoke": "account_sign_in_link"
+    },
+    {
+     "staging_smoke": "account_sign_in"
+    },
+    {
+     "staging_case": "J2-SIGNIN-003"
+    }
+   ],
+   "post": [
+    {
+     "production_smoke": "live_wiring[ie]"
+    },
+    {
+     "production_smoke": "live_wiring[uk]"
+    },
+    {
+     "production_smoke": "health[ie]"
+    },
+    {
+     "production_smoke": "health[uk]"
+    }
+   ],
+   "rationale": "existing-employer inbox sign-in; staging smoke runs the sign-in link flow end to end, production smoke proves the live wiring"
+  },
+  "J3-PROFILE-001": {
+   "pre": [
+    {
+     "staging_smoke": "account_sign_in"
+    },
+    {
+     "staging_smoke": "account_page"
+    },
+    {
+     "staging_smoke": "account_cv_upload"
+    }
+   ],
+   "post": [
+    {
+     "production_smoke": "live_wiring[ie]"
+    },
+    {
+     "production_smoke": "live_wiring[uk]"
+    },
+    {
+     "production_smoke": "jobs_api[ie]"
+    },
+    {
+     "production_smoke": "jobs_api[uk]"
+    }
+   ],
+   "rationale": "imported-candidate inbox sign-in; staging smoke proves sign-in, profile page and CV, production smoke proves live data wiring"
+  }
+ },
+ "assertion_regex": "\\bexpect\\(|\\bassert",
+ "skip_markers_rationale": "Any skip, conditional skip (skipIf / skipif), todo or x-prefixed test makes the listed test unable to vouch; an empty or assertion-free file (no expect( / assert) cannot vouch either.",
+ "unmapped_pre_deploy_cases": {
+  "J2-JOBS-004": "not built (matrix NOT-BUILT: no documents / reference field in the code), so no capability owns its code; reported as trend",
+  "J2-JOBS-005": "not built (matrix NOT-BUILT: posting takes one region), so no capability owns its code; reported as trend",
+  "J2-JOBS-006": "not built (matrix NOT-BUILT: no payment provider code), so no capability owns its code; reported as trend",
+  "J4-ONBOARD-003": "not built (matrix NOT-BUILT: no payment provider code), so no capability owns its code; reported as trend"
+ },
+ "trusted_ci": {
+  "rationale": "Operator Option A (15 Dec): every required greenjobs-ci job (sast, python-pytest, tests, worker-vitest, journeys, security-tenant-isolation) runs from pinned main-branch tooling (tooling_sha) against the exact candidate payload (app_sha). Only the allowlisted test-harness paths are overlaid from tooling; the candidate's application, schema, migrations, Worker config and site files are never replaced. A required CI job ABSENT from the candidate's check runs, or a capability test file absent at the candidate sha, is satisfied only by trusted-CI evidence bound to the same app_sha, tooling_sha and cases.json sha256, within max_age_h, with fail 0 and no skip outside allowed_skips (each entry is one exact test name with its reason; a skip that is unnamed, undeclared or repeated fails the job). scratch_allowlist names the only paths the suites may ADD under the payload (git-ignored scratch, never tracked, never deployed); any other added, changed or removed path fails the post-run source-integrity audit. ci_config stops blocking only when trusted CI covers every job in ci_config_requires. test_source: worker-vitest, journeys and security run main's overlaid test files (only these clear an absent-test blocker); python-pytest and tests run the candidate's own tests (they exercise the candidate's own deploy and site code) under main's commands and run_tests.sh (byte-identical at 770e6d0 and eea8efd, so not overlaid); sast runs main's scanners from the tooling checkout over the candidate's files.",
+  "jobs": [
+   "sast",
+   "python-pytest",
+   "tests",
+   "worker-vitest",
+   "journeys",
+   "security-tenant-isolation"
+  ],
+  "command_must_contain": {
+   "worker-vitest": [
+    "npm test"
+   ],
+   "journeys": [
+    "--test-concurrency=1",
+    "tests/greenjobs_redesign/journeys/journey_*.test.mjs"
+   ],
+   "security-tenant-isolation": [
+    "--test-concurrency=1",
+    "tests/greenjobs_redesign/security/security_routes*.test.mjs"
+   ],
+   "sast": [
+    "scan-secrets",
+    "workspace_sast.py",
+    "node --check",
+    "check-config"
+   ],
+   "python-pytest": [
+    "pytest tests/greenjobs_redesign/smoke",
+    "tests/greenjobs_redesign/test_dpa_guards.py",
+    "tests/greenjobs_redesign/test_strategies_cv_fetch.py",
+    "tests/greenjobs_redesign/test_repo_member_data.py"
+   ],
+   "tests": [
+    "deliverables/greenjobs_migration_2026-11-06/build/run_tests.sh",
+    "tests/greenjobs_redesign/platform/uptime_cron.test.mjs"
+   ]
+  },
+  "test_source": {
+   "sast": "checks",
+   "python-pytest": "candidate",
+   "tests": "candidate",
+   "worker-vitest": "overlay",
+   "journeys": "overlay",
+   "security-tenant-isolation": "overlay"
+  },
+  "overlay_allowlist": [
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/package.json",
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/package-lock.json",
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/vitest.config.mjs",
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/*",
+   "tests/greenjobs_redesign/security/security_routes.test.mjs",
+   "tests/greenjobs_redesign/security/security_routes_part2.test.mjs",
+   "tests/greenjobs_redesign/security/security_folder_cv_gate.test.mjs",
+   "tests/greenjobs_redesign/security/local_worker_setup.mjs",
+   "tests/greenjobs_redesign/security/security_helpers.mjs",
+   "tests/greenjobs_redesign/journeys/_helpers/harness.mjs",
+   "tests/greenjobs_redesign/journeys/journey_*"
+  ],
+  "overlay_prune": [
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/*",
+   "tests/greenjobs_redesign/journeys/journey_*"
+  ],
+  "overlay_denylist": [
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/**",
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler*.toml",
+   "**/wrangler*.toml",
+   "**/migrations/**",
+   "**/*.sql",
+   "deliverables/**",
+   "execution/gtm_client_workflows/greenjobs_redesign/build_site.py",
+   "execution/gtm_client_workflows/greenjobs_redesign/deploy/**",
+   "execution/gtm_client_workflows/greenjobs_redesign/ops/**",
+   ".github/**"
+  ],
+  "ci_config_capability": "ci_config",
+  "ci_config_requires": [
+   "python-pytest",
+   "tests",
+   "sast",
+   "worker-vitest",
+   "security-tenant-isolation",
+   "journeys"
+  ],
+  "allowed_skips": {
+   "tests": [
+    {
+     "name": "GRE-5 editor over every stored production description: round-trip, no raw codes, public render, edit simulation",
+     "reason": "needs EDITOR_CORPUS, an export of production job descriptions; CI holds no production data"
+    },
+    {
+     "name": "render sweep: every public renderer over every stored job, both editions",
+     "reason": "needs RENDER_CORPUS, an export of production jobs; CI holds no production data"
+    }
+   ]
+  },
+  "scratch_allowlist": [
+   ".tmp/**"
+  ]
+ }
+}

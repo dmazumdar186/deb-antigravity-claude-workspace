@@ -1,0 +1,2 @@
+- [learned] strategies_cv_link.CF: d1() defaults to STAGING; pin L.DB_ID,L.CV_BUCKET=L.TARGETS['production'] + assert before prod writes (9 Dec CHM grant left 1 stray staging audit_log row, request_id ops:chm-uk-login-2026-12-09)
+- [learned] redteam_gate: every draft-sha change during grounding counts as a round; finish grounding edits before the first ground run (CHM draft hit cap 2 before any lens)

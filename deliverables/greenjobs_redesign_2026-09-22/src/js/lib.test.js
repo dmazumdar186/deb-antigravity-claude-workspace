@@ -66,14 +66,6 @@ test('median and money', () => {
   assert.equal(GJ.money(62500, 'GBP'), '£62.5k');
 });
 
-test('smart match ranks by term overlap and returns matched terms', () => {
-  const idx = GJ.buildIndex(J);
-  const r = GJ.smartMatch('I have done bird and bat surveys and impact assessments', J, idx, 3);
-  assert.equal(r[0].job.id, '1');
-  assert.ok(r[0].terms.includes('surveys'));
-  assert.deepEqual(GJ.smartMatch('zzzz qqqq', J, idx), []);
-});
-
 test('suggest finds roles, sectors and places', () => {
   const s = GJ.suggest(J, 'sol');
   assert.equal(s[0].kind, 'role');
@@ -146,17 +138,6 @@ test('encodeFit / decodeFit round-trip distinct terms', () => {
   assert.equal(GJ.decodeFit('#fit=%E0'), '');
 });
 
-test('filmScrub holds, travels and fills the rail', () => {
-  assert.equal(GJ.filmScrub(0, 4).show, 0);
-  assert.equal(GJ.filmScrub(0, 4).g, 0);
-  const mid = GJ.filmScrub(0.92 * 0.5 / 4, 4);
-  assert.equal(mid.s, 0);
-  assert.ok(mid.g > 0 && mid.g < 1);
-  assert.equal(GJ.filmScrub(1, 4).show, 4);
-  assert.deepEqual(GJ.filmScrub(1, 4).fills, [1, 1, 1, 1, 0]);
-  assert.equal(GJ.filmScrub(0.5, 2).show, 1);
-});
-
 test('easeOutQuart and countAt', () => {
   assert.equal(GJ.easeOutQuart(0), 0);
   assert.equal(GJ.easeOutQuart(1), 1);
@@ -180,9 +161,15 @@ test('salaryLabel never converts the advertised currency; it adds an approximate
   assert.ok(uk.startsWith('€5.1k–6k/mo (advertised in euros, about £'), uk);
   assert.ok(/£4\.4k–5\.1k\/mo\)$/.test(uk), uk);
   assert.equal(GJ.salaryLabel(K[1], 'EUR'), '£40k–50k (advertised in sterling, about €46.8k–58.5k)');
-  assert.equal(GJ.currencyNote(K[1], 'EUR'), 'Advertised in sterling');
-  assert.equal(GJ.currencyNote(K[1], 'GBP'), '');
   assert.equal(GJ.FX_GBP_EUR, 1.17);
+});
+
+test('salaryLabel rounds the equivalent by magnitude (hourly never reads "about £0/hr")', () => {
+  assert.equal(GJ.salaryLabel({ sal_min: 20, sal_max: 25, cur: 'EUR', period: 'hour' }, 'GBP'), '€20–25/hr (advertised in euros, about £17–21/hr)');
+  assert.equal(GJ.salaryLabel({ sal_min: 20, sal_max: 25, cur: 'GBP', period: 'hour' }, 'EUR'), '£20–25/hr (advertised in sterling, about €23–29/hr)');
+  assert.equal(GJ.salaryLabel({ sal_min: 1000, sal_max: 1000, cur: 'EUR', period: 'month' }, 'GBP'), '€1k/mo (advertised in euros, about £850/mo)');
+  assert.equal(GJ.salaryLabel({ sal_min: 45000, sal_max: 55000, cur: 'EUR', period: 'year' }, 'GBP'), '€45k–55k (advertised in euros, about £38.5k–47k)');
+  assert.equal(GJ.salaryLabel({ sal_min: 30, sal_max: null, cur: 'EUR', period: 'hour', sal_text: '' }, 'GBP'), '€30/hr (advertised in euros, about £26/hr)');
 });
 
 test('annual excludes an unverified-currency role, like build_site.annual_mid (human-eye r1 #3)', () => {
@@ -220,7 +207,7 @@ test('filterJobs: workplace, level, contract, salary range, only-toggle, closing
   assert.deepEqual(ids({ only: '' }, { home: ['ie', 'cross', 'remote'] }), ['a', 'b', 'c']);
   assert.deepEqual(ids({ only: undefined }, {}), ['a', 'b', 'c']);
   assert.deepEqual(ids({ close: '7' }, { now: NOW }), ['a']);
-  assert.deepEqual(ids({ close: 'open' }, { now: NOW }), ['a', 'c']);
+  assert.deepEqual(ids({ close: 'open' }, { now: NOW }), ids({}, { now: NOW }), 'the retired "Hide closed roles" value filters nothing');
   assert.deepEqual(ids({ emp: 'agency' }), ['a']);
   assert.deepEqual(ids({ emp: 'direct' }), ['b', 'c']);
   assert.deepEqual(ids({}), ['a', 'b', 'c']);
@@ -247,17 +234,13 @@ test('daysUntil / daysAgo use whole calendar days against the build date', () =>
   assert.equal(GJ.daysUntil('nonsense', '2026-09-28'), null);
 });
 
-test('closingWithin (0..7) and newThisWeek (0..6) mirror build_site', () => {
+test('closingWithin (0..7) mirrors build_site', () => {
   const T = '2026-09-28';
   assert.equal(GJ.closingWithin('2026-09-28', 7, T), true);
   assert.equal(GJ.closingWithin('2026-10-05', 7, T), true);
   assert.equal(GJ.closingWithin('2026-10-06', 7, T), false);
   assert.equal(GJ.closingWithin('2026-09-27', 7, T), false);
   assert.equal(GJ.closingWithin('', 7, T), false);
-  assert.equal(GJ.newThisWeek('2026-09-28', T), true);
-  assert.equal(GJ.newThisWeek('2026-09-22', T), true);
-  assert.equal(GJ.newThisWeek('2026-09-21', T), false);
-  assert.equal(GJ.newThisWeek('2026-09-29', T), false, 'a future posted date is not new');
 });
 
 test('setToday pins the build date for every date helper', () => {
@@ -346,4 +329,35 @@ test('sepPair keeps the separator glued to the last employer word and the first 
     '<span class="row__emp">Dacorum Borough <span class="row__pair">Council <span class="row__sep" aria-hidden="true">· </span>Carlow,</span> Dublin, Cork</span>');
   assert.equal(GJ.sepPair('Cork'), '<span class="row__emp"><span class="row__pair"><span class="row__sep" aria-hidden="true">· </span>Cork</span></span>');
   assert.ok(!GJ.sepPair('<b>x</b>', '<i>y</i>').includes('<b>'), 'both arguments are escaped');
+});
+
+test('rule A runtime guard: liveJobs and suggest drop a job that closed after the build (browser UTC date)', () => {
+  const now = Date.parse('2026-12-04T09:00:00Z');
+  const jobs = [
+    { id: 'a', title: 'Assistant Road Engineer', employer: 'Old Co', closing: '2026-11-01' },  // closed before the visit
+    { id: 'b', title: 'Road Safety Lead', employer: 'Live Co', closing: '2026-12-04' },        // closing day still live
+    { id: 'c', title: 'Roads Ecologist', employer: 'Open Co', closing: '' },                    // no closing date
+    { id: 'd', title: 'Road Planner', employer: 'Shut Co', closing: '2027-01-01', status: 'closed' },
+  ];
+  assert.equal(GJ.utcToday(now), '2026-12-04');
+  assert.deepEqual(GJ.liveJobs(jobs, now).map((j) => j.id), ['b', 'c']);
+  const texts = GJ.suggest(jobs, 'road', 7, now).map((s) => s.text + '|' + s.sub);
+  assert.ok(!texts.some((t) => /Assistant Road Engineer|Old Co|Road Planner|Shut Co/.test(t)), texts.join(', '));
+  assert.ok(texts.includes('Road Safety Lead|Live Co'));
+  // a dataset embedded on 22 Sept with today 2026-09-22 cannot keep a job alive past its closing date
+  assert.deepEqual(GJ.liveJobs([{ id: 'x', closing: '2026-10-01' }], now), []);
+  assert.deepEqual(GJ.liveJobs(undefined, now), []);
+});
+
+test('F24: the client search is never narrower than the Worker (board.js applyFilters)', () => {
+  const jobs = [
+    { id: 'd', title: 'Field Officer', employer: 'E', location: 'Sligo', type: 'Permanent', contract: [], workplace: 'unspecified', sectors: ['Water & flood'], summary: '', text: 'Monitoring of zebrafish in upland lakes' },
+    { id: 'h', title: 'Site Lead', employer: 'E', location: 'Cork', type: 'Home Based', contract: [], workplace: 'unspecified', sectors: ['Wind energy'], summary: '', text: '' },
+  ];
+  const ids = (st) => GJ.filterJobs(jobs, st).map((j) => j.id).sort();
+  assert.deepEqual(ids({ q: 'zebrafish' }), ['d'], 'the description is searched');
+  assert.deepEqual(ids({ q: 'a e' }), ['d', 'h'], 'stopword / 1-char words: each word, not the whole phrase');
+  assert.deepEqual(ids({ type: 'Permanent' }), ['d'], 'the scraped type matches with no contract tag');
+  assert.deepEqual(ids({ type: 'Home Based' }), ['h'], 'the scraped type matches with workplace unspecified');
+  assert.deepEqual(ids({ type: 'Home Based', wp: 'office' }), [], 'an explicit facet still narrows');
 });

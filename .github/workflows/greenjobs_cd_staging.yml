@@ -1,49 +1,423 @@
 name: greenjobs-cd-staging
 
-# GreenJobs (client) gate 2 of 3: when greenjobs-ci passes on a push to main, deploy that exact sha to
-# STAGING (our Cloudflare account, DRY_RUN pinned, public job data only) and run the full smoke suite
-# against the staging URLs. The deploy record + smoke result are uploaded as the ledger artifact
-# `greenjobs-staging-ledger-<sha>`; greenjobs-promote only accepts a sha whose record says smoke passed.
+# GreenJobs (client) gate 2 of 3: deploy ONE explicitly authorized sha to STAGING (staging-gj) and run the full smoke
+# suite. Two entries only (PR 62 review, finding 4): greenjobs-ci passed on a push to an allowlisted release/* branch at
+# a sha pinned in release_branches.json on main, or a manual dispatch from main naming the exact sha. A push to main
+# (e.g. a workflow-only commit) never deploys main's tip. CI-only (operator 7 Dec): release.py refuses --execute anywhere but GitHub Actions on main /
+# release/*. Order: sha on main -> config preflight -> R2 deploy lock -> deploy -> full smoke (0 FAIL, 0 SKIP) ->
+# record -> sanity (the record is promotable) -> deploy record + smoke.json to R2 -> unlock -> artifact.
+# Target: staging-gj only (GreenJobs' account). Every secret is read in the deploy job, under the GitHub environment
+# staging-gj; no workflow-level env, and the env-less authorize job reads no secret.
 
 on:
   workflow_run:
     workflows: ["greenjobs-ci"]
     types: [completed]
-    branches: [main]
+    branches: ["release/**"]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Full 40-char sha to stage (explicit ref; dispatch from main only)"
+        required: true
+        type: string
+      release_branch:
+        description: "Empty = the sha must be on main. Else an allowlisted release/<name> branch holding the authorized sha"
+        required: false
+        default: ""
+        type: string
+      baseline_sha:
+        description: "Full 40-char sha of production's last-known-good release (lkg.json sha); the maintenance gate measures the change set from it"
+        required: true
+        type: string
+      tooling_sha:
+        description: "Empty = main's tip, resolved once and pinned for every job of this run. Else a full 40-char sha on main whose release tooling and test harness to use"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
   actions: read
-
-concurrency:
-  group: greenjobs-staging
-  cancel-in-progress: false
+  checks: read
 
 jobs:
-  deploy-staging:
+  # Authorize BEFORE the deploy queue (audit 14 Dec, finding 3): no environment, no secrets, no concurrency group, so an
+  # unlisted or unauthorized release/* push fails here and can never enter or replace a pending staging deploy.
+  authorize:
     # GREENJOBS_STAGING_READY (repo variable) = 'true' once the staging account, secrets and placeholders exist
     # (deploy/ENVIRONMENTS.md); until then CD is skipped, never half-run.
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && vars.GREENJOBS_STAGING_READY == 'true'
+    if: >-
+      vars.GREENJOBS_STAGING_READY == 'true' && (
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && startsWith(github.event.workflow_run.head_branch, 'release/'))
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    environment: staging
+    timeout-minutes: 5
     env:
-      SHA: ${{ github.event.workflow_run.head_sha }}
-      LEDGER: .tmp/greenjobs_release/staging
-      GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      GREENJOBS_RELEASE_TARGET: staging
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      SHA: ${{ github.event.workflow_run.head_sha || inputs.sha }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch || inputs.release_branch }}
+      TOOLING_INPUT: ${{ inputs.tooling_sha }}
+    outputs:
+      tooling_sha: ${{ steps.tooling.outputs.sha }}
     steps:
       - name: Checkout the sha CI passed
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || inputs.sha }}
+          fetch-depth: 0
+
+      # Option A (operator 15 Dec): the tooling is pinned to ONE exact sha for the whole run, never the moving main ref.
+      - name: Pin the release tooling sha (input, or main's tip resolved once) and require it on main
+        id: tooling
+        run: |
+          git fetch --quiet origin main
+          T="${TOOLING_INPUT:-$(git rev-parse origin/main)}"
+          [[ "$T" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::tooling_sha must be 40 lowercase hex chars"; exit 1; }
+          git merge-base --is-ancestor "$T" origin/main || { echo "::error::tooling_sha $T is not on main"; exit 1; }
+          echo "sha=$T" >> "$GITHUB_OUTPUT"
+          echo "pinned tooling sha: $T"
+
+      - name: Checkout the pinned main tooling for the release gate (the branch under test never supplies its own gate)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.tooling.outputs.sha }}
+          path: _gate
+
+      - name: The sha is on main, or is an authorized sha of an allowlisted release branch with main's release tooling (7 Dec failure a)
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "sha must be 40 lowercase hex chars"; exit 1; }
+          git fetch --quiet origin main
+          if [ -z "$HEAD_BRANCH" ]; then
+            BR=""
+            git merge-base --is-ancestor "$SHA" origin/main || { echo "$SHA is not on main"; exit 1; }
+          else
+            BR="$HEAD_BRANCH"
+            [[ "$BR" =~ ^release/[a-z0-9][a-z0-9._-]*$ ]] || { echo "invalid release branch"; exit 1; }
+            git fetch --quiet origin "+refs/heads/$BR:refs/remotes/origin/$BR"
+          fi
+          python3 _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy/release_branch_gate.py \
+            --sha "$SHA" --branch "$BR" --repo .
+
+  # Trusted CI (operator Option A, 15 Dec): EVERY required greenjobs-ci job (sast, python-pytest, tests, worker-vitest,
+  # journeys, security-tenant-isolation) runs from the PINNED main tooling against the exact candidate payload. deploy/trusted_ci.py overlays only the allowlisted
+  # test-harness files (release_impact.json trusted_ci.overlay_allowlist) and refuses any application, schema,
+  # migration, Worker config or site path; the candidate's application code is never replaced. Commands are
+  # greenjobs_ci.yml's (security with --test-concurrency=1). No environment, no secrets, local miniflare/wrangler only.
+  trusted-ci:
+    needs: authorize
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || inputs.sha }}
+      TOOLING_SHA: ${{ needs.authorize.outputs.tooling_sha }}
+      P: ${{ github.workspace }}/payload
+      T: ${{ github.workspace }}/_tooling
+      OUT: ${{ github.workspace }}/_tci
+      TCI: ${{ github.workspace }}/_tooling/execution/gtm_client_workflows/greenjobs_redesign/deploy/trusted_ci.py
+      WRANGLER_BIN: ${{ github.workspace }}/payload/execution/gtm_client_workflows/greenjobs_redesign/platform_worker/node_modules/.bin/wrangler
+    steps:
+      - name: Checkout the candidate payload (exact sha)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || inputs.sha }}
+          path: payload
+          fetch-depth: 0  # sast scans what the candidate adds over main, as greenjobs_ci.yml does
+
+      - name: Checkout the pinned tooling (exact sha)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.authorize.outputs.tooling_sha }}
+          path: _tooling
+
+      - name: Set up Python 3.11 (sast) and 3.13 (default, the pytest jobs), as greenjobs_ci.yml
+        uses: actions/setup-python@v5
+        with:
+          python-version: |
+            3.11
+            3.13
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # The steps from here to the GATE are greenjobs_trusted_ci_run.yml's, kept identical (a test compares them): the
+      # evidence carries raw reports, report digests and source-integrity manifests, and the job ends in
+      # `trusted_ci.py verify --in-job` (policy-declared skips only), never in a second copy of the gate's rules.
+      - name: Hash manifest of the candidate payload BEFORE the overlay
+        run: |
+          mkdir -p "$OUT/jobs" "$OUT/raw" "$OUT/manifest"
+          [ "$(git -C payload rev-parse HEAD)" = "$SHA" ] || { echo "::error::payload checkout is not $SHA"; exit 1; }
+          python3 "$TCI" hash-tree \
+            --root "$P" --out "$OUT/manifest/pre_overlay.json"
+
+      - name: Overlay ONLY the allowlisted test harness from the pinned tooling
+        run: |
+          python3 "$TCI" overlay \
+            --tooling-dir "$T" --payload-dir "$P" --tooling-sha "$TOOLING_SHA" --out "$OUT/overlay.json" \
+            2>&1 | tee "$OUT/raw/overlay.log"
+          python3 "$TCI" hash-tree \
+            --root "$P" --out "$OUT/manifest/post_overlay.json"
+          python3 "$TCI" audit-overlay \
+            --pre "$OUT/manifest/pre_overlay.json" --post "$OUT/manifest/post_overlay.json" \
+            --out "$OUT/manifest/overlay_audit.json"
+
+      - name: sast
+        working-directory: payload
+        run: |
+          exec > >(tee -a "$OUT/raw/sast.log") 2>&1
+          set +e
+          D="$T/execution/gtm_client_workflows/greenjobs_redesign/deploy"
+          base="$(git merge-base HEAD origin/main 2>/dev/null || true)"
+          if [ -z "$base" ] || [ "$base" = "$(git rev-parse HEAD)" ]; then base="$(git rev-list --max-parents=0 HEAD | tail -1)"; fi
+          git diff --name-only --diff-filter=ACMR "$base" HEAD -- \
+            execution/gtm_client_workflows/greenjobs_redesign deliverables/greenjobs_migration_2026-11-06 \
+            tests/greenjobs_redesign .github/workflows | grep -E '(greenjobs|^\.github/workflows/greenjobs_)' > "$OUT/gj.txt"
+          mapfile -t files < "$OUT/gj.txt"
+          s1=0; s2=0; s3=0
+          if [ "${#files[@]}" -gt 0 ]; then
+            python3.11 "$D/release.py" scan-secrets "${files[@]}" || s1=1
+            grep -E '\.py$' "$OUT/gj.txt" > "$OUT/py.txt" || true
+            if [ -s "$OUT/py.txt" ]; then
+              python3.11 -m pip install --quiet ruff semgrep
+              mapfile -t pyf < "$OUT/py.txt"
+              python3.11 "$T/execution/infrastructure/workspace_sast.py" --files "${pyf[@]}" || s2=1
+            fi
+            while read -r f; do node --check "$f" || s3=1; done < <(grep -E '\.(m?js)$' "$OUT/gj.txt")
+          fi
+          GREENJOBS_PAYLOAD_DIR="$P" python3.11 "$D/release.py" check-config; s4=$?
+          rc=$(( s1 || s2 || s3 || s4 ))
+          printf 'sast-step %s rc=%s\n' scan-secrets "$s1" workspace_sast "$s2" node-check "$s3" check-config "$s4" \
+            > "$OUT/sast_steps.log"
+          python3 "$TCI" record --job sast \
+            --command "release.py scan-secrets; workspace_sast.py --files; node --check; release.py check-config" \
+            --exit-code "$rc" --root "$P" --steps "scan-secrets=$s1" "workspace_sast=$s2" "node-check=$s3" "check-config=$s4" \
+            --out "$OUT/jobs/sast.json"
+          exit 0
+
+      - name: worker-vitest
+        working-directory: payload/execution/gtm_client_workflows/greenjobs_redesign/platform_worker
+        run: |
+          exec > >(tee -a "$OUT/raw/worker-vitest.log") 2>&1
+          set +e
+          npm ci && npm test -- --reporter=default --reporter=json --outputFile="$OUT/vitest.json"
+          rc=$?
+          python3 "$TCI" record --job worker-vitest \
+            --command "npm ci && npm test" --exit-code "$rc" --root "$P" --vitest-json "$OUT/vitest.json" \
+            --out "$OUT/jobs/worker-vitest.json"
+          exit 0
+
+      - name: Pinned Python packages and Playwright + Chromium
+        working-directory: payload
+        run: |
+          python -m pip install --quiet -r "$T/execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt"
+          npm install --no-save --no-package-lock --prefix . playwright@1.63.0
+          npx --prefix . playwright install --with-deps chromium
+          # the dashboard DOM suite self-skips without a browser; a skip is not a pass, so hand it the real one
+          chromium="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          [ -x "$chromium" ] || { echo "::error::no chromium executable at $chromium"; exit 1; }
+          echo "PW_CHROMIUM=$chromium" >> "$GITHUB_ENV"
+
+      - name: python-pytest
+        working-directory: payload
+        run: |
+          exec > >(tee -a "$OUT/raw/python-pytest.log") 2>&1
+          set +e
+          python -m pytest tests/greenjobs_redesign/smoke -q --junitxml="$OUT/pytest_smoke.xml"; r1=$?
+          python -m pytest -q tests/greenjobs_redesign/test_dpa_guards.py tests/greenjobs_redesign/test_strategies_cv_fetch.py \
+            tests/greenjobs_redesign/test_repo_member_data.py --junitxml="$OUT/pytest_dpa.xml"; r2=$?
+          python3 "$TCI" record --job python-pytest \
+            --command "python -m pytest tests/greenjobs_redesign/smoke -q && python -m pytest -q tests/greenjobs_redesign/test_dpa_guards.py tests/greenjobs_redesign/test_strategies_cv_fetch.py tests/greenjobs_redesign/test_repo_member_data.py" \
+            --exit-code "$(( r1 || r2 ))" --root "$P" --junit "$OUT/pytest_smoke.xml" "$OUT/pytest_dpa.xml" \
+            --files 'tests/greenjobs_redesign/smoke/**/*.py' tests/greenjobs_redesign/test_dpa_guards.py \
+            tests/greenjobs_redesign/test_strategies_cv_fetch.py tests/greenjobs_redesign/test_repo_member_data.py \
+            --out "$OUT/jobs/python-pytest.json"
+          exit 0
+
+      - name: tests
+        working-directory: payload
+        env:
+          PYTHON: python
+        run: |
+          set +e
+          bash deliverables/greenjobs_migration_2026-11-06/build/run_tests.sh 2>&1 | tee "$OUT/tests.log"; r1=${PIPESTATUS[0]}
+          node --no-warnings --test --test-reporter=tap tests/greenjobs_redesign/platform/uptime_cron.test.mjs 2>&1 | tee -a "$OUT/tests.log"
+          r2=${PIPESTATUS[0]}
+          python3 "$TCI" record --job tests \
+            --command "bash deliverables/greenjobs_migration_2026-11-06/build/run_tests.sh && node --no-warnings --test tests/greenjobs_redesign/platform/uptime_cron.test.mjs" \
+            --exit-code "$(( r1 || r2 ))" --root "$P" --log "$OUT/tests.log" \
+            --files 'tests/greenjobs_redesign/platform/*.test.mjs' 'tests/greenjobs_redesign/ops/**/*.py' 'tests/greenjobs_redesign/ops/**/*.mjs' \
+            tests/greenjobs_redesign/test_build.py tests/greenjobs_redesign/test_sanitise_xss.py \
+            tests/greenjobs_redesign/test_pages_files.py --out "$OUT/jobs/tests.json"
+          exit 0
+
+      - name: journeys
+        working-directory: payload
+        run: |
+          exec > >(tee -a "$OUT/raw/journeys.log") 2>&1
+          set +e
+          set -o pipefail
+          node --no-warnings --test --test-concurrency=1 --test-reporter=tap \
+            tests/greenjobs_redesign/journeys/journey_*.test.mjs | tee "$OUT/journeys.tap"
+          rc=$?
+          python3 "$TCI" record --job journeys \
+            --command "node --no-warnings --test --test-concurrency=1 --test-reporter=tap tests/greenjobs_redesign/journeys/journey_*.test.mjs" \
+            --exit-code "$rc" --root "$P" --tap "$OUT/journeys.tap" \
+            --files tests/greenjobs_redesign/journeys/journey_*.test.mjs --out "$OUT/jobs/journeys.json"
+          exit 0
+
+      - name: security-tenant-isolation
+        working-directory: payload
+        run: |
+          exec > >(tee -a "$OUT/raw/security-tenant-isolation.log") 2>&1
+          set +e
+          rc=0
+          CFG=(--local --config .tmp/security_qa/wrangler.toml --persist-to .tmp/security_qa/state)
+          node tests/greenjobs_redesign/security/local_worker_setup.mjs || rc=1
+          "$WRANGLER_BIN" d1 execute DB "${CFG[@]}" --file deliverables/greenjobs_migration_2026-11-06/build/d1/schema.sql </dev/null || rc=1
+          "$WRANGLER_BIN" d1 migrations apply DB "${CFG[@]}" </dev/null || rc=1
+          nohup "$WRANGLER_BIN" dev "${CFG[@]}" --port 8787 > "$OUT/wrangler-dev.log" 2>&1 &
+          up=0
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8787/api/health >/dev/null 2>&1; then up=1; break; fi
+            sleep 1
+          done
+          [ "$up" = 1 ] || { echo "::error::wrangler dev did not answer /api/health"; rc=1; }
+          set -o pipefail
+          node --no-warnings --test --test-concurrency=1 --test-reporter=tap \
+            tests/greenjobs_redesign/security/security_routes*.test.mjs \
+            tests/greenjobs_redesign/security/security_folder_cv_gate.test.mjs | tee "$OUT/security.tap"
+          [ $? -eq 0 ] || rc=1
+          pkill -f "dev --local --config .tmp/security_qa/wrangler.toml" || true
+          python3 "$TCI" record \
+            --job security-tenant-isolation \
+            --command "node --no-warnings --test --test-concurrency=1 --test-reporter=tap tests/greenjobs_redesign/security/security_routes*.test.mjs tests/greenjobs_redesign/security/security_folder_cv_gate.test.mjs" \
+            --exit-code "$rc" --root "$P" --tap "$OUT/security.tap" \
+            --files tests/greenjobs_redesign/security/security_routes*.test.mjs tests/greenjobs_redesign/security/security_folder_cv_gate.test.mjs \
+            --out "$OUT/jobs/security-tenant-isolation.json"
+          exit 0
+
+      - name: Source integrity AFTER the suites (only declared scratch may have been added to the payload)
+        if: always()
+        run: |
+          python3 "$TCI" hash-tree --root "$P" --out "$OUT/manifest/post_run.json"
+          python3 "$TCI" source-id --payload-dir "$P" --out "$OUT/manifest/source_id.json"
+          python3 "$TCI" audit-overlay --scratch \
+            --pre "$OUT/manifest/pre_overlay.json" --post "$OUT/manifest/post_run.json" \
+            --out "$OUT/manifest/post_run_audit.json"
+
+      - name: Bind the trusted-CI evidence
+        if: always()
+        env:
+          RUN_ID: cd-staging-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          python3 "$TCI" merge \
+            --app-sha "$SHA" --tooling-sha "$TOOLING_SHA" --run-id "$RUN_ID" \
+            --manifest "$OUT/overlay.json" --jobs-dir "$OUT/jobs" --reports-dir "$OUT" --out "$OUT/trusted_ci.json"
+
+      - name: Upload trusted-CI evidence, raw logs, reports and manifests
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: greenjobs-trusted-ci-${{ github.event.workflow_run.head_sha || inputs.sha }}
+          overwrite: true
+          path: |
+            ${{ env.OUT }}/trusted_ci.json
+            ${{ env.OUT }}/overlay.json
+            ${{ env.OUT }}/jobs/*.json
+            ${{ env.OUT }}/raw/*.log
+            ${{ env.OUT }}/manifest/*.json
+            ${{ env.OUT }}/vitest.json
+            ${{ env.OUT }}/*.tap
+            ${{ env.OUT }}/*.xml
+            ${{ env.OUT }}/*.log
+          if-no-files-found: warn
+          retention-days: 90
+
+      # Everything above records and continues so the evidence is complete. This step is the job's conclusion.
+      - name: GATE (any failure, undeclared skip, missing evidence, integrity violation or sha mismatch fails the job)
+        if: always()
+        run: |
+          python3 "$TCI" verify --in-job --dir "$OUT" --app-sha "$SHA" --tooling-sha "$TOOLING_SHA" \
+            --tooling-repo "$T" --out "$RUNNER_TEMP/verify_in_job.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+
+  deploy-staging:
+    # trusted-ci may fail (a red suite): the deploy still runs so the gate judges the evidence and reports it by class
+    needs: [authorize, trusted-ci]
+    if: ${{ !cancelled() && needs.authorize.result == 'success' }}
+    runs-on: ubuntu-latest
+    # 75 min: deploy + full smoke + the 97-case staging evidence matrix (the matrix needs ~30 min on top of 45)
+    timeout-minutes: 75
+    environment: staging-gj
+    # one deploy per environment at a time (7 Dec failure b: two sessions deployed one staging). A running deploy is
+    # never cancelled (cancel-in-progress: false); the group is taken only after `authorize`, so an unauthorized
+    # duplicate never enters it. Dispatches and release/* runs share the group (one staging DB, one deploy at a time). Evidence is keyed by sha (ledger dir
+    # and R2 per-sha keys, pulled with --sha), so runs from different branches never read each other's records; the
+    # R2 "latest" key is informational only. A replaced pending run is re-run by re-running its CI.
+    concurrency:
+      group: greenjobs-deploy-staging-gj
+      cancel-in-progress: false
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || inputs.sha }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch || inputs.release_branch }}
+      STAGE_ENV: staging-gj
+      LEDGER: .tmp/greenjobs_release/staging-gj
+      HOLDER: cd-staging-${{ github.run_id }}-${{ github.run_attempt }}
+      # Tooling/payload separation (15 Dec): trusted tooling runs from the main checkout in _gate/ (a workflow_run
+      # workflow executes the default branch's file); the release sha at the workspace root is only the app payload.
+      GJ: _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy
+      TOOLING_SHA: ${{ needs.authorize.outputs.tooling_sha }}
+      GREENJOBS_PAYLOAD_DIR: ${{ github.workspace }}
+      GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      GREENJOBS_RELEASE_TARGET: staging-gj
+      # KNOWN LIMITATION (PR 62 review): staging-gj and production share Cloudflare account 6b0991735e0b119bf486ac8a99291402
+      # and the GREENJOBS_CF_TOKEN fallback can also write production. It is read only here, under environment
+      # staging-gj, and the fail-closed target step below refuses any production name. A staging-only scoped token is an
+      # operator follow-up (no rotation in this change).
+      GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN || secrets.GREENJOBS_CF_TOKEN || secrets.GREENJOBS_CF_TOKEN_B }}
+      GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID || '6b0991735e0b119bf486ac8a99291402' }}
+      # The Access service token is one complete pair from one source, never mixed with GREENJOBS_SMOKE_ACCESS_*;
+      # the pair step below fails closed if either half is empty.
+      GREENJOBS_SMOKE_ACCESS_CLIENT_ID: ${{ secrets.GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID }}
+      GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET: ${{ secrets.GREENJOBS_STAGING_GJ_ACCESS_CLIENT_SECRET }}
+      GREENJOBS_SMOKE_BUILD_TOKEN: ${{ secrets.GREENJOBS_STAGING_BUILD_TOKEN }}
+    steps:
+      - name: Checkout the sha CI passed
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || inputs.sha }}
+          fetch-depth: 0
+
+      - name: Checkout the pinned main tooling for the release gate (the branch under test never supplies its own gate)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.authorize.outputs.tooling_sha }}
+          path: _gate
+
+      - name: The sha is on main, or is an authorized sha of an allowlisted release branch with main's release tooling (7 Dec failure a)
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "sha must be 40 lowercase hex chars"; exit 1; }
+          git fetch --quiet origin main
+          if [ -z "$HEAD_BRANCH" ]; then
+            BR=""
+            git merge-base --is-ancestor "$SHA" origin/main || { echo "$SHA is not on main"; exit 1; }
+          else
+            BR="$HEAD_BRANCH"
+            [[ "$BR" =~ ^release/[a-z0-9][a-z0-9._-]*$ ]] || { echo "invalid release branch"; exit 1; }
+            git fetch --quiet origin "+refs/heads/$BR:refs/remotes/origin/$BR"
+          fi
+          python3 _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy/release_branch_gate.py \
+            --sha "$SHA" --branch "$BR" --repo .
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
+      # The payload scripts the release runs (e.g. gaia_feed_sync -> execution.modules.jev_client) import third-party
+      # packages; install main's pinned list, the same file CI installs (15 Dec staging run: no module named requests).
+      - name: Install the pinned GreenJobs Python dependencies (main's requirements-greenjobs.txt, as CI)
+        run: python -m pip install --quiet -r _gate/execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt
 
       - name: Set up Node 22
         uses: actions/setup-node@v4
@@ -53,23 +427,179 @@ jobs:
       - name: Install pinned wrangler (package-lock.json, no unpinned download)
         run: npm ci --prefix execution/gtm_client_workflows/greenjobs_redesign/platform_worker
 
+      - name: Access service token pair is complete (fail closed; no values printed)
+        run: |
+          if [ -z "$GREENJOBS_SMOKE_ACCESS_CLIENT_ID" ] || [ -z "$GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET" ]; then
+            echo "::error title=Configuration failure::GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID and GREENJOBS_STAGING_GJ_ACCESS_CLIENT_SECRET must both be set in the staging-gj environment (no fallback to GREENJOBS_SMOKE_ACCESS_*). Staging deploy stopped."
+            exit 1
+          fi
+
+      - name: Config preflight (toml pins, required secret names, smoke Access token suffix; offline, no values printed)
+        run: python "$GJ/release.py" preflight --env "$STAGE_ENV"
+
+      - name: Fail closed - target, account, Worker, Pages, D1 and R2 match environments.json (no values printed)
+        # release.py preflight (above) already pins wrangler.toml's Worker / D1 / R2 to environments.json; this adds the
+        # selected target, the account id and the Pages projects, and refuses any staging name equal to a production
+        # name (staging-gj and production share one Cloudflare account).
+        env:
+          EXPECT_ENV: staging-gj
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys
+          envs = json.load(open(os.path.join(os.environ["GJ"], "environments.json"), encoding="utf-8"))["envs"]
+          want, tgt = os.environ["EXPECT_ENV"], os.environ.get("GREENJOBS_RELEASE_TARGET", "")
+          kind = "production" if want == "production" else "staging"
+          ec, errs = envs.get(tgt) or {}, []
+          if tgt != want:
+              errs.append(f"GREENJOBS_RELEASE_TARGET is {tgt!r}; this job deploys only {want!r}")
+          if ec.get("kind") != kind:
+              errs.append(f"environments.json {tgt!r} is not kind {kind}")
+          var = ec.get("account_id_env") or "<account_id_env missing>"
+          acct = os.environ.get(var, "")
+          if not re.fullmatch(r"[0-9a-f]{32}", acct):
+              errs.append(f"{var} is not a 32-hex Cloudflare account id")
+          elif ec.get("account_id") and acct != ec["account_id"]:
+              errs.append(f"{var} is not environments.json account_id for {tgt}")
+          pages = ec.get("pages") or {}
+          if sorted(pages) != ["ie", "uk"] or not all(pages.values()):
+              errs.append("environments.json pages must name the ie and uk projects")
+          if kind == "staging":
+              for ed, proj in pages.items():
+                  if (ec.get("board_urls") or {}).get(ed) != f"https://{proj}.pages.dev":
+                      errs.append(f"board_urls.{ed} is not the {proj} Pages project")
+          def names(e):
+              xs = [e.get("worker"), e.get("d1"), e.get("r2"), e.get("backup_bucket"), *(e.get("pages") or {}).values()]
+              return {x for x in xs + [w.get("worker") for w in e.get("extra_workers") or []] if x}
+          if not {"worker", "d1"} <= set(ec):
+              errs.append(f"environments.json {tgt!r} has no worker / d1")
+          for other, oc in envs.items():
+              if other != tgt and (oc.get("kind") == "production") != (kind == "production"):
+                  clash = sorted(names(ec) & names(oc))
+                  if clash:
+                      errs.append(f"{tgt} shares resource names with {other}: {clash}")
+          for e in errs:
+              print(f"::error title=Configuration failure::{e}")
+          if errs:
+              sys.exit(1)
+          print(f"target {tgt}: env, account, Worker, Pages, D1, R2 ok")
+          PY
+
+      - name: Deploy lock in R2 (second line after the concurrency group)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ""
+        run: python "$GJ/release_ledger_r2.py" lock --env "$STAGE_ENV" --holder "$HOLDER" --sha "$SHA" --execute
+
       - name: Deploy to staging (D1 schema + migrations + public seed, Worker, both boards)
         id: deploy
-        run: python execution/gtm_client_workflows/greenjobs_redesign/deploy/release.py stage --execute --sha "$SHA" --ledger-dir "$LEDGER"
+        run: python "$GJ/release.py" stage --env "$STAGE_ENV" --execute --sha "$SHA" --ledger-dir "$LEDGER" --payload-dir .
 
-      - name: Smoke tests against staging (full mode, read + write flow, DRY_RUN)
+      # smoke.py's browser checks run main's browser_smoke.mjs from _gate/, which resolves the playwright npm package
+      # from its own ancestors; install it there, pinned as CI (15 Dec staging run 49534887086: playwright not installed).
+      - name: Install Playwright for the browser smoke (npm, pinned, where _gate's browser_smoke.mjs resolves it)
+        run: |
+          npm install --no-save --no-package-lock --prefix _gate playwright@1.63.0
+          npx --prefix _gate playwright install --with-deps chromium
+
+      - name: Smoke tests against staging (full mode, read + write flow, DRY_RUN; any FAIL or SKIP fails)
         id: smoke
-        env:
-          GREENJOBS_SMOKE_ACCESS_CLIENT_ID: ${{ secrets.GREENJOBS_SMOKE_ACCESS_CLIENT_ID }}
-          GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET: ${{ secrets.GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET }}
-          GREENJOBS_SMOKE_BUILD_TOKEN: ${{ secrets.GREENJOBS_STAGING_BUILD_TOKEN }}
-        run: python execution/gtm_client_workflows/greenjobs_redesign/deploy/smoke.py --env staging --mode full --sha "$SHA" --out "$LEDGER/smoke.json"
+        run: python "$GJ/smoke.py" --env "$STAGE_ENV" --mode full --sha "$SHA" --out "$LEDGER/smoke.json"
 
-      - name: Record smoke result in the ledger
+      - name: Record smoke result in the ledger (exits non-zero unless the smoke passed)
+        id: record
         if: always() && steps.deploy.outcome == 'success'
         run: |
-          [ -f "$LEDGER/smoke.json" ] || echo '{"status":"fail","mode":"full","checks":[{"name":"smoke_did_not_run","status":"fail"}]}' > "$LEDGER/smoke.json"
-          python execution/gtm_client_workflows/greenjobs_redesign/deploy/release.py record-smoke --ledger-dir "$LEDGER" --smoke "$LEDGER/smoke.json"
+          [ -f "$LEDGER/smoke.json" ] || echo '{"env":"'"$STAGE_ENV"'","sha":"'"$SHA"'","status":"fail","mode":"full","checks":[{"name":"smoke_did_not_run","status":"fail"}]}' > "$LEDGER/smoke.json"
+          python "$GJ/release.py" record-smoke --ledger-dir "$LEDGER" --smoke "$LEDGER/smoke.json"
+
+      - name: "Sanity (the record is promotable: CI green, executed, full smoke, 0 FAIL / 0 SKIP)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python "$GJ/release.py" verify-promotable --record "$LEDGER/deploy_record.json" --sha "$SHA"
+
+      # Staging evidence for the promote gate (operator 15 Dec): every pre_deploy case must PASS here before promote.
+      # Case failures do not fail this job; release_count_gate.py check-evidence judges them at promote, by class.
+      - name: Install Playwright for the matrix runners (pinned, as the other workflows)
+        if: steps.deploy.outcome == 'success'
+        run: |
+          python -m pip install --quiet playwright==1.63.0
+          python -m playwright install --with-deps chromium
+
+      - name: Download the trusted-CI evidence of this run (absent = the gate's CI and test checks stay as strict as before)
+        if: steps.deploy.outcome == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: greenjobs-trusted-ci-${{ github.event.workflow_run.head_sha || inputs.sha }}
+          path: .tmp/trusted_ci
+
+      - name: Run the 97-case matrix on staging (every implemented runner) and build the staging evidence
+        id: evidence
+        if: steps.deploy.outcome == 'success'
+        env:
+          RUN_ID: cd-staging-${{ github.run_id }}-${{ github.run_attempt }}
+          # maintenance gate (deploy/release_impact.json): a workflow_run has no baseline input, so it fails closed
+          BASELINE: ${{ inputs.baseline_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          M=_gate/execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py
+          files=()
+          for needs in live_ro live_signin ci live_write staging_write; do
+            python "$M" --env "$STAGE_ENV" --needs "$needs" --run-id "$RUN_ID" --out "$LEDGER/matrix_$needs" \
+              || echo "::warning::matrix $needs had failures (judged by the promote gate)"
+            [ -f "$LEDGER/matrix_$needs.json" ] && files+=(--matrix "$LEDGER/matrix_$needs.json")
+          done
+          [[ "$BASELINE" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::baseline_sha (40-hex lkg sha) is required for the maintenance gate"; BASELINE=missing; }
+          python "$GJ/release_count_gate.py" build-evidence --sha "$SHA" --env "$STAGE_ENV" --run-id "$RUN_ID" \
+            "${files[@]}" --out "$LEDGER/staging_evidence.json" --payload-dir . \
+            --baseline "$BASELINE" --smoke "$LEDGER/smoke.json" --tooling-sha "$TOOLING_SHA"
+          tci=(); tci_rc=0; gate_rc=0
+          if [ -f .tmp/trusted_ci/trusted_ci.json ]; then
+            # the authoritative verdict on this run's trusted-ci job: raw-report recount, report digests, source
+            # integrity, and the GitHub binding (job conclusion, job log counts, artifact digest, byte identity)
+            python "$GJ/trusted_ci.py" verify --dir .tmp/trusted_ci --repo "$GITHUB_REPOSITORY" --app-sha "$SHA" \
+              --tooling-sha "$TOOLING_SHA" --tooling-repo _gate --out "$LEDGER/trusted_ci_verify.json" || tci_rc=$?
+            cp .tmp/trusted_ci/trusted_ci.json "$LEDGER/trusted_ci.json"
+            tci=(--trusted-ci "$LEDGER/trusted_ci.json")
+          fi
+          python "$GJ/release_count_gate.py" check-evidence --mode maintenance --evidence "$LEDGER/staging_evidence.json" \
+            --sha "$SHA" --env "$STAGE_ENV" --evidence-dir "$LEDGER/gate" --payload-dir . \
+            --repo "$GITHUB_REPOSITORY" --run-prefix "$RUN_ID" --tooling-sha "$TOOLING_SHA" "${tci[@]}" || gate_rc=$?
+          [ "$gate_rc" = 0 ] || exit "$gate_rc"
+          # the gate above has reported by class; evidence the verifier rejects never leaves this run as a success
+          [ "$tci_rc" = 0 ] || { echo "::error::[ci] trusted-CI evidence failed trusted_ci.py verify: this run cannot vouch for $SHA"; exit 1; }
+
+      - name: Upload staging evidence artifact (read by greenjobs-promote for exactly this sha)
+        if: always() && steps.evidence.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: greenjobs-staging-evidence-${{ github.event.workflow_run.head_sha || inputs.sha }}
+          overwrite: true  # a re-run of failed jobs re-uploads in the same run (audit LOW 1)
+          path: |
+            ${{ env.LEDGER }}/staging_evidence.json
+            ${{ env.LEDGER }}/trusted_ci.json
+            ${{ env.LEDGER }}/trusted_ci_verify.json
+            ${{ env.LEDGER }}/matrix_*.json
+            ${{ env.LEDGER }}/gate/*.json
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Deploy record + smoke.json to R2 (durable ledger, 7 Dec failure d)
+        if: always() && steps.deploy.outcome != 'skipped'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ""
+        run: |
+          [ -f "$LEDGER/deploy_record.json" ] || { echo "no deploy record to push"; exit 0; }
+          names=(deploy_record.json); [ -f "$LEDGER/smoke.json" ] && names+=(smoke.json)
+          python "$GJ/release_ledger_r2.py" push --env "$STAGE_ENV" --sha "$SHA" --local-dir "$LEDGER" --names "${names[@]}" --execute
+
+      - name: Release the R2 deploy lock
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ""
+        run: python "$GJ/release_ledger_r2.py" unlock --env "$STAGE_ENV" --holder "$HOLDER" --execute
 
       - name: Ledger to job summary
         if: always()
@@ -80,7 +610,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: greenjobs-staging-ledger-${{ github.event.workflow_run.head_sha }}
+          name: greenjobs-staging-ledger-${{ github.event.workflow_run.head_sha || inputs.sha }}
+          overwrite: true  # a re-run of failed jobs re-uploads in the same run (audit LOW 1)
           path: |
             ${{ env.LEDGER }}/deploy_record.json
             ${{ env.LEDGER }}/ledger.jsonl

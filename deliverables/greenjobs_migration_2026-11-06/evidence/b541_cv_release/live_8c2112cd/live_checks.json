@@ -1,0 +1,137 @@
+{
+ "3a_ie": {
+  "latest_links": 8,
+  "all_200": true,
+  "statuses": [
+   [
+    "gj-0a9dfb88-bc86-4a04-9fd1-74e8320dcf64",
+    200
+   ],
+   [
+    "gj-1cf43998-4f36-4911-8c5e-1ac50485c960",
+    200
+   ],
+   [
+    "gj-30588e04-4b25-4401-82b8-f1bb858fa002",
+    200
+   ],
+   [
+    "gj-5707013b-aa25-4086-8f24-03bf11ff10dc",
+    200
+   ],
+   [
+    "gj-6694179a-d49a-4dda-8827-83692a69bfc7",
+    200
+   ],
+   [
+    "gj-67514294-eea5-4684-94da-2925288fa865",
+    200
+   ],
+   [
+    "gj-88456c24-3fbc-4b02-a673-5f51476e751c",
+    200
+   ],
+   [
+    "gj-917f445c-b918-492a-a160-a95e5a7ef92c",
+    200
+   ]
+  ]
+ },
+ "3a_uk": {
+  "latest_links": 8,
+  "all_200": true,
+  "statuses": [
+   [
+    "gj-0a9dfb88-bc86-4a04-9fd1-74e8320dcf64",
+    200
+   ],
+   [
+    "gj-1cf43998-4f36-4911-8c5e-1ac50485c960",
+    200
+   ],
+   [
+    "gj-30588e04-4b25-4401-82b8-f1bb858fa002",
+    200
+   ],
+   [
+    "gj-5707013b-aa25-4086-8f24-03bf11ff10dc",
+    200
+   ],
+   [
+    "gj-6694179a-d49a-4dda-8827-83692a69bfc7",
+    200
+   ],
+   [
+    "gj-67514294-eea5-4684-94da-2925288fa865",
+    200
+   ],
+   [
+    "gj-88456c24-3fbc-4b02-a673-5f51476e751c",
+    200
+   ],
+   [
+    "gj-917f445c-b918-492a-a160-a95e5a7ef92c",
+    200
+   ]
+  ]
+ },
+ "3b": [
+  [
+   "uk",
+   "11517430",
+   200,
+   [
+    "/assets/logos/b-corp-logo.svg"
+   ],
+   200
+  ],
+  [
+   "uk",
+   "11517723",
+   200,
+   [
+    "/assets/logos/b-corp-logo.svg"
+   ],
+   200
+  ],
+  [
+   "uk",
+   "11518256",
+   200,
+   [
+    "/assets/logos/b-corp-logo.svg"
+   ],
+   200
+  ],
+  [
+   "ie",
+   "11519144",
+   200,
+   [
+    "/assets/logos/b-corp-logo.svg"
+   ],
+   200
+  ],
+  [
+   "uk",
+   "11518978",
+   200,
+   [
+    "/assets/logos/b-corp-logo.svg"
+   ],
+   200
+  ]
+ ],
+ "3c_form": {
+  "cv_input": "<input class=\"in in--file\" id=\"ap-cv\" name=\"cv\" type=\"file\" accept=\".pdf,.doc,.docx\" required aria-describedby=\"ap-cv-err\">",
+  "required": true
+ },
+ "3c_post_no_cv": [
+  400,
+  "{\"error\":\"cv_required\",\"message\":\"Please attach your CV (PDF or Word, up to 5 MB).\",\"fields\":[\"cv\"]}"
+ ],
+ "3e_anon_admin": [
+  302,
+  "https://misty-sea-a24f.cloudflareaccess.com/cdn-cgi/access/login/www.greenjobs.i"
+ ]
+}

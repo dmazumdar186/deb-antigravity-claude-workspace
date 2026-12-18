@@ -38,8 +38,7 @@ html:not(.has-js) .e404 a{display:block;margin:12px 0;color:inherit}
 <header class="hdr" data-header>
   <div class="wrap hdr__in">
     <a class="logo" data-home href="index.html" aria-label="GreenJobs, home">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2c6 6 12 10 12 18a12 12 0 0 1-24 0C4 12 10 8 16 2z" fill="#d99a1c"/><path d="M16 9v19M16 17c-3-1-5-3-6-6M16 14c3-1 5-3 6-6" stroke="#2a2521" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>
-      <span>Green<b>Jobs</b></span>
+      <img data-logo width="169" height="36" alt="GreenJobs">
     </a>
     <div class="hdr__tools">
       <div class="edsw" role="group" aria-label="Edition"><a data-ed="ie" href="ie/index.html">IE</a><a data-ed="uk" href="uk/index.html">UK</a></div>
@@ -62,8 +61,8 @@ html:not(.has-js) .e404 a{display:block;margin:12px 0;color:inherit}
 <footer class="ftr">
   <div class="wrap">
     <div class="ftr__brand">
-      <span class="logo logo--ftr"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2c6 6 12 10 12 18a12 12 0 0 1-24 0C4 12 10 8 16 2z" fill="#d99a1c"/><path d="M16 9v19M16 17c-3-1-5-3-6-6M16 14c3-1 5-3 6-6" stroke="#2a2521" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg><span>Green<b>Jobs</b></span></span>
-      <p>The GreenJobs Network of Websites: job boards wholly dedicated to the green industry sector since 2008.</p>
+      <span class="logo logo--ftr"><img data-logo width="169" height="36" alt="GreenJobs"></span>
+      <p>The specialist recruitment network dedicated to the environmental, sustainability and renewable energy sectors since 2008.</p>
     </div>
     <div class="ftr__bottom">
       <span>© 2008– GreenJobs Ltd.{{demo_note}}</span>
@@ -78,6 +77,8 @@ html:not(.has-js) .e404 a{display:block;margin:12px 0;color:inherit}
   for (var i = 0; i < a.length; i++) a[i].setAttribute('href', base + a[i].getAttribute('data-ed') + '/index.html');
   var h = document.querySelectorAll('[data-home]');
   for (var k = 0; k < h.length; k++) h[k].setAttribute('href', base + 'index.html');
+  var g = document.querySelectorAll('img[data-logo]');
+  for (var n = 0; n < g.length; n++) { g[n].setAttribute('srcset', base + 'assets/greenjobs-logo@2x.png 2x'); g[n].setAttribute('src', base + 'assets/greenjobs-logo.png'); }
   var y = document.querySelector('.ftr__bottom span'); if (y) y.textContent = y.textContent.replace('2008– ', '2008–' + new Date().getFullYear() + ' ');
   var b = document.querySelector('[data-theme-toggle]');
   if (b) b.addEventListener('click', function () { var d = document.documentElement, n = d.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; d.setAttribute('data-theme', n); try { localStorage.setItem('gj-theme', n); } catch (e) {} });

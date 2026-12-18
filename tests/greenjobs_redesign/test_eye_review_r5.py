@@ -105,8 +105,13 @@ def test_banner_target_rule():
     ).group(
         1
     )  # noqa: E731
-    assert a(html_none) == "https://www.thomsonec.com/"
-    assert a(html_some) == "/uk/jobs/index.html?q=Thomson%20Environmental%20Consultants"
+    search = "/uk/jobs/index.html?q=Thomson%20Environmental%20Consultants"
+    # operator 3 Dec 2026: the Featured Employers tile stays on GreenJobs (the board's search), live roles or not
+    assert a(none["banner_fea"]) == search
+    assert a(some["banner_fea"]) == search
+    # the leaderboards keep R5-3: the advertiser's own site while it has no live roles, else its search
+    tops = re.findall(r'href="([^"]+)"[^>]*><img src="/assets/banners/[^"]+" alt="Thomson Environmental Consultants"', none["banner_top"] + none["banner_fea"].split("ads__tiles")[0])
+    assert tops and all(h == "https://www.thomsonec.com/" for h in tops), tops
     for h in (html_none, html_some):
         assert "__GJ_AD_HREF_" not in h and 'href="http://' not in h
         assert '<p class="ads__lbl">Advertisement</p>' in h
@@ -127,16 +132,20 @@ def test_banner_target_rule():
 
 
 def test_home_latest_newest_first_and_hero_pill():
+    from datetime import date  # noqa: PLC0415
+
     out = REPO / ".tmp" / "test_eye_r5_site"
-    assert bs.build(SRC, out, editions=["ie", "uk"]) == 0
+    today = date(2026, 9, 22)  # the snapshot day: its roles are open, so the list is the real newest-first set
+    assert bs.build(SRC, out, editions=["ie", "uk"], today=today) == 0
     home = (out / "uk" / "index.html").read_text(encoding="utf-8")
     raw = json.loads((SRC / "data" / "uk.json").read_text(encoding="utf-8"))
-    jobs = bs.normalise(raw, "uk", SRC, SRC / "assets" / "logos")["jobs"]
-    newest = sorted(jobs, key=lambda j: (j["posted"], j["title"]), reverse=True)[:8]
+    jobs = bs.normalise(raw, "uk", SRC, SRC / "assets" / "logos", today=today)["jobs"]
+    # rule A (3 Dec): only roles still open; links are the Worker's /uk/jobs/<id>/ pages
+    newest = sorted([j for j in jobs if bs.is_open(j.get("closing"), today)], key=lambda j: (j["posted"], j["title"]), reverse=True)[:8]
     hrefs = re.findall(
-        r'href="jobs/([^/"]+)/index\.html"', home[home.index("latest") :]
+        r'href="\.\./uk/jobs/([^/"]+)/"', home[home.index("latest") :]
     )
-    assert [j["id"] for j in newest] == list(dict.fromkeys(hrefs))[:8]
+    assert newest and [j["id"] for j in newest] == list(dict.fromkeys(hrefs))[:8]
     assert re.search(
         r'<p class="hero__eyebrow"><i class="dot" aria-hidden="true"></i><span class="hero__eyebrow-t"><span data-live="n_jobs"',
         home,

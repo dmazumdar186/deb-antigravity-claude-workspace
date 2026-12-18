@@ -1,0 +1,215 @@
+name: greenjobs-nightly
+
+# GreenJobs nightly: the broad regression (every offline suite, the Node platform glob, the full pytest
+# directory, Worker Vitest, the 12 journeys and the tenant-isolation run), a performance timing pass,
+# and two guarded jobs (staging load test, mutation testing). Read-only: no deploy, promote or release.
+# Not a required check; a failure here is a regression signal on main, not a merge gate.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"   # 03:17 UTC daily (off the hour to avoid queue peaks)
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: greenjobs-nightly
+  cancel-in-progress: false
+
+jobs:
+  regression-full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      WRANGLER_BIN: ${{ github.workspace }}/execution/gtm_client_workflows/greenjobs_redesign/platform_worker/node_modules/.bin/wrangler
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install pinned Python packages and worker dependencies
+        run: |
+          python -m pip install --quiet -r execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt
+          npm ci --prefix execution/gtm_client_workflows/greenjobs_redesign/platform_worker
+
+      - name: Playwright + Chromium (repo-root node_modules)
+        run: |
+          npm install --no-save --no-package-lock --prefix . playwright@1.63.0
+          npx --prefix . playwright install --with-deps chromium
+
+      - name: Offline test pack (run_tests.sh, includes the Node platform glob)
+        env:
+          PYTHON: python
+        run: bash deliverables/greenjobs_migration_2026-11-06/build/run_tests.sh
+
+      - name: Full pytest directory (tests/greenjobs_redesign, all collected files)
+        run: python -m pytest tests/greenjobs_redesign -q -p no:cacheprovider
+
+      - name: Worker Vitest
+        working-directory: execution/gtm_client_workflows/greenjobs_redesign/platform_worker
+        run: npm test
+
+      - name: 12 journeys, serial, TAP
+        run: |
+          set -o pipefail
+          node --no-warnings --test --test-concurrency=1 --test-reporter=tap \
+            tests/greenjobs_redesign/journeys/journey_*.test.mjs | tee "$RUNNER_TEMP/journeys.tap"
+          if grep -Eq '^# (skipped|todo) [1-9]|# SKIP' "$RUNNER_TEMP/journeys.tap"; then
+            echo "::error::journey skipped or blocked"; exit 1
+          fi
+
+      - name: Tenant isolation against local wrangler dev (placeholder secrets only)
+        run: |
+          node tests/greenjobs_redesign/security/local_worker_setup.mjs
+          CFG=(--local --config .tmp/security_qa/wrangler.toml --persist-to .tmp/security_qa/state)
+          "$WRANGLER_BIN" d1 execute DB "${CFG[@]}" --file deliverables/greenjobs_migration_2026-11-06/build/d1/schema.sql </dev/null
+          "$WRANGLER_BIN" d1 migrations apply DB "${CFG[@]}" </dev/null
+          nohup "$WRANGLER_BIN" dev --local --config .tmp/security_qa/wrangler.toml \
+            --persist-to .tmp/security_qa/state --port 8787 > "$RUNNER_TEMP/wrangler-dev.log" 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://localhost:8787/api/health >/dev/null 2>&1 && break; sleep 1; done
+          set -o pipefail
+          node --no-warnings --test --test-reporter=tap \
+            tests/greenjobs_redesign/security/security_routes*.test.mjs | tee "$RUNNER_TEMP/security.tap"
+          if grep -Eq '^# (skipped|todo) [1-9]|# SKIP' "$RUNNER_TEMP/security.tap"; then
+            echo "::error::security test skipped"; exit 1
+          fi
+
+      - name: Stop the wrangler dev process this job started
+        if: always()
+        run: pkill -f "dev --local --config .tmp/security_qa/wrangler.toml" || true
+
+  # Daily production regression (matrix case J6-REGR-001): the read-only live_ro matrix cases against the live boards.
+  # Anonymous, GET/HEAD/OPTIONS only (matrix_run.py aborts every other method and self-tests that guard first), no
+  # secret, no write, no mail. A FAIL or BLOCKED case fails this job (red run on main); it deploys and reverts nothing.
+  production-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install pinned Python packages and Chromium
+        run: |
+          python -m pip install --quiet -r execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt
+          python -m pip install --quiet playwright==1.63.0
+          python -m playwright install --with-deps chromium
+
+      - name: Read-only matrix against production (live_ro cases, both sites)
+        run: |
+          python execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py --env live --needs live_ro \
+            --run-id "nightly-$GITHUB_RUN_ID" --out "$RUNNER_TEMP/prod_regression/matrix_live_ro"
+
+      - name: Upload the production regression record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: greenjobs-production-regression
+          path: ${{ runner.temp }}/prod_regression/
+          retention-days: 30
+
+  performance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install pinned Python packages
+        run: python -m pip install --quiet -r execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt
+
+      # The smoke directory holds two real-browser tests (browser_smoke.mjs in Chromium). Without this step they
+      # get {"error": "playwright not installed"} and fail with KeyError 'checks' (nightly run 49673633158), the
+      # same cause greenjobs_ci.yml records for CI run 48777679970. Same pinned install as the other jobs.
+      - name: Playwright + Chromium (repo-root node_modules)
+        run: |
+          npm install --no-save --no-package-lock --prefix . playwright@1.63.0
+          npx --prefix . playwright install --with-deps chromium
+
+      # Each entry point runs and is timed even when an earlier one fails; a failing one prints the end of its
+      # log here and the step still exits non-zero. (Before: bash -e stopped at the first failure inside t(),
+      # so no summary line, no log and no artifact reached the run.)
+      - name: Timed runs of the three CI entry points (report only, per 08_test_perf.md)
+        run: |
+          mkdir -p "$RUNNER_TEMP/perf"
+          fail=0
+          t() {
+            local name=$1; shift; local s e rc=0
+            s=$(date +%s); "$@" > "$RUNNER_TEMP/perf/$name.log" 2>&1 || rc=$?; e=$(date +%s)
+            echo "$name rc=$rc secs=$((e-s))" | tee -a "$RUNNER_TEMP/perf/summary.txt"
+            if [ "$rc" -ne 0 ]; then
+              fail=1
+              echo "::error::performance entry point $name exited $rc (last 80 log lines follow)"
+              tail -n 80 "$RUNNER_TEMP/perf/$name.log"
+            fi
+          }
+          t smoke python -m pytest tests/greenjobs_redesign/smoke -q -p no:cacheprovider
+          t dpa_named python -m pytest -q -p no:cacheprovider tests/greenjobs_redesign/test_dpa_guards.py tests/greenjobs_redesign/test_strategies_cv_fetch.py tests/greenjobs_redesign/test_repo_member_data.py
+          t uptime_cron node --no-warnings --test tests/greenjobs_redesign/platform/uptime_cron.test.mjs
+          exit "$fail"
+
+      - name: Upload timings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: greenjobs-perf-timings
+          path: ${{ runner.temp }}/perf/
+          retention-days: 30
+
+      - name: "Staging load test (GUARDED: runs only when repo variable GJ_NIGHTLY_STAGING_LOAD is true)"
+        if: vars.GJ_NIGHTLY_STAGING_LOAD == 'true'
+        run: python tests/greenjobs_redesign/perf/load_test.py --check --out "$RUNNER_TEMP/load.json"
+
+  # PROPOSED (not enabled): Stryker mutation testing of the Worker JavaScript. Off until the repo
+  # variable GJ_MUTATION_ENABLED is "true" and a stryker.conf.mjs exists in platform_worker (not yet written).
+  mutation-proposed:
+    if: vars.GJ_MUTATION_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: execution/gtm_client_workflows/greenjobs_redesign/platform_worker
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install worker dependencies and Stryker (pinned, released 2026-10-23)
+        run: |
+          npm ci
+          npm install --no-save @stryker-mutator/core@10.1.1 @stryker-mutator/vitest-runner@10.1.1
+
+      - name: Require the Stryker config
+        run: |
+          test -f stryker.conf.mjs || { echo "::error::stryker.conf.mjs missing; mutation job is PROPOSED"; exit 1; }
+
+      - name: Stryker run
+        run: npx stryker run

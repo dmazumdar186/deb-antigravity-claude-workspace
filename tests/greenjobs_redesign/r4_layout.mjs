@@ -97,6 +97,7 @@ try {
       await page.fill('#ap-name', 'Test Person');
       await page.fill('#ap-email', 'reviewer+test@example.com');
       await page.check('#ap-consent');
+      await page.setInputFiles('#ap-cv', { name: 'cv.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') }); // CV required (4 Dec)
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.click('form[data-apply-form] [type="submit"]');
       await page.waitForFunction(() => /Application received/.test(document.body.innerText), null, { timeout: 5000 }).catch(() => {});

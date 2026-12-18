@@ -12,6 +12,8 @@
 // allows it everywhere so a consented production page never breaks.
 // Every other response (JSON, XML, redirects, CVs) gets a lock-down CSP: default-src 'none'; frame-ancestors 'none'.
 
+import { TEMPLATES } from './site_assets.gen.js';
+
 export const GA4_CSP = {
   'script-src': ['https://www.googletagmanager.com'],
   'connect-src': ['https://www.google-analytics.com', 'https://region1.google-analytics.com', 'https://analytics.google.com', 'https://www.googletagmanager.com'],
@@ -37,12 +39,31 @@ async function sha256B64(text) {
   return btoa(bin);
 }
 
-/** CSP 'sha256-...' sources for every inline executable <script> in `html` (build_site.inline_script_hashes in JS). */
+const executable = (attrs) => !/\bsrc\s*=/i.test(attrs) && !/type\s*=\s*["']?application\/(ld\+)?json/i.test(attrs);
+
+// B3 R2-01: only the page TEMPLATES' own inline scripts (the theme bootstrap in _shell) are ever hashed into the CSP.
+// A script that reached the response any other way (user content past the sanitiser) is not allowed to run.
+let templateBodies = null;
+function templateScriptBodies() {
+  if (!templateBodies) {
+    templateBodies = new Set();
+    const walk = (v) => {
+      if (typeof v === 'string') {
+        for (const m of v.matchAll(SCRIPT_RE)) if (executable(m[1])) templateBodies.add(m[2]);
+      } else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+    };
+    walk(TEMPLATES);
+  }
+  return templateBodies;
+}
+
+/** CSP 'sha256-...' sources for the inline executable <script>s in `html` that are template scripts
+ * (build_site.inline_script_hashes in JS). */
 export async function inlineScriptHashes(html) {
+  const allowed = templateScriptBodies();
   const out = new Set();
   for (const m of String(html).matchAll(SCRIPT_RE)) {
-    const attrs = m[1];
-    if (/\bsrc\s*=/i.test(attrs) || /type\s*=\s*["']?application\/(ld\+)?json/i.test(attrs)) continue;
+    if (!executable(m[1]) || !allowed.has(m[2])) continue;
     out.add(`'sha256-${await sha256B64(m[2])}'`);
   }
   return [...out].sort();
@@ -68,6 +89,11 @@ export async function withSecurityHeaders(res) {
   if (!res || res.status === 101 || res.webSocket) return res;
   const out = new Response(res.body, res);
   const h = out.headers;
+  // 13 Dec 2026: a 304 (the edge cache answering a browser refresh's If-Modified-Since) has no body and no
+  // Content-Type. The browser merges a 304's headers into the stored page, so stamping NON_HTML_CSP on it put
+  // default-src 'none' on the cached page and every refresh of a Worker page loaded with no CSS, JS or images (a
+  // stamped Referrer-Policy would likewise overwrite a route's no-referrer). A 304 passes through untouched.
+  if (res.status === 304) return res;
   for (const [k, v] of Object.entries(BASE_HEADERS)) if (!h.has(k)) h.set(k, v);
   if (!h.has('Content-Security-Policy')) {
     const isHtml = (h.get('Content-Type') || '').toLowerCase().startsWith('text/html');

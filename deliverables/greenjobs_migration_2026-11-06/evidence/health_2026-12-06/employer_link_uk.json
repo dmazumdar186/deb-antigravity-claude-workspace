@@ -1,0 +1,50 @@
+{
+  "mode": "employer",
+  "host": "www.greenjobs.co.uk",
+  "email": "debanjan@prodcraft.fyi",
+  "started": "2026-12-06T10:15:47.055Z",
+  "steps": [
+    {
+      "k": "finish_button",
+      "at": "2026-12-06T10:15:49.889Z",
+      "status": 200,
+      "landed": "https://www.greenjobs.co.uk/uk/account/"
+    },
+    {
+      "k": "link_opened",
+      "at": "2026-12-06T10:15:49.909Z",
+      "status": 200,
+      "landed": "https://www.greenjobs.co.uk/uk/account/",
+      "text": "Skip to content GreenJobs Jobs Sectors Salary explorer Career compass Employers IE UK Sign in Post a job ADVERTISEMENT Your account Signed in as debanjan@prodcraft.fyi. Sign out ZZ Test – GreenJobs QA"
+    },
+    {
+      "k": "api_employer_jobs",
+      "at": "2026-12-06T10:15:50.799Z",
+      "status": 200,
+      "n_jobs": 5,
+      "keys": [
+        "next_offset",
+        "offset",
+        "limit",
+        "jobs",
+        "employers"
+      ]
+    },
+    {
+      "k": "employer_dashboard",
+      "at": "2026-12-06T10:15:52.212Z",
+      "status": 200,
+      "url": "https://www.greenjobs.co.uk/uk/account/",
+      "text": "Skip to content GreenJobs Jobs Sectors Salary explorer Career compass Employers IE UK Sign in Post a job ADVERTISEMENT Your account Signed in as debanjan@prodcraft.fyi. Sign out ZZ Test – GreenJobs QA"
+    },
+    {
+      "k": "api_employer_applications",
+      "at": "2026-12-06T10:15:52.976Z",
+      "job_id": "uk:gj:35072729-2b1b-4526-b79c-ac826984ed2c",
+      "status": 200,
+      "n_applications": 1
+    }
+  ],
+  "pass": true,
+  "finished": "2026-12-06T10:15:52.976Z"
+}

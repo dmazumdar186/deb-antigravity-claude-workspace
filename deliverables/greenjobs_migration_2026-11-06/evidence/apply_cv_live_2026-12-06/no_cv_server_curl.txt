@@ -1,0 +1,1 @@
+{"error":"cv_required","message":"Please attach your CV (PDF or Word, up to 5 MB).","fields":["cv"]} HTTP 400

@@ -18,9 +18,9 @@
 import { accountOrigin, currentSession, cvStore } from '../accounts/core.js';
 import { esc } from '../render/lib.js';
 import { shellCtx, shellPage } from '../render/pages.js';
-import { CONSOLE_CSP, err, json, SECURITY_HEADERS, todayUtc } from '../util.js';
+import { CONSOLE_CSP, err, json, nowIso, SECURITY_HEADERS, todayUtc } from '../util.js';
 import { isLive } from '../live.js';
-import { slugOf } from './board.js';
+import { edOrigins, slugOf } from './board.js';
 
 const ID_RE = /^(ie|uk):[a-z]{1,12}:[A-Za-z0-9._-]{1,80}$/;
 const APPS_PATH = /^\/api\/employer\/jobs\/([^/]+)\/applications$/;
@@ -54,35 +54,68 @@ async function scopedJob(db, site, who, id) {
 }
 
 /** Files of one application, in a fixed order (n = index): imported files, then a CV stored by the new apply form. */
+const CV_TYPES = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+const FILE_ORDER = "CASE kind WHEN 'cv' THEN 0 WHEN 'cover' THEN 1 ELSE 2 END, source_path";
+function fileList(rows, app) {
+  const out = rows.map((f) => ({ kind: f.kind, name: f.file_name || f.kind, store_key: f.store_key, bytes: f.bytes, content_type: f.content_type }));
+  if (app.cv_key) {
+    const ext = (app.cv_key.match(/\.(pdf|docx?)$/) || [])[1];
+    // apply_cv: this key was written to R2 (CVS) by the apply form / one-click apply (CV_STORAGE r2), never to the
+    // account CV store, so it is read from CVS even where ACCOUNT_CV_STORE is "d1" (staging).
+    out.push({ kind: 'cv', name: ext ? `cv.${ext}` : 'cv', store_key: app.cv_key, bytes: null, content_type: CV_TYPES[ext] || null, apply_cv: true });
+  }
+  return out.map((f, n) => ({ n, ...f, available: Boolean(f.store_key) }));
+}
+
 async function filesOf(db, app) {
   const { results } = await db.prepare(`SELECT kind, file_name, store_key, bytes, content_type FROM application_files
-     WHERE application_id = ?1 ORDER BY CASE kind WHEN 'cv' THEN 0 WHEN 'cover' THEN 1 ELSE 2 END, source_path`).bind(app.id).all();
-  const out = results.map((f) => ({ kind: f.kind, name: f.file_name || f.kind, store_key: f.store_key, bytes: f.bytes, content_type: f.content_type }));
-  if (app.cv_key) out.push({ kind: 'cv', name: 'cv', store_key: app.cv_key, bytes: null, content_type: null });
-  return out.map((f, n) => ({ n, ...f, available: Boolean(f.store_key) }));
+     WHERE application_id = ?1 ORDER BY ${FILE_ORDER}`).bind(app.id).all();
+  return fileList(results, app);
+}
+
+// B3 R2-02 (QA round 2): answers and files for every application of a job in a constant number of queries (chunks of
+// APP_CHUNK ids through json_each), not 2 per application: a job with 1,024 applications went over the Worker's
+// 1,000-subrequest limit (HTTP 500). Rows come back ordered per application exactly as the per-application queries were.
+const APP_CHUNK = 400;
+async function rowsByApp(db, sql, ids) {
+  const by = new Map();
+  for (let i = 0; i < ids.length; i += APP_CHUNK) {
+    const { results } = await db.prepare(sql).bind(JSON.stringify(ids.slice(i, i + APP_CHUNK))).all();
+    for (const r of results) {
+      if (!by.has(r.application_id)) by.set(r.application_id, []);
+      by.get(r.application_id).push(r);
+    }
+  }
+  return by;
 }
 
 export async function applicationsForJob(db, job) {
   const { results } = await db.prepare(`SELECT id, applicant_name, applicant_email, phone, cover_note, cv_key, submitted_at, source
        FROM applications WHERE job_id = ?1 ORDER BY submitted_at DESC, id LIMIT ${MAX_APPS}`).bind(job.id).all();
+  const ids = results.map((a) => a.id);
+  const answersBy = await rowsByApp(db, `SELECT application_id, question, answer FROM application_answers
+     WHERE application_id IN (SELECT value FROM json_each(?1)) ORDER BY application_id, position, question_key`, ids);
+  const filesBy = await rowsByApp(db, `SELECT application_id, kind, file_name, store_key, bytes, content_type FROM application_files
+     WHERE application_id IN (SELECT value FROM json_each(?1)) ORDER BY application_id, ${FILE_ORDER}`, ids);
   const out = [];
   for (const a of results) {
-    const answers = (await db.prepare('SELECT question, answer FROM application_answers WHERE application_id = ?1 ORDER BY position, question_key')
-      .bind(a.id).all()).results;
-    const files = (await filesOf(db, a)).map(({ store_key: _k, ...f }) => f);
+    const answers = (answersBy.get(a.id) || []).map((r) => ({ question: r.question, answer: r.answer }));
+    const files = fileList(filesBy.get(a.id) || [], a).map(({ store_key: _k, apply_cv: _a, ...f }) => f);
     out.push({ id: a.id, name: a.applicant_name, email: a.applicant_email, phone: a.phone || null, cover_note: a.cover_note || null,
       date: a.submitted_at, source: a.source, files, answers });
   }
   return out;
 }
 
+function r2Store(env) {
+  if (!env.CVS || typeof env.CVS.get !== 'function') return null;
+  return { kind: 'r2', async get(key) { const o = await env.CVS.get(key); return o ? new Uint8Array(await o.arrayBuffer()) : null; } };
+}
+
 function storeOf(env) {
   const s = cvStore(env);
   if (s) return s;
-  if (env.CVS && typeof env.CVS.get === 'function') {
-    return { kind: 'r2', async get(key) { const o = await env.CVS.get(key); return o ? new Uint8Array(await o.arrayBuffer()) : null; } };
-  }
-  return null;
+  return r2Store(env);
 }
 
 async function sha256Bytes(bytes) {
@@ -113,10 +146,10 @@ async function jobsPage(ctx, who, url) {
   const today = todayUtc(now);
   if (wantsJson(ctx.request)) {
     return json({ page: p, next_page: more ? p + 1 : null, jobs: rows.map((r) => ({ id: r.id, title: r.title, employer: r.employer || '', job_ref: r.job_ref || null,
-      live: isLive(r, today), status: r.status, posted: r.posted_at ? r.posted_at.slice(0, 10) : null, closing: r.closing_at ? r.closing_at.slice(0, 10) : null, applications: r.n })) });
+      live: isLive(r, nowIso(now)), status: r.status, posted: r.posted_at ? r.posted_at.slice(0, 10) : null, closing: r.closing_at ? r.closing_at.slice(0, 10) : null, applications: r.n })) });
   }
   const tr = rows.map((r) => `<tr><td>${esc(r.title)}</td><td>${esc(r.employer || '')}</td><td>${esc(r.job_ref || '')}</td>
-<td>${isLive(r, today) ? 'Live' : 'Closed'}</td><td>${esc(r.posted_at ? r.posted_at.slice(0, 10) : '')}</td><td>${esc(r.closing_at ? r.closing_at.slice(0, 10) : '')}</td>
+<td>${isLive(r, nowIso(now)) ? 'Live' : 'Closed'}</td><td>${esc(r.posted_at ? r.posted_at.slice(0, 10) : '')}</td><td>${esc(r.closing_at ? r.closing_at.slice(0, 10) : '')}</td>
 <td>${r.n ? `<a href="/employer/applications/?job=${encodeURIComponent(r.id)}">${r.n} applicant${r.n === 1 ? '' : 's'}</a>` : '0'}</td></tr>`).join('');
   const nav = `${p > 1 ? `<a href="/employer/applications/?page=${p - 1}">Newer jobs</a> ` : ''}${more ? `<a href="/employer/applications/?page=${p + 1}">Older jobs</a>` : ''}`;
   return page(site, who.email, 'Your jobs and applicants', `<table><thead><tr><th>Job</th><th>Employer</th><th>Reference</th><th>Status</th><th>Posted</th><th>Closing</th><th>Applicants</th></tr></thead>
@@ -147,7 +180,7 @@ async function download(ctx, who, appId, n) {
   if (!app || !(await scopedJob(env.DB, site, who, app.job_id))) return err('not_found', 404);
   const f = (await filesOf(env.DB, app))[n];
   if (!f || !f.available) return err('not_found', 404);
-  const store = storeOf(env);
+  const store = f.apply_cv ? r2Store(env) : storeOf(env);
   if (!store) return err('store_unavailable', 503);
   const bytes = await store.get(f.store_key);
   if (!bytes) return err('not_found', 404);
@@ -229,12 +262,15 @@ export async function candidateApplications(c) {
   }
   const today = todayUtc(now);
   const rows = (await applicationsForAccount(env.DB, sess.account)).map((r) => ({ id: r.id, site: r.site, job_id: r.job_id,
-    title: r.title || null, employer: r.employer || null, date: r.submitted_at, live: isLive(r, today) }));
+    title: r.title || null, employer: r.employer || null, date: r.submitted_at, live: isLive(r, nowIso(now)) }));
   if (wantsJson(request)) return json({ applications: rows, total: rows.length });
-  const li = rows.map((r) => `<li>${r.live && r.site ? `<a href="/${esc(r.site)}/jobs/${esc(slugOf(r.job_id))}/">${esc(r.title || 'A job')}</a>` : `${esc(r.title || 'A job')} <span class="note">(closed)</span>`}
+  const eds = edOrigins(env);
+  // P0 14 Dec: a job from the OTHER edition links to that edition's own host; this host has no Worker route for it.
+  const jobRoot = (s) => (s !== site && /^https:\/\//.test(String(eds[s] || '')) ? String(eds[s]).replace(/\/+$/, '') : '');
+  const li = rows.map((r) => `<li>${r.live && r.site ? `<a href="${jobRoot(r.site)}/${esc(r.site)}/jobs/${esc(slugOf(r.job_id))}/">${esc(r.title || 'A job')}</a>` : `${esc(r.title || 'A job')} <span class="note">(closed)</span>`}
 ${r.employer ? ` &middot; ${esc(r.employer)}` : ''} &middot; applied ${esc((r.date || '').slice(0, 10))}${r.site !== site ? ` (${esc(String(r.site).toUpperCase())})` : ''}</li>`).join('');
   const root = `${accountOrigin(env, site, url)}/`;
-  const ctx = shellCtx(site, { page: 'account', title: 'Your applications | GreenJobs', desc: 'Your applications', nJobs: 0, today, indexable: false, reqHost: url.hostname, root });
+  const ctx = shellCtx(site, { page: 'account', title: 'Your applications | GreenJobs', desc: 'Your applications', nJobs: 0, today, indexable: false, reqHost: '', root, edOrigins: eds });
   const content = `<h1>Your applications</h1><ul class="account__list">${li || '<li>No applications yet.</li>'}</ul><p><a class="btn" href="/${site}/account/">Back to your account</a></p>`;
   return new Response(shellPage(ctx, `<div class="wrap pagehead account">${content}</div>`, []), {
     status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...SECURITY_HEADERS } });

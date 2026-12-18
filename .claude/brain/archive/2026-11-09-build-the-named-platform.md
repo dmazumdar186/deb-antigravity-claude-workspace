@@ -3,7 +3,7 @@ id: 2026-11-09-build-the-named-platform
 triggers: rfp, proposal, demo, wordpress, pitch, demo link, client site, show us
 scope: client
 strength: 3
-status: active
+status: archived
 created: 2026-11-09
 confirmed: 2026-11-09
 source: deliverables/asset_voyages_rfp_2026-10-28/30_Postmortem_Lost_to_voyagedemo.md

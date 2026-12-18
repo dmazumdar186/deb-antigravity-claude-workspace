@@ -140,9 +140,10 @@ test('Q-PERF-APPLY: with waitUntil the answer does not wait on audit + delivery;
   assert.equal(w.db.sqlite.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'application.create'").get().n, 1);
 });
 
-test('Q-PERF-APPLY: live mail without a CV is deferred (queued -> sent); a live in-request CV stays synchronous', async () => {
+test('Q-PERF-APPLY: live mail with a STORED CV is deferred (queued -> sent); a live in-request CV stays synchronous', async () => {
   const live = { DRY_RUN: '0', LIVE_CONFIRM: 'send-applications', MAIL_PROVIDER: 'resend' };
-  const w = await makeWorld(live);
+  // CV required (4 Dec): every apply carries a CV; with CV_STORAGE r2 it is stored, so delivery can be deferred.
+  const w = await makeWorld({ ...live, CV_STORAGE: 'r2' });
   seedJob(w, { id: 'ie:strat:1' });
   seedJob(w, { id: 'ie:strat:2' });
   const pending = [];
@@ -155,6 +156,7 @@ test('Q-PERF-APPLY: live mail without a CV is deferred (queued -> sent); a live 
   // CV attached and not stored: the send must succeed before we answer (cron cannot re-attach it)
   pending.length = 0;
   w.mail.ok = false;
+  w.env.CV_STORAGE = 'attach';
   const pdf = new TextEncoder().encode('%PDF-1.7\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
   const r2 = await w.handler.fetch(applyRequest({ job_id: 'ie:strat:2', email: 'cv@example.ie' }, { cv: pdf }), w.env, ctx);
   assert.equal(r2.status, 502);
@@ -210,7 +212,17 @@ test('Q-HDR: a header a route already set is kept (console CSP, no-referrer)', a
   const redirect = await withSecurityHeaders(new Response(null, { status: 301, headers: { Location: '/x' } }));
   assert.equal(redirect.status, 301);
   assert.match(redirect.headers.get('Content-Security-Policy'), /default-src 'none'/);
-  assert.match(await htmlCsp('<script>a()</script><script type="application/ld+json">{}</script><script src="/x.js"></script>'), /script-src 'self' https:\/\/www\.googletagmanager\.com 'sha256-[^']+'; /);
+  // 13 Dec 2026: a 304 to a refresh carries no stamped header: the browser merges its headers into the cached page
+  // (a CSP of default-src 'none' blanked every refreshed Worker page; a Referrer-Policy would loosen no-referrer)
+  const notModified = await withSecurityHeaders(new Response(null, { status: 304, headers: { 'Last-Modified': 'Sun, 13 Dec 2026 13:51:41 GMT' } }));
+  assert.equal(notModified.status, 304);
+  assert.equal(notModified.headers.get('Content-Security-Policy'), null);
+  assert.equal(notModified.headers.get('Referrer-Policy'), null);
+  assert.equal(notModified.headers.get('Last-Modified'), 'Sun, 13 Dec 2026 13:51:41 GMT');
+  // B3 R2-01: only a template's own inline script is hashed (the _shell theme bootstrap); any other inline script is not
+  const boot = /<script>([\s\S]*?)<\/script>/.exec((await workerModule('site_assets.gen.js')).TEMPLATES._shell)[1];
+  assert.match(await htmlCsp(`<script>${boot}</script><script type="application/ld+json">{}</script><script src="/x.js"></script>`), /script-src 'self' https:\/\/www\.googletagmanager\.com 'sha256-[^']+'; /);
+  assert.match(await htmlCsp('<script>a()</script>'), /script-src 'self' https:\/\/www\.googletagmanager\.com; /);
 });
 
 test('P25: the staging Pages proxy 502 carries the security headers too', async () => {

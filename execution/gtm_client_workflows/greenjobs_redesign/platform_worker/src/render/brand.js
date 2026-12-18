@@ -13,6 +13,7 @@
 
 import { BRAND } from '../site_assets.gen.js';
 import { esc } from './lib.js';
+import { r2Logo } from './logo_key.js';
 
 /** strategies_import.name_norm / build_site.name_norm in JS (NFKC, lower, punctuation -> space, ltd|limited|plc dropped). */
 export function pyNameNorm(name) {
@@ -35,6 +36,15 @@ export function logoFor(site, slug, employerNorm, employerName) {
     || b.logo_by_name[pyNameNorm(employerName)] || '';
   const [lw, lh] = (file && b.dims[file]) || [0, 0];
   return file ? { logo: file, lw, lh } : { logo: '', lw: 0, lh: 0 };
+}
+
+/**
+ * logoFor() plus the staff-uploaded logo (employers.logo_key under employer-logos/, routes/logos.js). A valid upload
+ * wins over the BRAND capture: staff uploading or replacing a logo is the latest, deliberate choice, and a replace has
+ * to show. Any other logo_key (legacy import keys) is ignored, so BRAND still decides for those.
+ */
+export function employerLogo(site, slug, employerNorm, employerName, logoKey) {
+  return r2Logo(site, logoKey) || logoFor(site, slug, employerNorm, employerName);
 }
 
 /** { banner_top, banner_fea } for a page, hrefs decided from the site's live jobs (build_site.resolve_ad_hrefs).

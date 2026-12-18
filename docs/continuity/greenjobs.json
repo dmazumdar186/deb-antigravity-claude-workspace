@@ -33,8 +33,8 @@
      "how": "Restore the latest R2 export into a fresh D1 (ops/d1_restore_drill.py, parents-first order)",
      "failure_domain": "cloudflare-d1-new-db",
      "status": "ready",
-     "last_drill": "2026-11-29",
-     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/import_rehearsal_remote_2026-11-28.json"
+     "last_drill": "2026-12-14",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/d1_restore_drill_2026-12-14.json"
     },
     {
      "how": "Re-import from the Strategies archive in R2 greenjobs-archive (ops/import_rehearsal.py)",
@@ -348,6 +348,16 @@
    ]
   },
   "ci_release": {
+   "scheduled_checks": [
+    {
+     "how": "greenjobs-nightly job production-regression: daily production regression of the read-only live_ro matrix cases (matrix_run.py --env live --needs live_ro; anonymous, GET only, no secret); write, sign-in and inbox cases run on staging at each release, never on production",
+     "schedule": "17 3 * * * UTC",
+     "failure_domain": "github-actions",
+     "status": "built_not_live",
+     "last_drill": null,
+     "evidence": ".github/workflows/greenjobs_nightly.yml (job production-regression); no scheduled run recorded yet"
+    }
+   ],
    "primary": {
     "how": "GitHub Actions greenjobs-ci on main",
     "failure_domain": "github-actions",

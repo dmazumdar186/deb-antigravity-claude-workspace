@@ -34,7 +34,7 @@ def resolve(url: str, site: Path = SITE) -> str | None:
             return f"query on a non-board page: {url}"
         vocab = C.vocab(ed)
         for k, v in urllib.parse.parse_qs(u.query, keep_blank_values=True).items():
-            if k not in C.FILTER_KEYS or len(v) != 1 or v[0] not in vocab[k]:
+            if k not in C.QUERY_KEYS or len(v) != 1 or v[0] not in vocab[k]:
                 return f"filter the board would drop ({k}={v}): {url}"
     return None
 
@@ -116,6 +116,15 @@ def test_board_reads_every_filter_key():
         assert k in read, f"board.js does not read ?{k}="
 
 
+def test_board_keys_are_logos_the_site_has():
+    """Request 9: every ?board= value a redirect emits is a key of main.js BOARDS, so the header shows its logo."""
+    main = (C.SITE_SRC / "js" / "main.js").read_text(encoding="utf-8")
+    block = re.search(r"var BOARDS = \{(.*?)\n  \};", main, re.S).group(1)
+    site = set(re.findall(r"^\s+([a-z]+): \[", block, re.M))
+    assert C.vocab("uk")["board"] == site and len(site) == 8
+    assert C.vocab("ie")["board"] == set()
+
+
 def test_old_county_and_employer_urls_keep_their_filter(gen):
     cov = C.read_json(gen / "redirect_coverage.json")
     by_old = {
@@ -174,6 +183,11 @@ def test_account_urls_go_to_the_new_pages_once_built():
     assert rows[("uk", "/jobboard/cands/candLogin.asp")]["target"] == "/uk/account/"
     assert rows[("ie", "/jobboard/cands/jobWishList.asp")]["target"] == "/ie/account/"
     assert rows[("ie", "/jobboard/clients/clientLogin.asp")]["target"] == "/ie/account/"  # employer login
+    # B5 (panel 3 Dec): registration URLs land on the create page; the old advertising form on the employers page
+    for old in ("/jobboard/cands/candRegister.asp", "/jobboard/cands/candregister.asp", "/jobboard/cands/candregisteredit.asp"):
+        assert rows[("ie", old)]["target"] == "/ie/account/register/"
+        assert rows[("uk", old)]["target"] == "/uk/account/register/"
+    assert rows[("uk", "/recruiter-zone-advertising-form.asp")]["target"] == "/uk/employers/"
     assert rows[("ie", "/contact-us.cms.asp")]["target"] == "/ie/contact/"
     assert rows[("uk", "/grievance-form.asp")]["target"] == "/uk/report-a-concern/"
     assert all(r["served"] for r in rows.values())

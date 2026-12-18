@@ -1655,6 +1655,34 @@ _NATIVE_RULES: dict[str, callable] = {
 _ALL_NATIVE_RULE_NAMES = list(_NATIVE_RULES.keys())
 
 
+def _rel_posix(path: str) -> str:
+    p = Path(path)
+    if p.is_absolute():
+        try:
+            p = p.resolve().relative_to(WORKSPACE_ROOT.resolve())
+        except ValueError:
+            return p.as_posix()
+    return p.as_posix()
+
+
+def _scope_native_to_files(findings: list[dict], files: list[str]) -> list[dict]:
+    """Keep a native finding only if its project dir contains a listed file.
+
+    Project dir = the finding path when it is a directory, else its parent.
+    Findings without a file path are kept (fail closed)."""
+    listed = [_rel_posix(f) for f in files]
+    kept: list[dict] = []
+    for f in findings:
+        rel = str(f.get("file") or "").replace("\\", "/").strip("/")
+        if not rel:
+            kept.append(f)
+            continue
+        proj = rel if (WORKSPACE_ROOT / rel).is_dir() else rel.rpartition("/")[0]
+        if not proj or any(x == rel or x.startswith(proj + "/") for x in listed):
+            kept.append(f)
+    return kept
+
+
 # ── Main ─────────────────────────────────────────────────────────────────────
 
 def main() -> int:
@@ -1770,8 +1798,15 @@ def main() -> int:
         findings_raw = _run_ruff_fallback(py_files) + _run_semgrep_fallback(py_files)
 
     # ── Always append workspace-native rule findings ──────────────────────────
+    native: list[dict] = []
     for rule_fn in _NATIVE_RULES.values():
-        findings_raw.extend(rule_fn())
+        native.extend(rule_fn())
+    if args.files:
+        # Repo-wide native rules: with --files, report only findings whose
+        # project (the finding's dir, or a file finding's parent dir) holds a
+        # listed file, so one project's gap never blocks another project's CI.
+        native = _scope_native_to_files(native, args.files)
+    findings_raw.extend(native)
 
     report = _render_report(findings_raw, n_scanned, quiet=args.quiet)
     if report:
