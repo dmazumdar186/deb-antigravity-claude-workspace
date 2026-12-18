@@ -225,14 +225,18 @@ def clean_url(u: str | None) -> str | None:
     )
 
 
+# Sources whose jobs have a public page: platform_worker/src/routes/board.js SLUG_RE (strat = numeric slug).
+PAGE_SOURCES = ("strat", "gj", "gaia", "broadbean", "idibu", "logicmelon")
+
+
 def closed_slugs(rows: list, site: str) -> list[str]:
-    """Public page slugs of admin-list rows of `site`: '<site>:strat:N' -> 'N', '<site>:gj:<uuid>' -> 'gj-<uuid>'
-    (the rule deploy/smoke.py check_board_job_page uses); any other id shape is skipped."""
+    """Public page slugs of admin-list rows of `site`: '<site>:strat:N' -> 'N', '<site>:<src>:<ref>' -> '<src>-<ref>'
+    for every source the Worker's board.js SLUG_RE serves (PAGE_SOURCES); any other id shape is skipped."""
     out = []
     for r in rows or []:
         p = str((r or {}).get("id") or "").split(":")
-        if len(p) == 3 and p[0] == site and p[1] in ("strat", "gj") and re.fullmatch(r"[A-Za-z0-9-]+", p[2]):
-            out.append(p[2] if p[1] == "strat" else f"gj-{p[2]}")
+        if len(p) == 3 and p[0] == site and p[1] in PAGE_SOURCES and re.fullmatch(r"[A-Za-z0-9-]+", p[2]):
+            out.append(p[2] if p[1] == "strat" else f"{p[1]}-{p[2]}")
     return out
 
 
@@ -1832,37 +1836,45 @@ class Runner:
                 if seed_p.exists()
                 else []
             )
-            tried, found = 0, None
+            # The Worker edge-caches job pages (200/404/410, s-maxage <= 300 s), so a job closed minutes ago can
+            # still be served its live copy; a per-run query keeps an edge copy out (as smoke's board_job_page does).
+            bust = f"?mx={self.meta.get('run_id') or int(time.time())}"
+            tried, found, seen = 0, None, {}
+
+            def probe(slug):
+                nonlocal tried, found
+                tried += 1
+                url = f"{cfg.www}/{ed}/jobs/{slug}/{bust}"
+                sc = self.http.get(url).status_code
+                seen[sc] = seen.get(sc, 0) + 1
+                if sc == 410:
+                    found = url
+
             for j in seed:
                 jid = str(j.get("id") or "")
                 if not jid or jid in d.ids:
                     continue
-                tried += 1
-                url = f"{cfg.www}/{ed}/jobs/{jid}/"
-                r = self.http.get(url)
-                if r.status_code == 410:
-                    found = url
-                    break
-                if tried >= 5:
+                probe(jid)
+                if found or tried >= 5:
                     break
             if not found:
-                # Every seed job can be live on staging; then take a closed id from the read-only admin list (the
-                # staging service token may read it) and open that job's public page.
-                ar = self.http.get(f"{cfg.www}/api/admin/jobs?limit=5&offset=0&status=closed")
+                # Every seed job can be live on staging; then take closed ids from the read-only admin list (the
+                # staging service token may read it; newest first) and open each job's public page.
+                ar = self.http.get(f"{cfg.www}/api/admin/jobs?limit=50&offset=0&status=closed")
                 try:
                     rows = (ar.json() or {}).get("jobs") or [] if ar.status_code == 200 else []
                 except ValueError:
                     rows = []
-                for slug in closed_slugs(rows, cfg.site):
-                    tried += 1
-                    url = f"{cfg.www}/{ed}/jobs/{slug}/"
-                    if self.http.get(url).status_code == 410:
-                        found = url
+                slugs = closed_slugs(rows, cfg.site)
+                for slug in slugs[:10]:
+                    probe(slug)
+                    if found:
                         break
                 if not found:
                     run.error(
                         f"no closed job id answered 410 among {tried} ids tried "
-                        f"(seed, then admin list status=closed: HTTP {ar.status_code}, {len(rows)} rows)"
+                        f"(seed, then admin list status=closed: HTTP {ar.status_code}, {len(rows)} rows, "
+                        f"{len(slugs)} with a public page; page statuses {dict(sorted(seen.items()))})"
                     )
             if found:
                 pg, status = self.nav(
