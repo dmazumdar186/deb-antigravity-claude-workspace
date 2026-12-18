@@ -84,16 +84,21 @@ MISSING_RE = re.compile(
     r"not heard|no reply|haven't heard|have not heard|still waiting|unanswered|no answer",
     re.I,
 )
-STOP = set(
-    """a an the and or but if then than so of to in on at by for from with without as is are was were be been being am
-    do does did done have has had having it its it's this that these those there here what which who whom whose when
-    where why how i me my we us our you your he she they them their his her him not no yes can could would should
-    will shall may might must just also only any all each every some more most other such into onto about above
-    below after before over under again once very too please thanks thank let know get got one two out up off own
-    same both few s t don't won't i'll i'm we'll you'll it'll that's isn't aren't
-    mon tue wed thu fri sat sun monday tuesday wednesday thursday friday saturday sunday jan feb mar apr jun jul aug
-    sep sept oct nov dec january february march april june july august september october november december""".split()
-)
+STOP = {
+    "a", "an", "the", "and", "or", "but", "if", "then", "than", "so", "of", "to", "in", "on", "at", "by", "for",
+    "from", "with", "without", "as", "is", "are", "was", "were", "be", "been", "being", "am", "do", "does", "did",
+    "done", "have", "has", "had", "having", "it", "its", "it's", "this", "that", "these", "those", "there",
+    "here", "what", "which", "who", "whom", "whose", "when", "where", "why", "how", "i", "me", "my", "we", "us",
+    "our", "you", "your", "he", "she", "they", "them", "their", "his", "her", "him", "not", "no", "yes", "can",
+    "could", "would", "should", "will", "shall", "may", "might", "must", "just", "also", "only", "any", "all",
+    "each", "every", "some", "more", "most", "other", "such", "into", "onto", "about", "above", "below", "after",
+    "before", "over", "under", "again", "once", "very", "too", "please", "thanks", "thank", "let", "know", "get",
+    "got", "one", "two", "out", "up", "off", "own", "same", "both", "few", "s", "t", "don't", "won't", "i'll",
+    "i'm", "we'll", "you'll", "it'll", "that's", "isn't", "aren't", "mon", "tue", "wed", "thu", "fri", "sat",
+    "sun", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "jan", "feb", "mar",
+    "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "january", "february", "march", "april",
+    "june", "july", "august", "september", "october", "november", "december"
+}
 
 
 class AnswerMapError(Exception):

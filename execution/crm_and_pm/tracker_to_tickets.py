@@ -441,10 +441,8 @@ def main() -> int:
             out = brief(db)
             if out:
                 print(out)
-        except (
-            Exception
-        ):  # noqa: BLE001 - session-start helper must stay silent offline (fail open on advice)
-            pass
+        except Exception as e:  # noqa: BLE001 - session-start helper must stay silent offline (fail open on advice)
+            print(f"[tracker_to_tickets] brief skipped: {type(e).__name__}", file=sys.stderr)
         return 0
     rows = parse(read_source(a.source))
     if a.gmail:
