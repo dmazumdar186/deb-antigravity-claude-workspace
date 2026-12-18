@@ -1070,7 +1070,7 @@ def spawn_grader(job: dict[str, Any]) -> bool:
     try:
         _grader_log().parent.mkdir(parents=True, exist_ok=True)
         with _grader_log().open("a", encoding="utf-8") as log:
-            proc = subprocess.Popen(_grader_cmd(), stdin=subprocess.PIPE, stdout=log, stderr=log,
+            proc = subprocess.Popen(_grader_cmd(), stdin=subprocess.PIPE, stdout=log, stderr=log,  # nosemgrep: python.lang.compatibility.python36.python36-compatibility-Popen1, python.lang.compatibility.python36.python36-compatibility-Popen2 -- workspace requires Python 3.11+, encoding/errors exist since 3.6
                                     text=True, encoding="utf-8", errors="replace", **kw)
         assert proc.stdin is not None
         proc.stdin.write(json.dumps(job))  # a few KB: fits the pipe buffer, never blocks on a live child

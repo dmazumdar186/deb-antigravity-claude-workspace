@@ -60,7 +60,7 @@ def run_once(quick: bool) -> int:
     out_dir.mkdir(parents=True)
 
     cmd = [
-        "py", str(CLI),
+        shutil.which("py") or sys.executable, str(CLI),  # resolved path, no shell needed
         "--cv", str(CV_PDF),
         "--jd-text-file", str(JD_TXT),
         "--out-dir", str(out_dir),
@@ -72,7 +72,7 @@ def run_once(quick: bool) -> int:
     r = subprocess.run(
         cmd, capture_output=True, text=True,
         encoding="utf-8", errors="replace",
-        shell=True, timeout=300,
+        timeout=300,
     )
     dt = time.time() - t0
     if r.returncode != 0:

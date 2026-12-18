@@ -39,7 +39,8 @@ def test_matches_in_memory_load():
         dst = run / "d1.sqlite"
         assert m.main([str(src), str(dst), "--batch", "1"]) == 0
         mem = sqlite3.connect(":memory:")
-        mem.executescript(open(src, encoding="utf-8", newline="").read())
+        with open(src, encoding="utf-8", newline="") as fh:
+            mem.executescript(fh.read())
         disk = sqlite3.connect(dst)
         assert _rows(disk) == _rows(mem)
         assert _rows(disk)[0][1] == "line1\r\nline2; still a value;"

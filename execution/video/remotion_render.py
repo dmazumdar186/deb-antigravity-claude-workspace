@@ -10,6 +10,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -192,8 +193,10 @@ def render(
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     # 9. Build npx remotion render command
+    # Resolve npx to its full path (npx.cmd on Windows via PATHEXT) so no shell is needed;
+    # --composition / --frames are free-form CLI input and must never reach a shell.
     cmd = [
-        "npx", "remotion", "render",
+        shutil.which("npx") or "npx", "remotion", "render",
         comp_id,
         str(out_path),
         "--concurrency", "2",
@@ -212,7 +215,6 @@ def render(
     t_start = time.monotonic()
 
     # 10. Run render — subprocess with required hardening (rule #1)
-    # Use shell=True on Windows so npx.cmd wrapper resolves.
     # dict(os.environ) per environ-not-copy-copy rule (rule #6).
     env = dict(os.environ)
     try:
@@ -221,7 +223,6 @@ def render(
             cwd=str(project_dir),
             capture_output=False,    # stream stdout/stderr live
             text=True,
-            shell=True,
             encoding="utf-8",
             errors="replace",
             timeout=RENDER_TIMEOUT_S,
