@@ -8,10 +8,10 @@
   ],
   "date": "2026-12-18",
   "run_id": null,
-  "cases_sha256": "32d0dfde7af38f883f80935fb3cd17031c8d84ac481e495c141d85781ca56a9c",
+  "cases_sha256": "56a0642f271bb10df17490867c8715fcc8a7bb5a705808909f4271cde4f05718",
   "gap_s": 1.0,
-  "started_at": "2026-12-18T09:00:31+00:00",
-  "finished_at": "2026-12-18T09:00:59+00:00",
+  "started_at": "2026-12-18T10:01:23+00:00",
+  "finished_at": "2026-12-18T10:01:50+00:00",
   "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0 Safari/537.36 GreenJobsMatrixBot/1.0",
   "browser": "chromium 158.0.8127.88",
   "blocked_writes": 0,
@@ -19,8 +19,8 @@
   "guard_selftest": {
    "laptop": true
   },
-  "navigations": 7,
-  "http_requests": 16,
+  "navigations": 6,
+  "http_requests": 17,
   "idle_timeouts": 0,
   "access_service_token": true,
   "hosts": {
@@ -65,31 +65,31 @@
   "cases": 1,
   "rows": 2,
   "total": {
-   "PASS": 1,
+   "PASS": 0,
    "FAIL": 0,
-   "BLOCKED": 1,
+   "BLOCKED": 2,
    "NOT_AUTOMATED": 0,
    "enumerated": 2,
-   "executed": 1
+   "executed": 0
   },
   "by_journey": {
    "J3": {
-    "PASS": 1,
+    "PASS": 0,
     "FAIL": 0,
-    "BLOCKED": 1,
+    "BLOCKED": 2,
     "NOT_AUTOMATED": 0,
     "enumerated": 2,
-    "executed": 1
+    "executed": 0
    }
   },
   "by_site": {
    "ie": {
-    "PASS": 1,
+    "PASS": 0,
     "FAIL": 0,
-    "BLOCKED": 0,
+    "BLOCKED": 1,
     "NOT_AUTOMATED": 0,
     "enumerated": 1,
-    "executed": 1
+    "executed": 0
    },
    "uk": {
     "PASS": 0,
@@ -110,12 +110,12 @@
   },
   "rows_by_needs": {
    "live_ro": {
-    "PASS": 1,
+    "PASS": 0,
     "FAIL": 0,
-    "BLOCKED": 1,
+    "BLOCKED": 2,
     "NOT_AUTOMATED": 0,
     "enumerated": 2,
-    "executed": 1
+    "executed": 0
    }
   },
   "matrix_executions": 2,
@@ -126,8 +126,8 @@
    "case_id": "J3-SEARCH-003",
    "env": "staging-gj",
    "site": "ie",
-   "status": "PASS",
-   "reason": "14 assertions passed across 3 sub-runs; partial: not covered: the apply POST to a closed job (would write); refusal is shown by the 410 page with no form",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [closed-job] no closed job id answered 410 among 0 ids tried (seed, then admin list status=closed: HTTP 401, 0 rows, 0 with a public page; page statuses {}) (12 assertions passed before that)",
    "evidence": {
     "url": "https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/?q=*",
     "assertion": "[www-laptop] no-match search answers 200: HTTP 200",
@@ -216,20 +216,6 @@
       "ok": true,
       "detail": "content-type application/json; charset=utf-8",
       "url": "https://greenjobs-platform-staging.greenjobs.workers.dev/api/jobs?view=board&site=ie&limit=5&q=*"
-     },
-     {
-      "sub": "closed-job",
-      "name": "closed job answers 410",
-      "ok": true,
-      "detail": "HTTP 410",
-      "url": "https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/gj-bb72cec5-f751-4ed1-b81a-7a5c9816f234/"
-     },
-     {
-      "sub": "closed-job",
-      "name": "closed job shows no apply form",
-      "ok": true,
-      "detail": "#apply-form present: False",
-      "url": "https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/gj-bb72cec5-f751-4ed1-b81a-7a5c9816f234/"
      }
     ],
     "subs": [
@@ -252,17 +238,22 @@
      {
       "name": "closed-job",
       "dim": false,
-      "asserts": 2,
+      "asserts": 0,
       "failed": 0,
-      "error": null,
+      "error": "no closed job id answered 410 among 0 ids tried (seed, then admin list status=closed: HTTP 401, 0 rows, 0 with a public page; page statuses {})",
       "skipped": null
      }
     ],
-    "errors": [],
+    "errors": [
+     {
+      "sub": "closed-job",
+      "error": "no closed job id answered 410 among 0 ids tried (seed, then admin list status=closed: HTTP 401, 0 rows, 0 with a public page; page statuses {})"
+     }
+    ],
     "notes": []
    },
-   "ran_at": "2026-12-18T09:00:32+00:00",
-   "duration_ms": 13904,
+   "ran_at": "2026-12-18T10:01:23+00:00",
+   "duration_ms": 11966,
    "journey": "J3",
    "priority": "P1",
    "needs": "live_ro",
@@ -276,7 +267,7 @@
    "env": "staging-gj",
    "site": "uk",
    "status": "BLOCKED",
-   "reason": "1 sub-run(s) could not complete; first: [closed-job] no closed job id answered 410 among 5 seed ids tried (12 assertions passed before that)",
+   "reason": "1 sub-run(s) could not complete; first: [closed-job] no closed job id answered 410 among 5 ids tried (seed, then admin list status=closed: HTTP 401, 0 rows, 0 with a public page; page statuses {404: 5}) (12 assertions passed before that)",
    "evidence": {
     "url": "https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?q=*",
     "assertion": "[www-laptop] no-match search answers 200: HTTP 200",
@@ -389,20 +380,20 @@
       "dim": false,
       "asserts": 0,
       "failed": 0,
-      "error": "no closed job id answered 410 among 5 seed ids tried",
+      "error": "no closed job id answered 410 among 5 ids tried (seed, then admin list status=closed: HTTP 401, 0 rows, 0 with a public page; page statuses {404: 5})",
       "skipped": null
      }
     ],
     "errors": [
      {
       "sub": "closed-job",
-      "error": "no closed job id answered 410 among 5 seed ids tried"
+      "error": "no closed job id answered 410 among 5 ids tried (seed, then admin list status=closed: HTTP 401, 0 rows, 0 with a public page; page statuses {404: 5})"
      }
     ],
     "notes": []
    },
-   "ran_at": "2026-12-18T09:00:46+00:00",
-   "duration_ms": 13587,
+   "ran_at": "2026-12-18T10:01:35+00:00",
+   "duration_ms": 14521,
    "journey": "J3",
    "priority": "P1",
    "needs": "live_ro",

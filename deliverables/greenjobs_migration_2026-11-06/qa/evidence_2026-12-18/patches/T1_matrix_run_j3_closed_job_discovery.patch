@@ -1,0 +1,142 @@
+From 3887e3e853588a8f908fc38894c3f50b5f1ec631 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 10:03:57 +0000
+Subject: [PATCH 1/2] matrix_run J3-SEARCH-003: closed-job discovery covers
+ every page source, bypasses edge cache
+
+closed_slugs dropped feed-source rows (gaia, broadbean, idibu, logicmelon) the Worker
+serves pages for; probes now carry a run cache-buster and report per-status counts.
+New tests only; existing tests unchanged.
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MJWNLhU6FfYfs7LyCXL1Ed
+---
+ .../greenjobs_redesign/matrix_run.py          | 54 +++++++++++--------
+ .../test_matrix_runner_defects.py             | 17 ++++++
+ 2 files changed, 50 insertions(+), 21 deletions(-)
+
+diff --git a/execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py b/execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py
+index 35e5519..dc125ce 100644
+--- a/execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py
++++ b/execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py
+@@ -225,14 +225,18 @@ def clean_url(u: str | None) -> str | None:
+     )
+ 
+ 
++# Sources whose jobs have a public page: platform_worker/src/routes/board.js SLUG_RE (strat = numeric slug).
++PAGE_SOURCES = ("strat", "gj", "gaia", "broadbean", "idibu", "logicmelon")
++
++
+ def closed_slugs(rows: list, site: str) -> list[str]:
+-    """Public page slugs of admin-list rows of `site`: '<site>:strat:N' -> 'N', '<site>:gj:<uuid>' -> 'gj-<uuid>'
+-    (the rule deploy/smoke.py check_board_job_page uses); any other id shape is skipped."""
++    """Public page slugs of admin-list rows of `site`: '<site>:strat:N' -> 'N', '<site>:<src>:<ref>' -> '<src>-<ref>'
++    for every source the Worker's board.js SLUG_RE serves (PAGE_SOURCES); any other id shape is skipped."""
+     out = []
+     for r in rows or []:
+         p = str((r or {}).get("id") or "").split(":")
+-        if len(p) == 3 and p[0] == site and p[1] in ("strat", "gj") and re.fullmatch(r"[A-Za-z0-9-]+", p[2]):
+-            out.append(p[2] if p[1] == "strat" else f"gj-{p[2]}")
++        if len(p) == 3 and p[0] == site and p[1] in PAGE_SOURCES and re.fullmatch(r"[A-Za-z0-9-]+", p[2]):
++            out.append(p[2] if p[1] == "strat" else f"{p[1]}-{p[2]}")
+     return out
+ 
+ 
+@@ -1832,37 +1836,45 @@ class Runner:
+                 if seed_p.exists()
+                 else []
+             )
+-            tried, found = 0, None
++            # The Worker edge-caches job pages (200/404/410, s-maxage <= 300 s), so a job closed minutes ago can
++            # still be served its live copy; a per-run query keeps an edge copy out (as smoke's board_job_page does).
++            bust = f"?mx={self.meta.get('run_id') or int(time.time())}"
++            tried, found, seen = 0, None, {}
++
++            def probe(slug):
++                nonlocal tried, found
++                tried += 1
++                url = f"{cfg.www}/{ed}/jobs/{slug}/{bust}"
++                sc = self.http.get(url).status_code
++                seen[sc] = seen.get(sc, 0) + 1
++                if sc == 410:
++                    found = url
++
+             for j in seed:
+                 jid = str(j.get("id") or "")
+                 if not jid or jid in d.ids:
+                     continue
+-                tried += 1
+-                url = f"{cfg.www}/{ed}/jobs/{jid}/"
+-                r = self.http.get(url)
+-                if r.status_code == 410:
+-                    found = url
+-                    break
+-                if tried >= 5:
++                probe(jid)
++                if found or tried >= 5:
+                     break
+             if not found:
+-                # Every seed job can be live on staging; then take a closed id from the read-only admin list (the
+-                # staging service token may read it) and open that job's public page.
+-                ar = self.http.get(f"{cfg.www}/api/admin/jobs?limit=5&offset=0&status=closed")
++                # Every seed job can be live on staging; then take closed ids from the read-only admin list (the
++                # staging service token may read it; newest first) and open each job's public page.
++                ar = self.http.get(f"{cfg.www}/api/admin/jobs?limit=50&offset=0&status=closed")
+                 try:
+                     rows = (ar.json() or {}).get("jobs") or [] if ar.status_code == 200 else []
+                 except ValueError:
+                     rows = []
+-                for slug in closed_slugs(rows, cfg.site):
+-                    tried += 1
+-                    url = f"{cfg.www}/{ed}/jobs/{slug}/"
+-                    if self.http.get(url).status_code == 410:
+-                        found = url
++                slugs = closed_slugs(rows, cfg.site)
++                for slug in slugs[:10]:
++                    probe(slug)
++                    if found:
+                         break
+                 if not found:
+                     run.error(
+                         f"no closed job id answered 410 among {tried} ids tried "
+-                        f"(seed, then admin list status=closed: HTTP {ar.status_code}, {len(rows)} rows)"
++                        f"(seed, then admin list status=closed: HTTP {ar.status_code}, {len(rows)} rows, "
++                        f"{len(slugs)} with a public page; page statuses {dict(sorted(seen.items()))})"
+                     )
+             if found:
+                 pg, status = self.nav(
+diff --git a/tests/greenjobs_matrix/test_matrix_runner_defects.py b/tests/greenjobs_matrix/test_matrix_runner_defects.py
+index c62eefc..a907136 100644
+--- a/tests/greenjobs_matrix/test_matrix_runner_defects.py
++++ b/tests/greenjobs_matrix/test_matrix_runner_defects.py
+@@ -5,6 +5,7 @@ KeyError 'sub' crash, anonymous admin probes sent with the service token, Playwr
+ """
+ 
+ import json
++import re
+ import sys
+ from pathlib import Path
+ 
+@@ -535,3 +536,19 @@ def test_closed_slugs_maps_admin_ids_to_page_slugs_for_one_site_only():
+             {"id": "ie:gj:../x"}, {}, None]
+     assert mr.closed_slugs(rows, "ie") == ["42", "gj-0a1b-2c"]
+     assert mr.closed_slugs([], "ie") == [] and mr.closed_slugs(None, "uk") == []
++
++
++def test_closed_slugs_covers_every_source_the_worker_serves_a_page_for():
++    # J3-SEARCH-003 (run 50099600852, ie): the admin list answered 5 closed rows but 0 were tried, because feed
++    # jobs ('ie:gaia:N', ...) were skipped although board.js SLUG_RE serves '/ie/jobs/gaia-N/'.
++    rows = [{"id": "ie:gaia:9"}, {"id": "ie:broadbean:a-1"}, {"id": "ie:idibu:2"}, {"id": "ie:logicmelon:3"}]
++    assert mr.closed_slugs(rows, "ie") == ["gaia-9", "broadbean-a-1", "idibu-2", "logicmelon-3"]
++    worker = (Path(mr.__file__).parent / "platform_worker" / "src" / "routes" / "board.js").read_text(encoding="utf-8")
++    m = re.search(r"const SLUG_RE = /\^\(\?:\\d\{1,20\}\|\(([a-z|]+)\)-", worker)
++    assert m and set(m.group(1).split("|")) | {"strat"} == set(mr.PAGE_SOURCES)
++
++
++def test_closed_job_probe_bypasses_the_worker_edge_cache():
++    src = Path(mr.__file__).read_text(encoding="utf-8")
++    body = src[src.index("def c_J3_SEARCH_003"):src.index("def c_J3_SEARCH_004")]
++    assert "/jobs/{slug}/{bust}" in body and "limit=50&offset=0&status=closed" in body
+-- 
+2.43.0
+

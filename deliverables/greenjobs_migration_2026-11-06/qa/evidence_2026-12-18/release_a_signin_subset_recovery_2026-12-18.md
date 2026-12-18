@@ -16,15 +16,53 @@ Matrix: IE and UK x 1440 and 390 x light and dark (8 runs).
    Fixed in local patches 0001-0003 [exec-off, `data/ra_after.json`]: axe 0, clips 0, map list contrast >= 4.5:1, CSS within the 87,040-byte budget, JS 138.6 KB, node tests 38/0, test_build 1373 pass / 0 fail / 0 skip. No button or navigation size reduced (operator requirement kept).
    Not resolved and NOT declared accepted (no supporting requirement found): "Advertisement" label 0.625rem, "Hiring this week" 0.62rem, job-page H2 at 2.2rem.
    Verdict: A6 not closed on staging until 0001-0003 ship in a new candidate cycle and are re-measured deployed. Release A stays 4/6 staging-verified.
+   **CORRECTION (18 Dec, audit §1):** items 5 and 16 above overstate the evidence. What the files actually hold:
+   - `data/ra_c7dc.json` (staging c7dc2403): home, jobs and one job-detail page per run; typeahead 7 visible rows, kind label 0.7rem. No Ask page.
+   - `data/ra_before.json` / `data/ra_after.json` (local builds on 127.0.0.1): home and jobs only. Typeahead 0 visible rows; job detail "no job link found"; no Ask page; no candidate SHA recorded.
+   - So for 0001-0003 these are NOT VERIFIED: suggestion rows at 0.85rem, keyboard navigation on the patched build, the patched job-detail page, and Ask surfaces on any build. Only home and jobs are verified (axe 0, no clipping).
+   - "Rule 4 PROVEN" holds only for c7dc2403 as deployed, with the defect present. The patched state is re-measured only in the next staging cycle, on rendered surfaces.
 
 ## 2. J3-SEARCH-003 [exec-stg, targeted runner `--env staging-gj --needs live_ro --sites ie,uk --ids J3-SEARCH-003`]
 1. Result on the unchanged runner: IE BLOCKED, UK BLOCKED ("no closed fixture").
 2. Root cause: runner discovery defect. `matrix_run.py` takes a static seed of closed admin rows capped at 5, then filters by edition; the smoke-created closed IE jobs (gj-bb72cec5-..., gj-3327bf63-...) are not in it. Both return HTTP 410 with no apply form [exec-stg]. Not an application defect; edition filter, ID-to-slug and 410 rendering are correct.
-3. Proposed correction (patch 0004, NOT applied to protected tests): read `GJ_MATRIX_CLOSED_IDS_<ED>` ids ahead of the seed. With it: IE PASS, 14 assertions (410, no form, all existing assertions); UK still BLOCKED: there is no closed UK synthetic job, and creating one needs staff write (not authorised). Evidence `data/j3_with_fixture.json`, `data/matrix_live_ro_staging_gj_2026-12-18.json`.
+3. Proposed correction (patch 0004, NOT applied to protected tests): read `GJ_MATRIX_CLOSED_IDS_<ED>` ids ahead of the seed. With it: IE PASS, 14 assertions (410, no form, all existing assertions); UK still BLOCKED: there is no closed UK synthetic job, and creating one needs staff write (not authorised). Evidence `data/j3_candidate_runner_0004_0900.json` (the second file was the same blob; removed).
 4. Official count unchanged (targeted run is supplementary).
 
+**CORRECTION (18 Dec, audit §1): items 1-3 are superseded.**
+- Item 3's two files are one blob (a0fd965c). That was the candidate-branch runner carrying patch 0004, not the trusted runner.
+- The duplicate is removed. The distinct artifacts are:
+
+| File | Runner | Started (UTC) | cases sha256 | IE | UK |
+|---|---|---|---|---|---|
+| `data/j3_candidate_runner_0004_0900.json` (was j3_with_fixture.json) | candidate c7dc2403 + 0004, env ids | 09:00:31 | 32d0dfde… | PASS 14 | BLOCKED, 5 seed ids |
+| `data/j3_trusted_e15aa53_0956.json` | trusted e15aa53, unmodified, this container | 09:56:25 | 56a0642f… | BLOCKED, 0 tried, admin 401 | BLOCKED, 5 tried, admin 401 |
+| `data/j3_trusted_fix_1001.json` | e15aa53 + J3 fix (patch T1) | 10:01:23 | 56a0642f… | BLOCKED, 0 tried, admin 401 | BLOCKED, 5 tried (all 404), admin 401 |
+| `data/j3_ci_run50099600852_matrix_live_ro.json` | trusted, CI, Access token present | 17 Dec 16:39:39 | 56a0642f… | BLOCKED, 5 tried; admin 200, 5 rows | BLOCKED, 10 tried; admin 200, 5 rows |
+
+- The admin 401 in this container is environmental: the staging-gj Access secret exists only in CI. The admin read therefore completes only in the CI workflow.
+- Root cause, from the CI row:
+  - IE: 5 closed admin rows yielded 0 probe slugs. `closed_slugs` kept only `strat`/`gj` sources, while the Worker serves pages for `gaia`, `broadbean`, `idibu` and `logicmelon` too (board.js `SLUG_RE`). This is a discovery defect.
+  - UK: 5 admin slugs were probed and none gave 410. Not proven. A likely factor is the edge cache: GET 200 is cached for ≤ 300 s per URL, and the newest-closed rows come first.
+  - Not an application defect: closed smoke jobs give 410 with no form.
+- Correction in the trusted tooling, as a separate reviewed commit (patch T1 `patches/T1_matrix_run_j3_closed_job_discovery.patch`; replaces 0004, which is withdrawn):
+  - `closed_slugs` covers every source the Worker pages.
+  - Probes carry a run cache-buster.
+  - The admin list reads 50 rows and probes 10.
+  - The failure reports per-status counts.
+- Test changes are new tests only: 2 added, which fail without the fix; the suite passes 133/0.
+
 ## 3. J5-NEG-005 [src]
-`matrix_run.py` has no `c_J5_NEG_005` and no J5 functions; the runner returns "no implementation for this case". cases.json needs staging_write via API ("hostile input ... neutralised"). There is no existing runner to execute, so the prerequisite check is moot. Building one is a test change needing approval. Recorded once.
+**CORRECTION (18 Dec, audit §1): this section's original text was wrong.**
+- What it said: `matrix_run.py` has no `c_J5_NEG_005`, so there is no runner. That came from a search of `matrix_run.py` only.
+- The trusted runner is `matrix_signin.py` `w_neg_005` (e15aa53, line 2111).
+- In CI run 50099600852 (staging_write) it ran BLOCKED: "needs a live internal-apply job owned by employer-a-ie/uk; none (employer list HTTP 200)".
+- Correction in the trusted tooling (patch T2 `patches/T2_matrix_signin_j5_employer_fixture.patch`, separate reviewed commit):
+  - When employer A has no live job, the runner posts one through the supported employer API (`POST /api/employer/jobs`, run-tagged, email apply to example.com).
+  - It runs the existing checks, then closes the fixture in `finally`.
+  - A refused post (credits 409, approval 403) stays BLOCKED with its HTTP reason.
+  - No staff identity, no permission change, existing assertions untouched.
+  - 3 new offline tests: PASS + fixture closed; FAIL still closes; refusal is BLOCKED with no apply. The existing BLOCKED test still passes.
+- Not yet executed on staging: it needs the CI-only staging-gj secret and the reviewed tooling merge.
 
 ## 4. Sign-in and security, offline synthetic [exec-off] (`data/probe.mjs`, `data/signin_before.json`, `data/signin_after.json`)
 90 rows: hosts prod IE (apex, www), prod UK (apex, www), staging Pages and workers.dev x verify/account paths x GET/HEAD/POST, synthetic token, `ACCOUNTS_ENABLED='1'`.
@@ -56,4 +94,4 @@ Matrix: IE and UK x 1440 and 390 x light and dark (8 runs).
 5. Separately tracked, not touched: staging rollback drill (no supported workflow), split-format backup restore proof (K.29), off-Cloudflare backup, LKG bootstrap/null.
 
 ## 7. What a next candidate cycle would carry (operator decision, one batch)
-Patches 0001-0003 (A6) + 0005 (sign-in cache headers), on top of c7dc2403, through the existing authorised candidate process; then the deployed A6 re-measurement with `release_a_verify.js` and the sign-in probe on staging. Patch 0004 is a runner change (separate approval). Expected acceptance impact: 0 cases closed (none of the 25 depend on these), so production eligibility would still be NO-GO.
+Patches 0001-0003 (A6) + 0005 (sign-in cache headers), on top of c7dc2403, through the existing authorised candidate process; then the deployed A6 re-measurement with `release_a_verify.js` and the sign-in probe on staging. [CORRECTED 18 Dec, operator approval of one cycle: 0004 is withdrawn; the runner fixes are T1 (J3 discovery) and T2 (J5 employer fixture) on the trusted tooling, PR 91. The approved candidate `gj-cand-a6-0005` on c7dc2403 carries 0001-0003 + 0005 as commits 78770c7, 429b8ea, d7a30e1, 65ae8f9, then the controlled test inbox 98f6520 and the staging-only staff/test-inbox config 2442f6d; see register L.15.] Expected acceptance impact: 0 cases closed (none of the 25 depend on these), so production eligibility would still be NO-GO.
