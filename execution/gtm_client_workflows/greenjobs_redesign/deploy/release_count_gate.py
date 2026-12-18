@@ -1190,7 +1190,7 @@ _COMPARE = {"==", "===", "!=", "!==", "<", ">", "<=", ">=", "in", "instanceof"}
 def _text_const_decls(tokens: list[tuple[str, str]], names: set[str]) -> dict[int, str] | str:
     """{index of the value lit token: NAME} for each top-level `const NAME = '<text>';` (NAME listed, not
     exported), or a reason string if a listed NAME is used any other way than a plain `${NAME}` interpolation."""
-    depth, tpl, decls = 0, 0, {}
+    depth, tpl, decls, holders = 0, 0, {}, set()
     nz = [k for k, tk in enumerate(tokens) if tk[0] != "nl"]
     pos = {k: x for x, k in enumerate(nz)}
 
@@ -1216,23 +1216,203 @@ def _text_const_decls(tokens: list[tuple[str, str]], names: set[str]) -> dict[in
             continue
         if at(k, -1) != ("expr_open", "${") or at(k, 1) != ("expr_close", "}"):
             return f"{val} used other than as a ${{{val}}} interpolation"
-        # the template holding the interpolation: untagged, not compared, not indexed or called on
-        o = next((x for x in range(k - 1, -1, -1) if tokens[x][0] == "tpl_open" and _tpl_owner_ok(tokens, x, k)), -1)
-        if o < 0:
-            return f"{val} interpolation has no enclosing template literal"
-        before, close = at(o, -1), _tpl_close_of(tokens, o)
-        after = at(close, 1) if close >= 0 else ("", "")
-        tagged = before[0] in _TAGGING_PREV and not (before[0] == "ident" and before[1] in _JS_REGEX_AFTER_WORDS)
-        if tagged or before == ("punct", ")") or before == ("punct", "]") or before[1] in _COMPARE \
-                or after[1] in _COMPARE or after in (("punct", "."), ("punct", "?."), ("punct", "["), ("punct", "(")):
-            return f"{val} interpolated into a template that is tagged, compared or indexed"
-        bad = _text_const_use_ctx(tokens, nz, pos, o, close, nz[pos[k] - 1])
+        bad, holder = _text_const_interp(tokens, nz, pos, k, val)
         if bad:
-            return f"{val} use fails closed: {bad}"
+            return bad
+        if holder:
+            holders.add(holder)
     missing = names - set(decls.values())
     if missing:
         return f"no top-level plain const for {sorted(missing)}"
+    bad = _text_const_holders(tokens, nz, pos, names, holders)
+    if bad:
+        return bad
+    bad = _text_const_dynamic_access(tokens, nz, pos, names, holders)
+    if bad:
+        return bad
     return decls
+
+
+def _text_const_interp(tokens: list[tuple[str, str]], nz: list[int], pos: dict[int, int], k: int,
+                       val: str) -> tuple[str | None, str | None]:
+    """(reason, None) when the `${val}` at token k (an ident directly inside ${ }) is not provably inert text, else
+    (None, holder): holder is the IDENT the enclosing template is assigned to (`IDENT = `...`;`), or None for
+    `return `...`;`. The template must be untagged, not compared, indexed or called on, and pass
+    _text_const_use_ctx."""
+    def at(i: int, d: int) -> tuple[str, str]:
+        x = pos[i] + d
+        return tokens[nz[x]] if 0 <= x < len(nz) else ("", "")
+
+    o = next((x for x in range(k - 1, -1, -1) if tokens[x][0] == "tpl_open" and _tpl_owner_ok(tokens, x, k)), -1)
+    if o < 0:
+        return f"{val} interpolation has no enclosing template literal", None
+    before, close = at(o, -1), _tpl_close_of(tokens, o)
+    after = at(close, 1) if close >= 0 else ("", "")
+    tagged = before[0] in _TAGGING_PREV and not (before[0] == "ident" and before[1] in _JS_REGEX_AFTER_WORDS)
+    if tagged or before == ("punct", ")") or before == ("punct", "]") or before[1] in _COMPARE \
+            or after[1] in _COMPARE or after in (("punct", "."), ("punct", "?."), ("punct", "["), ("punct", "(")):
+        return f"{val} interpolated into a template that is tagged, compared or indexed", None
+    bad = _text_const_use_ctx(tokens, nz, pos, o, close, nz[pos[k] - 1])
+    if bad:
+        return f"{val} use fails closed: {bad}", None
+    if before == ("punct", "="):
+        return None, at(o, -2)[1]
+    return None, None
+
+
+def _open_brackets(tokens: list[tuple[str, str]], end: int) -> list[tuple[str, int]]:
+    """Stack of (opener, token index) still open just before token <end>: ( [ { tpl_open expr_open."""
+    stack: list[tuple[str, int]] = []
+    pairs = {")": "(", "]": "[", "}": "{", "tpl_close": "tpl_open", "expr_close": "expr_open"}
+    for x in range(end):
+        kind, v = tokens[x]
+        key = kind if kind in ("tpl_open", "tpl_close", "expr_open", "expr_close") else (v if kind == "punct" else "")
+        if key in ("(", "[", "{", "tpl_open", "expr_open"):
+            stack.append((key, x))
+        elif key in pairs:
+            if not stack or stack[-1][0] != pairs[key]:
+                return [("?", x)]
+            stack.pop()
+    return stack
+
+
+def _text_const_holders(tokens: list[tuple[str, str]], nz: list[int], pos: dict[int, int], names: set[str],
+                        holders: set[str]) -> str | None:
+    """Follow every holder (an IDENT assigned a template that interpolates a listed constant or another holder).
+    None when each holder is declared exactly once with let/const, is only ever assigned a template or '', and
+    every other occurrence is a property value of an object literal that is the whole value of a `return`, or a
+    whole `${holder}` interpolation in another template that passes the same rules (whose IDENT then becomes a
+    holder too, transitively). Any other occurrence fails closed."""
+    def at(i: int, d: int) -> tuple[str, str]:
+        x = pos[i] + d
+        return tokens[nz[x]] if 0 <= x < len(nz) else ("", "")
+
+    def value_ok(eq: int) -> bool:
+        """The value after the `=` at token eq is a whole template or '' ending the statement."""
+        v = at(eq, 1)
+        if v[0] == "tpl_open":
+            close = _tpl_close_of(tokens, nz[pos[eq] + 1])
+            return close >= 0 and at(close, 1) in (("punct", ";"), ("punct", "}"))
+        return v == ("lit", "") and at(eq, 2) == ("punct", "'") and at(eq, 3) in (("punct", ";"), ("punct", "}"))
+
+    done: set[str] = set()
+    todo = sorted(holders)
+    while todo:
+        h = todo.pop()
+        if h in done:
+            continue
+        done.add(h)
+        if h in names or not _JS_IDENT.fullmatch(h or "") or h in _JS_REGEX_AFTER_WORDS:
+            return f"holder {h!r} is not a plain identifier"
+        n_decl = 0
+        for k, (kind, v) in enumerate(tokens):
+            if kind != "ident" or v != h:
+                continue
+            p1, p2, p3, n1 = at(k, -1), at(k, -2), at(k, -3), at(k, 1)
+            stack = _open_brackets(tokens, k)
+            if any(b != "{" for b, _ in stack):
+                if p1 == ("expr_open", "${") and n1 == ("expr_close", "}"):
+                    bad, nxt = _text_const_interp(tokens, nz, pos, k, h)
+                    if bad:
+                        return f"holder {bad}"
+                    if not nxt:
+                        return f"holder {h} is returned inside a template"
+                    todo.append(nxt)
+                    continue
+                return f"holder {h} used outside an object-literal value or a ${{{h}}} interpolation"
+            if n1 == ("punct", "=") and p1[1] in ("let", "const") and p1[0] == "ident":
+                if p2 == ("ident", "export") or not value_ok(nz[pos[k] + 1]):
+                    return f"holder {h} declaration is not a non-exported let/const of a template or ''"
+                n_decl += 1
+                continue
+            if n1 == ("punct", "=") and (p1 in (("punct", ";"), ("punct", "{"), ("punct", "}"), ("punct", ")"))
+                                         or p1 == ("ident", "else")):
+                if not value_ok(nz[pos[k] + 1]):
+                    return f"holder {h} is assigned something other than a template or ''"
+                continue
+            # property value of an object literal that is the whole value of a `return`
+            obj = stack[-1][1] if stack else -1
+            shorthand = p1 in (("punct", "{"), ("punct", ",")) and n1 in (("punct", ","), ("punct", "}"))
+            keyed = (p1 == ("punct", ":") and p2[0] == "ident" and p3 in (("punct", "{"), ("punct", ","))
+                     and n1 in (("punct", ","), ("punct", "}")))
+            if obj >= 0 and (shorthand or keyed) and at(obj, -1) == ("ident", "return"):
+                oclose = _brace_close_of(tokens, obj)
+                if oclose >= 0 and at(oclose, 1) in (("punct", ";"), ("punct", "}")) \
+                        and all(b == "{" for b, _ in _open_brackets(tokens, obj)):
+                    continue
+            return f"holder {h} used outside an object-literal value or a ${{{h}}} interpolation"
+        if n_decl != 1:
+            return f"holder {h} is not declared exactly once with let/const ({n_decl})"
+    return None
+
+
+def _brace_close_of(tokens: list[tuple[str, str]], o: int) -> int:
+    d = 0
+    for x in range(o, len(tokens)):
+        if tokens[x] == ("punct", "{"):
+            d += 1
+        elif tokens[x] == ("punct", "}"):
+            d -= 1
+            if d == 0:
+                return x
+    return -1
+
+
+# Dynamic name lookup in a text-constant module: anything that can reach a binding by a computed name fails closed.
+_TEXT_CONST_BANNED_IDENTS = {"eval", "Function", "with", "globalThis"}
+_TEXT_CONST_BANNED_INDEXED = {"window", "self", "this"}
+
+
+def _text_const_dynamic_access(tokens: list[tuple[str, str]], nz: list[int], pos: dict[int, int], names: set[str],
+                               holders_seed: set[str]) -> str | None:
+    """None unless the module could reach a listed constant or a holder by a computed name: ident eval, Function,
+    with or globalThis; window[ / self[ / this[ (also via ?.[); import( ; or any string literal or template text
+    naming a listed constant (substring), or a holder (identifier-bounded in a quoted string, or a whole template
+    chunk equal to its name; template markup such as class="bcorp" stays legal)."""
+    def at(i: int, d: int) -> tuple[str, str]:
+        x = pos[i] + d
+        return tokens[nz[x]] if 0 <= x < len(nz) else ("", "")
+
+    for k, (kind, v) in enumerate(tokens):
+        if kind != "ident":
+            continue
+        n1, n2 = at(k, 1), at(k, 2)
+        if v in _TEXT_CONST_BANNED_IDENTS:
+            return f"module uses {v!r} (dynamic name lookup)"
+        if v in _TEXT_CONST_BANNED_INDEXED and (n1 == ("punct", "[") or (n1 == ("punct", "?.") and n2 == ("punct", "["))):
+            return f"module indexes {v!r} by a computed name"
+        if v == "import" and n1 == ("punct", "("):
+            return "module uses dynamic import()"
+    holders = _text_const_all_holders(tokens, nz, pos, holders_seed)
+    for k, (kind, v) in enumerate(tokens):
+        if kind != "lit":
+            continue
+        for n in names:
+            if n in v:
+                return f"a string literal names {n}"
+        quoted = k + 1 < len(tokens) and tokens[k + 1] == ("punct", "'")
+        for h in holders:
+            if (quoted and re.search(rf"(?<![\w$]){re.escape(h)}(?![\w$])", v)) or v.strip() == h:
+                return f"a string literal names holder {h}"
+    return None
+
+
+def _text_const_all_holders(tokens: list[tuple[str, str]], nz: list[int], pos: dict[int, int],
+                            seed: set[str]) -> set[str]:
+    """seed plus every IDENT assigned a template that interpolates `${holder}` (transitively)."""
+    out, todo = set(), list(seed)
+    while todo:
+        h = todo.pop()
+        if h in out:
+            continue
+        out.add(h)
+        for k, (kind, v) in enumerate(tokens):
+            if kind == "ident" and v == h and k > 0 and tokens[k - 1] == ("expr_open", "${") \
+                    and k + 1 < len(tokens) and tokens[k + 1] == ("expr_close", "}"):
+                _, nxt = _text_const_interp(tokens, nz, pos, k, h)
+                if nxt:
+                    todo.append(nxt)
+    return out
 
 
 def _text_const_use_ctx(tokens: list[tuple[str, str]], nz: list[int], pos: dict[int, int], o: int, close: int,

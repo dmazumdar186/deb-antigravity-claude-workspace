@@ -1541,7 +1541,7 @@ REAL_USE = (
     "title=\"${BCORP_NOTE}\" aria-label=\"${BCORP_ALT} (opens bcorporation.net in a new tab)\"><img "
     "src=\"${root}assets/logos/b-corp-logo.svg\" alt=\"${BCORP_ALT}\" width=\"${w}\" height=\"${h}\"></a>`;\n"
     "    bcorpFooter = `<p class=\"bcorp-line bcorp-line--footer\">${bcorp}<span>${BCORP_NOTE}</span></p>`;\n"
-    "  }\n  return [bcorp, hdrBcorp, bcorpFooter];\n}\n"
+    "  }\n  return { page: 1, bcorp, hdr_bcorp: hdrBcorp, bcorp_footer: bcorpFooter, year: 2026 };\n}\n"
 )
 
 
@@ -1574,6 +1574,77 @@ def test_real_pages_js_every_use_is_in_a_safe_context():
     decls = gate._text_const_decls(gate._js_tokens(src), {"BCORP_NOTE", "BCORP_ALT"})
     assert isinstance(decls, dict), decls
 
+
+
+# ── text constants: the holding variable is followed (round-3 audit HIGH 1) and no lookup by name (HIGH 2) ─────────
+# Every IDENT assigned a template that interpolates a listed constant (a "holder") is declared once with let/const,
+# assigned only templates or '', and otherwise appears only as a property value of the object literal a `return`
+# yields, or as a whole ${holder} in another safe template (which makes that IDENT a holder too). eval / Function /
+# with / globalThis / window[ / self[ / this[ / import( and any string naming a constant or holder fail closed.
+
+def _holder_fn(name: str, misuse: str, ret: str = "return { x };") -> str:
+    return (f"export function {name}(c, f, g) {{\n  let x = '';\n  x = `<p>${{BCORP_NOTE}}</p>`;\n  {misuse}\n"
+            f"  {ret}\n}}\n")
+
+
+@pytest.mark.parametrize("use,why", [
+    (_holder_fn("b1", "if (x.includes('hello')) return 1;"), "holder x used outside"),
+    (_holder_fn("b2", "if (x.length > 12) return 2;"), "holder x used outside"),
+    (_holder_fn("b3", "const j = JSON.parse(x.slice(3, -4));"), "holder x used outside"),
+    (_holder_fn("b5", "f(x);"), "holder x used outside"),
+    (_holder_fn("b6", "if (x === 'a') return 0;"), "holder x used outside"),
+    (_holder_fn("b7", "", "return x;"), "holder x used outside"),
+    (_holder_fn("b8", "g(c ? 0 : x, 1);"), "holder x used outside"),
+    (_holder_fn("b8b", "", "return { a: c ? 0 : x };"), "holder x used outside"),
+    (_holder_fn("b9", "", "return [x];"), "holder x used outside"),
+    (_holder_fn("b10", "const y = { x };", "return y;"), "holder x used outside"),
+    (_holder_fn("b11", "", "return { x }.x.length;"), "holder x used outside"),
+    (_holder_fn("b12", "const z = x;"), "holder x used outside"),
+    (_holder_fn("b13", "f(function () { return { x }; });"), "holder x used outside"),
+    (_holder_fn("b14", "", "return `<b>${x}</b>`;"), "returned inside a template"),
+    (_holder_fn("b15", "x = 'a' + c;"), "assigned something other than"),
+    (_holder_fn("b16", "let w = '';\n  w = `<p>${x}</p>`;", "return { x, n: w.length };"), "holder w used outside"),
+    ("x = `<p>${BCORP_NOTE}</p>`;\nexport function b17() { return { x }; }\n", "not declared exactly once"),
+    ("export function b18() { let x = '';\n  x = `<p>${BCORP_NOTE}</p>`;\n  { let x = ''; }\n  return { x };\n}\n",
+     "not declared exactly once"),
+    ("export let x = '';\nx = `<p>${BCORP_NOTE}</p>`;\nexport function b19() { return { x }; }\n",
+     "declaration is not a non-exported"),
+])
+def test_text_constant_holder_misuse_fails_closed(sa_repo, use, why):
+    _assert_pg_propagates(_tc_use_impact(sa_repo, use), why)
+
+
+@pytest.mark.parametrize("use,why", [
+    ("export function d1() { return eval('BCORP_NOTE'); }\n", "'eval'"),
+    ("export const d2 = () => Function('return 1')();\n", "'Function'"),
+    ("export function d3(o) { with (o) { return 1; } }\n", "'with'"),
+    ("export const d4 = () => globalThis;\n", "'globalThis'"),
+    ("export const d5 = (k) => window[k];\n", "indexes 'window'"),
+    ("export const d6 = (k) => self[k];\n", "indexes 'self'"),
+    ("export function d7(k) { return this?.[k]; }\n", "indexes 'this'"),
+    ("export const d8 = (m) => import(m);\n", "dynamic import()"),
+    ("export const K = 'BCORP_NOTE';\n", "a string literal names BCORP_NOTE"),
+    ("export const K2 = `${1}BCORP_ALT`;\n", "a string literal names BCORP_ALT"),
+])
+def test_text_constant_dynamic_lookup_fails_closed(sa_repo, use, why):
+    _assert_pg_propagates(_tc_use_impact(sa_repo, use), why)
+
+
+def test_text_constant_holder_named_in_a_string_fails_closed(sa_repo):
+    use = REAL_USE + "export const K = (o) => o['bcorp'];\n"
+    _assert_pg_propagates(_tc_use_impact(sa_repo, use), "names holder bcorp")
+
+
+def test_text_constant_real_shape_holders_stay_exempt(sa_repo):
+    # render/pages.js shellCtx: bcorp / hdrBcorp / bcorpFooter (bcorp also as ${bcorp} in bcorpFooter's template),
+    # returned as `bcorp,` shorthand and `hdr_bcorp: hdrBcorp,` / `bcorp_footer: bcorpFooter,` property values.
+    imp = _tc_use_impact(sa_repo, REAL_USE)
+    assert imp["content_only"][PG]["exempt"] is True, imp["content_only"][PG]
+    assert imp["propagated"] == {} and "cap_admin" not in imp["capabilities"]
+    toks = gate._js_tokens(PG_BASE + REAL_USE)
+    nz = [k for k, tk in enumerate(toks) if tk[0] != "nl"]
+    assert gate._text_const_all_holders(toks, nz, {k: x for x, k in enumerate(nz)}, {"bcorp", "hdrBcorp"}) == {
+        "bcorp", "hdrBcorp", "bcorpFooter"}
 
 # ── site_assets TEMPLATES unsafe markup and the two surviving mutations (audit finding 4) ──────────────────────────
 
