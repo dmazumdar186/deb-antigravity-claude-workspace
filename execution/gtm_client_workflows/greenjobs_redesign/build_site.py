@@ -3474,8 +3474,7 @@ def shell_ctx(data: dict[str, Any], depth: int, page: str, title: str, desc: str
     if brief and brief.get("b_corp") and brief.get("bcorp_size"):
         w, h = brief["bcorp_size"]
         bcorp = f'<img class="bcorp" src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" title="{BCORP_NOTE}" width="{w}" height="{h}" loading="lazy">'
-        hdr_bcorp = (f'<a class="hdr__bcorp" href="{BCORP_URL}" target="_blank" rel="noopener" title="{BCORP_NOTE}" aria-label="{BCORP_ALT} (opens bcorporation.net in a new tab)">'
-                     f'<img src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" width="{w}" height="{h}"></a>')
+        hdr_bcorp = f'<span class="hdr__bcorp" title="{BCORP_NOTE}"><img src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" width="{w}" height="{h}"></span>'
     social = "".join(
         f'<a href="{esc(u)}" rel="noopener" aria-label="{esc(_host(u))}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></a>'
         for u in (data.get("social") or [])[:4])

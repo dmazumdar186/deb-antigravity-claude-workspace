@@ -187,7 +187,7 @@ p{text-wrap:pretty}
 .hdr__bcorp img{height:40px;width:auto}
 .menu__top .theme{display:none;margin:0 6px 0 auto}
 @media (max-width:479px){.hdr .theme{display:none}.menu__top .theme{display:inline-flex}}
-.hdr__bcorp:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.hdr__bcorp-link{display:inline-flex;flex:none;border-radius:6px;color:inherit}.hdr__bcorp-link:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 @media (min-width:720px){.hdr__bcorp img{height:44px}}
 @media (min-width:1240px){.hdr__bcorp img{height:48px}}
 .hdr--dark .hdr__bcorp{color:var(--dark-fg-2)}

@@ -611,7 +611,7 @@ def test_keith_pages_and_copy(tmp_root: Path):
     check(ie.count("bcorp-line--footer") == 1 and ie.count("B Corp Certification is a globally recognised benchmark for businesses that meet independently verified standards of social and environmental performance, accountability and transparency.") >= 3 and "B Corps are businesses independently certified" not in ie, "keith A3 / Rashieda 11 Dec: B Corp explainer (her exact wording) in hero trust, header and footer")
     check(ie.count("The specialist recruitment network dedicated to the environmental, sustainability and renewable energy sectors since 2008.") == 1 and "wholly dedicated to the green industry sector" not in ie, "Rashieda 11 Dec: GreenJobs Network description, her exact wording, in the footer")
     _hdr = ie[ie.index("<header"):ie.index("</header>")]
-    check('<a class="hdr__bcorp" href="https://www.bcorporation.net/en-us/" target="_blank" rel="noopener"' in _hdr and _hdr.index("hdr__bcorp") > _hdr.index("hdr__post"),
+    check('<a class="hdr__bcorp-link" href="https://www.bcorporation.net/en-us/" target="_blank" rel="noopener" aria-label="Certified B Corporation (opens bcorporation.net in a new tab)"><span class="hdr__bcorp"' in _hdr and _hdr.index("hdr__bcorp") > _hdr.index("hdr__post"),
           "Rashieda 11 Dec: header B Corp mark links bcorporation.net/en-us/ and sits at the right end of the header")
     check(ie.count('class="sectors stagger"') == 1 and "data-fit" not in ie and "fit-q" not in ie, "keith C2: home has exactly one sector block and no fit panel")
     check('id="h-map"' not in ie and 'id="h-map"' in uk and "See where green employers are hiring" in uk, "keith C1/C4: region band on UK home only, with the new heading")

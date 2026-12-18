@@ -83,7 +83,7 @@ export function shellCtx(site, { page, title, desc, samePath = '', switchPath = 
   if (BRIEF.b_corp && BRIEF.bcorp_size) {
     const [w, h] = BRIEF.bcorp_size;
     bcorp = `<img class="bcorp" src="${root}assets/logos/b-corp-logo.svg" alt="${BCORP_ALT}" title="${BCORP_NOTE}" width="${w}" height="${h}" loading="lazy">`;
-    hdrBcorp = `<a class="hdr__bcorp" href="https://www.bcorporation.net/en-us/" target="_blank" rel="noopener" title="${BCORP_NOTE}" aria-label="Certified B Corporation (opens bcorporation.net in a new tab)"><img src="${root}assets/logos/b-corp-logo.svg" alt="${BCORP_ALT}" width="${w}" height="${h}"></a>`;
+    hdrBcorp = `<span class="hdr__bcorp" title="${BCORP_NOTE}"><img src="${root}assets/logos/b-corp-logo.svg" alt="${BCORP_ALT}" width="${w}" height="${h}"></span>`;
     bcorpFooter = `<p class="bcorp-line bcorp-line--footer">${bcorp}<span>${BCORP_NOTE}</span></p>`;
   }
   const social = (data.social || []).slice(0, 4).map((u) => `<a href="${esc(u)}" rel="noopener" aria-label="${esc(host(u))}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></a>`).join('');
