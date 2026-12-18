@@ -2,10 +2,10 @@
 id: 2026-11-30-run-redteam-ground-exactly-once-round-1
 triggers: redteam ground round cap, ground twice, status email gate, redteam, red team, red-team, verdict, lens verdict, record the verdict, provenance, transcript_final_text, redteam_gate, transcript, hash mismatch, hand-back, sha256sum, sha, draft sha, hash, lens brief, redteam_gate.py, stale, record, refused as stale
 scope: all
-strength: 2
+strength: 3
 status: active
 created: 2026-11-30
-confirmed: 2026-11-30
+confirmed: 2026-12-18
 source: execution/infrastructure/redteam_gate.py
 supersedes: 2026-11-21-brief-redteam-lens-round-1-attachment, 2026-11-21-save-redteam-lens-verdict-own-transcript, 2026-11-22-bind-lens-briefs-own-hash-python3
 ---
