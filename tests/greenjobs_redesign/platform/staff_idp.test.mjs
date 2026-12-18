@@ -18,9 +18,6 @@ const SIX = [
   'rashieda.ely@greenjobs.ie',
   'rashieda@greenjobs.ie',
 ];
-// Operator approval 18 Dec: ONE staging-only test identity on the two staging-gj staff lists; production stays the six.
-const STAGING_TEST_IDENTITY = 'debolshop@gmail.com';
-const STAGING_STAFF = ['staging-gj', 'staging-gj-uk'];
 const WRANGLER = readFileSync(resolve(REPO, 'execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler.toml'), 'utf8');
 
 function sectionVars(name) {
@@ -138,22 +135,16 @@ async function signIn(w, email, q = {}) {
 
 // ---------- the six staff addresses ----------
 
-test('staff list pin: production STAFF_EMAILS is exactly the six; staging-gj and staging-gj-uk are the six plus the one approved test identity', () => {
-  assert.deepEqual(list(sectionVars('production').STAFF_EMAILS).sort(), [...SIX].sort(), 'production');
-  for (const env of STAGING_STAFF) {
-    assert.deepEqual(list(sectionVars(env).STAFF_EMAILS).sort(), [...SIX, STAGING_TEST_IDENTITY].sort(), env);
+test('staff list pin: production, staging-gj and staging-gj-uk STAFF_EMAILS are exactly the six', () => {
+  for (const env of ['production', 'staging-gj', 'staging-gj-uk']) {
+    assert.deepEqual(list(sectionVars(env).STAFF_EMAILS).sort(), [...SIX].sort(), env);
   }
 });
 
 test('staff list pin: every non-empty committed staff list is inside the six, rashieda.ely@ always listed where staff are', () => {
-  let identityLists = 0;
   for (const m of WRANGLER.matchAll(/^STAFF_EMAILS = "([^"]*)"/gm)) {
-    for (const e of list(m[1])) {
-      if (e === STAGING_TEST_IDENTITY) { identityLists += 1; continue; }
-      assert.ok(SIX.includes(e), `unexpected staff address ${e}`);
-    }
+    for (const e of list(m[1])) assert.ok(SIX.includes(e), `unexpected staff address ${e}`);
   }
-  assert.equal(identityLists, STAGING_STAFF.length, 'the test identity sits on exactly the two staging-gj staff lists');
   const prod = list(sectionVars('production').STAFF_EMAILS);
   assert.ok(prod.includes('rashieda.ely@greenjobs.ie'));
 });
@@ -168,23 +159,6 @@ test('staff list pin: the IdP allowlist is STAFF_EMAILS (production vars), each 
   await start(w, 'rashieda.ely@greenjobs.ie.evil.example');
   await start(w, 'info@greenjobs.ie');
   assert.equal(w.mail.calls.length, SIX.length);
-});
-
-test('staging test identity (operator 18 Dec): staging vars issue it a code, production vars and every other non-staff address get none', async () => {
-  for (const env of STAGING_STAFF) {
-    assert.ok(!list(sectionVars('production').STAFF_EMAILS).includes(STAGING_TEST_IDENTITY), 'production excludes it');
-    const stg = await idpWorld({ STAFF_EMAILS: sectionVars(env).STAFF_EMAILS });
-    const { claims } = await signIn(stg, STAGING_TEST_IDENTITY);
-    assert.equal(claims.email, STAGING_TEST_IDENTITY, env);
-    const sent = stg.mail.calls.length;
-    for (const other of ['someone@example.com', 'debolshop@gmail.com.evil.example', 'debolshop+x@gmail.com', 'xdebolshop@gmail.com']) {
-      await start(stg, other);
-    }
-    assert.equal(stg.mail.calls.length, sent, `${env}: no code for any other address`);
-  }
-  const prod = await idpWorld({ STAFF_EMAILS: sectionVars('production').STAFF_EMAILS });
-  await start(prod, STAGING_TEST_IDENTITY);
-  assert.equal(prod.mail.calls.length, 0, 'production vars: no code for the staging test identity');
 });
 
 // ---------- off by default ----------

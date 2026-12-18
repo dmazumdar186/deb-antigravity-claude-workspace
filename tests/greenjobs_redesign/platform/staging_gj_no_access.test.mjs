@@ -40,7 +40,7 @@ for (const section of ['staging-gj', 'staging-gj-uk']) {
   test(`${section}: board_service_token vars (team, AUD, the six staff, the smoke token; hook on for both)`, () => {
     assert.equal(v.ACCESS_TEAM_DOMAIN, GJ_TEAM);
     assert.equal(v.ACCESS_AUD, GJ_AUD);
-    assert.equal(v.STAFF_EMAILS, 'accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie,debolshop@gmail.com'); // operator 4 Dec: the six staff; operator 18 Dec: plus ONE staging-only test identity
+    assert.equal(v.STAFF_EMAILS, 'accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie'); // operator 4 Dec: the six staff addresses on every staff list
     assert.equal(v.ACCESS_SERVICE_TOKEN_IDS, GJ_SMOKE_TOKEN);
     assert.equal(v.ACCOUNT_DEBUG_HOOK, '1'); // 10 Dec: on for both staging-gj sections (matrix sign-in cases run on IE + UK)
     assert.equal(v.DRY_RUN, '1');
@@ -63,9 +63,6 @@ for (const section of ['staging-gj', 'staging-gj-uk']) {
       ['GET', '/api/admin/jobs', { claims: ours, signOpts: { wrongKey: true } }, 401],
       ['POST', '/api/admin/jobs', { claims: { ...ours, iss: 'https://prodcraft.cloudflareaccess.com' }, body: validJobBody() }, 401],
       ['GET', '/api/admin/jobs', { claims: { ...ours, email: 'someone@example.com' } }, 403],
-      // operator 18 Dec: only the exact approved test identity is added; lookalikes stay non-staff
-      ['GET', '/api/admin/jobs', { claims: { ...ours, email: 'debolshop@gmail.com.evil.example' } }, 403],
-      ['GET', '/api/admin/jobs', { claims: { ...ours, email: 'debolshop+x@gmail.com' } }, 403],
       ['POST', '/api/admin/accounts/smoke-link', { claims: { ...ours, email: undefined, common_name: 'b132c1aeefca481be2dbe0947cef5702.access' }, body: { email: 'smoke-account@example.com' } }, 403],
     ];
     for (const [method, path, o, want] of cases) {
@@ -74,8 +71,6 @@ for (const section of ['staging-gj', 'staging-gj-uk']) {
     }
     const ok = await w.fetch(await adminRequest('GET', '/api/admin/jobs', { host, claims: ours }));
     assert.equal(ok.status, 200, 'the operator through the staging Access app is accepted');
-    const testId = await w.fetch(await adminRequest('GET', '/api/admin/jobs', { host, claims: { ...ours, email: 'debolshop@gmail.com' } }));
-    assert.equal(testId.status, 200, 'the approved staging test identity through the staging Access app is accepted');
     const svc = { ...ours, email: undefined, common_name: GJ_SMOKE_TOKEN };
     const list = await w.fetch(await adminRequest('GET', '/api/admin/jobs', { host, claims: svc }));
     assert.equal(list.status, 200, 'the staging smoke service token reads the console list (SERVICE_SCOPES)');
@@ -85,19 +80,3 @@ for (const section of ['staging-gj', 'staging-gj-uk']) {
     assert.equal(w.mail.calls.length, 0);
   });
 }
-
-// Operator 18 Dec: the staging-only test identity must never reach production admin. Run the Worker with exactly the
-// committed production access vars: a valid production-app JWT for the test identity is 403; a staff member is 200.
-test('production: the staging test identity is not staff (403) even with a valid production Access JWT; a staff member is 200', async () => {
-  const p = sectionVars('production');
-  assert.ok(!p.STAFF_EMAILS.split(',').includes('debolshop@gmail.com'));
-  const pick = ['ACCESS_TEAM_DOMAIN', 'ACCESS_AUD', 'ACCESS_SERVICE_TOKEN_IDS', 'STAFF_EMAILS', 'HOST_SITE_MAP'];
-  const w = await makeWorld(Object.fromEntries(pick.map((k) => [k, p[k]])));
-  const host = Object.keys(JSON.parse(p.HOST_SITE_MAP))[0];
-  const prodClaims = { aud: [p.ACCESS_AUD], iss: `https://${p.ACCESS_TEAM_DOMAIN}` };
-  const denied = await w.fetch(await adminRequest('GET', '/api/admin/jobs', { host, claims: { ...prodClaims, email: 'debolshop@gmail.com' } }));
-  assert.equal(denied.status, 403);
-  const staff = await w.fetch(await adminRequest('GET', '/api/admin/jobs', { host, claims: { ...prodClaims, email: 'debanjan@prodcraft.fyi' } }));
-  assert.equal(staff.status, 200, 'positive control');
-  assert.equal(w.mail.calls.length, 0);
-});
