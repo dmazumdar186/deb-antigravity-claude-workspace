@@ -588,6 +588,9 @@ def finish(
     case, site, env, rec: Rec, t0: float, status=None, reason=None, url=None
 ) -> dict:
     row = mr.static_row(case, site, env, "PASS", "")
+    left = [c for c in rec.failed if c["name"].startswith("clean-up")]
+    if status is not None and left:  # a BLOCKED or FAIL row never hides a synthetic fixture the run left open
+        reason = "CLEAN-UP FAILED: " + "; ".join(c["detail"] for c in left) + f" | {reason or ''}"
     if status is None:
         if rec.failed:
             status, reason = (
@@ -2123,21 +2126,21 @@ def w_neg_005(ctx, rec):
             jid = str(j["id"])
             break
     made = None
-    if not jid:
-        # Fixture: employer A posts its own run-tagged email-apply job through the employer API (same session, no
-        # staff identity, no real employer's job); the same run closes it in the finally below.
-        emp_id, _, br = _emp_balance(ctx, s)
-        p, made = _emp_post(ctx, s, emp_id, "J5-NEG-005", "neg005-fixture") if emp_id else (br, None)
-        if made and _public(ctx, {ctx.site: ctx.board}, made, 200).status == 200:
-            jid = made
-        else:
-            _emp_close(ctx, rec, s, made, "neg005-fixture")
-            raise Blocked(
-                "hostile-input read-back needs a live internal-apply job owned by the synthetic matrix employer "
-                f"({who(emp_email(ctx.site, 'a'))}); none on this board (employer list HTTP {r.status}) and its own "
-                f"post did not go live (HTTP {p.status} {mr.short(p.text, 60)}); a real employer's job is never used"
-            )
-    try:
+    try:  # everything after the fixture post sits inside this try: a crash or timeout still closes it (finally)
+        if not jid:
+            # Fixture: employer A posts its own run-tagged email-apply job through the employer API (same session,
+            # no staff identity, no real employer's job); the finally below closes it and verifies the close.
+            emp_id, _, br = _emp_balance(ctx, s)
+            p, made = _emp_post(ctx, s, emp_id, "J5-NEG-005", "neg005-fixture") if emp_id else (br, None)
+            if made and _public(ctx, {ctx.site: ctx.board}, made, 200).status == 200:
+                jid = made
+            else:
+                raise Blocked(
+                    "hostile-input read-back needs a live internal-apply job owned by the synthetic matrix employer "
+                    f"({who(emp_email(ctx.site, 'a'))}); none on this board (employer list HTTP {r.status}) and its "
+                    f"own post did not go live (HTTP {p.status} {mr.short(p.text, 60)}); a real employer's job is "
+                    "never used"
+                )
         _neg_005_checks(ctx, rec, s, jid)
     finally:
         if made:
@@ -2374,8 +2377,25 @@ def _emp_post(ctx, s: dict, emp_id: str, cid: str, seed: str) -> tuple[Resp, str
 
 def _emp_close(ctx, rec, s: dict, jid: str | None, seed: str) -> None:
     if jid:
-        c = _emp(ctx, s, "POST", f"/api/employer/jobs/{_jp(jid)}/close", {}, f"{seed}-close")
-        rec.check("clean-up: job closed", c.status in (200, 201, 409), f"HTTP {c.status}")
+        # Never raises (it runs in finally blocks, where an exception would mask the case's own outcome). An HTTP
+        # answer alone is not proof: the exact job is read back from the employer's own list and must be closed.
+        what = f"synthetic job {jid} ({seed})"
+        try:
+            c = _emp(ctx, s, "POST", f"/api/employer/jobs/{_jp(jid)}/close", {}, f"{seed}-close")
+            got = f"close HTTP {c.status}"
+            lst = ctx.net.call(
+                "GET", f"{ctx.board}/api/employer/jobs?limit=50", {"Accept": "application/json", "Cookie": s["cookie"]}
+            )
+            rows = (lst.json() or {}).get("jobs", []) if lst.status == 200 else []
+            mine = [j for j in rows if str(j.get("id")) == str(jid)]
+            state = mine[0].get("status") if mine else None
+            ok = c.status in (200, 201, 409) and state == "closed"
+            detail = f"{what}: {got}; read-back list HTTP {lst.status}, status {state or 'not found'}"
+        except Exception as e:  # noqa: BLE001 - recorded as a failed check with its type, never swallowed silently
+            ok, detail = False, f"{what}: close attempt raised {type(e).__name__}: {mr.short(e, 120)}"
+        rec.check("clean-up: job closed", ok, detail)
+        if not ok:
+            rec.notes.append(f"CLEAN-UP FAILED: {what} may still be open; close it by hand on staging")
 
 
 def _credits(ctx, s: dict):
@@ -2408,21 +2428,24 @@ def _no_credit_refused(ctx, rec, s: dict, emp_id: str, cid: str, seed: str, what
     is the same before and after) and the credit balance unchanged."""
     jobs0, bal0 = _job_ids(ctx, s), _credits(ctx, s)
     r = _emp(ctx, s, "POST", "/api/employer/jobs", {**_job_body(ctx, cid), "employer_id": emp_id}, seed)
-    j = r.json()
-    j = j if isinstance(j, dict) else {}
-    detail = f"HTTP {r.status} {mr.short(r.text, 80)}"
-    rec.check(f"{what}: refusal is exactly HTTP {NO_CREDIT_STATUS}", r.status == NO_CREDIT_STATUS, detail)
-    rec.check(f"{what}: error code is {NO_CREDIT_CODE}", j.get("error") == NO_CREDIT_CODE, detail)
-    jobs1, bal1 = _job_ids(ctx, s), _credits(ctx, s)
-    rec.check(
-        f"{what}: no job is created (response carries no job id; the employer's job list is unchanged)",
-        not j.get("id") and jobs0[0] is not None and jobs0 == jobs1,
-        f"job list before={len(jobs0[0]) if jobs0[0] is not None else 'unreadable'} "
-        f"after={len(jobs1[0]) if jobs1[0] is not None else 'unreadable'}, total {jobs0[1]!r} -> {jobs1[1]!r}",
-    )
-    rec.check(f"{what}: credit balance unchanged", bal0 == 0 and bal1 == 0, f"job_credits before={bal0!r} after={bal1!r}")
-    new = sorted(set(jobs1[0] or []) - set(jobs0[0] or []))
-    _emp_close(ctx, rec, s, str(j.get("id") or "") or (new[0] if new else None), seed)
+    j, jobs1 = {}, (None, None)
+    try:  # a refusal that wrongly created a job is still closed if a read-back below raises
+        j = r.json()
+        j = j if isinstance(j, dict) else {}
+        detail = f"HTTP {r.status} {mr.short(r.text, 80)}"
+        rec.check(f"{what}: refusal is exactly HTTP {NO_CREDIT_STATUS}", r.status == NO_CREDIT_STATUS, detail)
+        rec.check(f"{what}: error code is {NO_CREDIT_CODE}", j.get("error") == NO_CREDIT_CODE, detail)
+        jobs1, bal1 = _job_ids(ctx, s), _credits(ctx, s)
+        rec.check(
+            f"{what}: no job is created (response carries no job id; the employer's job list is unchanged)",
+            not j.get("id") and jobs0[0] is not None and jobs0 == jobs1,
+            f"job list before={len(jobs0[0]) if jobs0[0] is not None else 'unreadable'} "
+            f"after={len(jobs1[0]) if jobs1[0] is not None else 'unreadable'}, total {jobs0[1]!r} -> {jobs1[1]!r}",
+        )
+        rec.check(f"{what}: credit balance unchanged", bal0 == 0 and bal1 == 0, f"job_credits before={bal0!r} after={bal1!r}")
+    finally:
+        new = sorted(set(jobs1[0] or []) - set(jobs0[0] or []))
+        _emp_close(ctx, rec, s, str(j.get("id") or "") or (new[0] if new else None), seed)
     return r
 
 

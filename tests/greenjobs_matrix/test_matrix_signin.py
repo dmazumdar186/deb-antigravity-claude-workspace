@@ -1055,9 +1055,10 @@ def test_removed_session_file_is_overwritten_first(monkeypatch, tmp_path):
 class FakeEmpPost(FakeApply):
     """FakeApply with no job of employer A, whose own POST /api/employer/jobs either goes live or is refused."""
 
-    def __init__(self, post_status=201, **kw):
+    def __init__(self, post_status=201, visible=True, close_status=200, close_works=True, **kw):
         super().__init__(own_job=False, **kw)
         self.post_status, self.closed = post_status, []
+        self.visible, self.close_status, self.close_works = visible, close_status, close_works
 
     def __call__(self, m, u, h, b):
         from urllib.parse import unquote, urlsplit
@@ -1073,9 +1074,15 @@ class FakeEmpPost(FakeApply):
             return ms.Resp(201, {}, json.dumps({"id": jid}))
         if m == "POST" and path.startswith("/api/employer/jobs/") and path.endswith("/close"):
             jid = unquote(path.split("/")[-2])
-            self.jobs[jid]["status"] = "closed"
+            if self.close_works:
+                self.jobs[jid]["status"] = "closed"
             self.closed.append(jid)
-            return ms.Resp(200, {}, "{}")
+            return ms.Resp(self.close_status, {}, "{}")
+        if m == "GET" and path in ("/api/jobs/ie%3Agj%3Afixture", "/api/jobs/ie:gj:fixture"):
+            if self.visible == "raise":
+                raise TimeoutError("visibility read timed out")
+            if not self.visible:
+                return ms.Resp(404, {}, json.dumps({"error": "job_not_found"}))
         return super().__call__(m, u, h, b)
 
 
@@ -1097,3 +1104,42 @@ def test_neg_005_blocked_with_the_refusal_when_employer_a_cannot_post(monkeypatc
     fake = FakeEmpPost(post_status=409)
     row = run_w(monkeypatch, "J5-NEG-005", fake)
     assert row["status"] == "BLOCKED" and "HTTP 409" in row["reason"] and not fake.applied_to
+
+
+# Cleanup regressions (review of PR 91, 18 Dec): every step after the fixture post is inside try/finally, and the
+# close is proven by reading the exact job back, not by the close call's HTTP status.
+
+
+def test_neg_005_visibility_timeout_after_post_still_closes_the_fixture_once(monkeypatch):
+    fake = FakeEmpPost(visible=False)
+    row = run_w(monkeypatch, "J5-NEG-005", fake)
+    assert row["status"] == "BLOCKED" and "did not go live" in row["reason"] and not fake.applied_to
+    assert fake.closed == ["ie:gj:fixture"] and fake.jobs["ie:gj:fixture"]["status"] == "closed"
+    assert [c["ok"] for c in row["evidence"]["checks"] if c["name"] == "clean-up: job closed"] == [True]
+
+
+def test_neg_005_visibility_crash_after_post_still_closes_the_fixture_once(monkeypatch):
+    fake = FakeEmpPost(visible="raise")
+    row = run_w(monkeypatch, "J5-NEG-005", fake)
+    assert row["status"] == "BLOCKED" and not fake.applied_to
+    assert fake.closed == ["ie:gj:fixture"] and fake.jobs["ie:gj:fixture"]["status"] == "closed"
+
+
+def test_close_409_with_the_job_still_live_is_a_failed_clean_up_not_a_pass(monkeypatch):
+    fake = FakeEmpPost(close_status=409, close_works=False)
+    row = run_w(monkeypatch, "J5-NEG-005", fake)
+    assert row["status"] == "FAIL" and "clean-up: job closed" in row["reason"] and "status live" in row["reason"]
+    assert any("CLEAN-UP FAILED" in n and "ie:gj:fixture" in n for n in row["evidence"]["notes"])
+
+
+def test_close_200_but_read_back_still_live_is_a_failed_clean_up(monkeypatch):
+    fake = FakeEmpPost(close_status=200, close_works=False)
+    row = run_w(monkeypatch, "J5-NEG-005", fake)
+    assert row["status"] == "FAIL" and "status live" in row["reason"]
+
+
+def test_failed_clean_up_is_named_first_on_a_blocked_row(monkeypatch):
+    fake = FakeEmpPost(visible=False, close_status=409, close_works=False)
+    row = run_w(monkeypatch, "J5-NEG-005", fake)
+    assert row["status"] == "BLOCKED" and row["reason"].startswith("CLEAN-UP FAILED: synthetic job ie:gj:fixture")
+    assert "did not go live" in row["reason"]
