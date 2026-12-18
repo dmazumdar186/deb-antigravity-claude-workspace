@@ -11,11 +11,11 @@ Directive (operator, 18 Dec ~13:45Z, verbatim essentials): PR #91 @6d35f27 and P
 | 5 | Pin PR on main (additive) | DONE (PR #94, 7/7 checks green) | commit 7e5e327c, +1 line; release_branch_gate.py PASS locally |
 | 6 | Merge pin -> P | DONE 14:18Z | P = eb48fbc30362141ffa2a99ab1ec4f9cbc4de46f3; prior auto cd-staging runs 50310316299, 50313574337 refused at authorize (unpinned), deploy skipped |
 | 7 | Single staging dispatch | DISPATCHED 14:18:54Z | run 50313859244 (sha X, release_branch, baseline 78e60434, tooling P); do NOT dispatch again |
-| 8 | Smoke + 97-case acceptance + verification list | TODO | |
+| 8 | Smoke + 97-case acceptance + verification list | IN-PROGRESS | run 50313859244 done 15:01Z: deployed (Worker e402768f, D1 0021), smoke 68/68 pass, trusted-ci verify PASS; matrix staging_write 25 PASS/15 FAIL/10 BLOCKED; evidence 97: PASS 36, FAIL 5, BLOCKED 28, NOT-BUILT 9, NOT_AUTOMATED 19; maintenance (promote) gate FAIL as expected; per-case comparison vs 63/88 in progress (worker) |
 | 9 | Auth-acceptance proposal + zero-credit cleanup risk | DRAFTED | 66 identity cases in 8 groups; cleanup UNSAFE: matrix_signin.py:2418-2449 _no_credit_refused diffs against empty baseline when job list fails and closes new[0] (may not be run-created); fix = abort if baseline unreadable, close only POST-returned ids, page lists, read back |
 | 10 | Consolidated report | TODO | |
 
-Next action: wait for run 50313859244 (smoke + 97-case matrix), download artifacts, verify list, report.
+Next action: verification worker report -> consolidated report. No further dispatch.
 Note: this tracker copy lives on the session branch claude/admiring-albattani-8ooel1 during the cycle; merged to main after the dispatch so main CI does not interfere with P.
 
 ## HARD EXPECTATION (operator, 7 Dec 21:32 CET): Strategies CV import, 0 margin of error
