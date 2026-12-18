@@ -1327,43 +1327,48 @@ def test_social_change_without_policy_path_propagates(sa_repo):
     _assert_propagates(imp, "SHELL")
 
 
-# ── literal-only change to a listed code module (literal_only_code_modules) ────────────────────────────────────────
-# render/pages.js: a change confined to the text of string / template-literal static parts (same tokens, same
-# ${} expressions in the same order, no new <script / on*= / javascript: / <iframe / <form / {{) does not
-# propagate to importers. Its own capability stays required. Anything else, or a tokenizer failure, propagates.
+# ── named text constants in a listed code module (text_constant_modules) ────────────────────────────────────────
+# render/pages.js: only the plain-text value of a listed top-level `const NAME = '...';`, used solely as ${NAME},
+# may change without propagating. Every other token (logic strings, hrefs, template static text) propagates.
 
 PG = W + "pages.js"
 PG_BASE = (
     "import { SHELL, TEMPLATES } from './site_assets.gen.js';\n"
-    "// B Corp note\n"
-    "const NOTE = 'B Corp Certification is a benchmark';\n"
-    "const esc = (s) => String(s).replace(/[<>\"']/g, (c) => `&#${c.charCodeAt(0)};`);\n"
+    "export const NAV = [['jobs/index.html', 'Jobs'], ['employers/index.html', 'Employers']];\n"
+    "const BCORP_ALT = 'Certified B Corporation';\n"
+    "const BCORP_NOTE = 'B Corp Certification is a benchmark';\n"
+    "const OTHER_NOTE = 'Totals can exceed live roles';\n"
+    "// slug rule shared with the static build\n"
+    "export const employerSlug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');\n"
     "export const p = TEMPLATES.job;\n"
-    "export function mark(site, w, h) {\n"
-    "  return `<span class=\"bcorp\" title=\"${esc(NOTE)}\"><img src=\"/b.svg\" width=\"${w}\" height=\"${h}\" alt=\"B Corp\"></span>` + (site === 'ie' ? \"IE\" : 'UK');\n"
+    "export function mark(w, h) {\n"
+    "  return `<span class=\"bcorp\" title=\"${BCORP_NOTE}\"><img src=\"/b.svg\" alt=\"${BCORP_ALT}\" "
+    "width=\"${w}\" height=\"${h}\"></span><p>${OTHER_NOTE}</p>`;\n"
     "}\n"
 )
+NOTE = "'B Corp Certification is a benchmark'"
 
 
-def _lit_policy(listed=True) -> dict:
+def _tc_policy(listed=True) -> dict:
     pol = _sa_policy()
     if listed:
-        pol["literal_only_code_modules"] = {PG: {"rationale": "fixture"}}
+        pol["text_constant_modules"] = [{"module": PG, "text_constants": ["BCORP_NOTE", "BCORP_ALT"],
+                                         "rationale": "fixture"}]
     return pol
 
 
-def _pg_impact(sa_repo, new_text: str, listed=True):
+def _pg_impact(sa_repo, new_text: str, listed=True, base_text: str = PG_BASE):
     r, _ = sa_repo
-    _write(r, PG, PG_BASE)
+    _write(r, PG, base_text)
     base = _commit(r, "pages base")
     _write(r, PG, new_text)
     sha = _commit(r, "pages change")
-    return gate.compute_impact(r, base, sha, _lit_policy(listed), _cases()[0])
+    return gate.compute_impact(r, base, sha, _tc_policy(listed), _cases()[0])
 
 
-def _pg_sub(old: str, new: str) -> str:
-    assert PG_BASE.count(old) == 1, old
-    return PG_BASE.replace(old, new)
+def _pg_sub(old: str, new: str, text: str = PG_BASE) -> str:
+    assert text.count(old) == 1, old
+    return text.replace(old, new)
 
 
 def _assert_pg_propagates(imp, reason_part: str = ""):
@@ -1376,39 +1381,53 @@ def _assert_pg_propagates(imp, reason_part: str = ""):
 
 
 @pytest.mark.parametrize("old,new", [
-    ('<span class=\\"bcorp\\" title=\\"${esc(NOTE)}\\">', '<a class=\\"bcorp\\" href=\\"https://www.bcorporation.net/\\" title=\\"${esc(NOTE)}\\">'),
-    ("'B Corp Certification is a benchmark'", "'B Corp Certification is a globally recognised benchmark'"),
-    ("// B Corp note", "// B Corp note, reworded 18 Dec"),
+    (NOTE, "'B Corp Certification is a globally recognised benchmark, independently verified.'"),
+    ("'Certified B Corporation'", "'Certified B Corporation since 2021'"),
 ])
-def test_literal_only_change_does_not_propagate(sa_repo, old, new):
-    imp = _pg_impact(sa_repo, _pg_sub(old.replace('\\"', '"'), new.replace('\\"', '"')))
+def test_text_constant_change_does_not_propagate(sa_repo, old, new):
+    imp = _pg_impact(sa_repo, _pg_sub(old, new))
     assert imp["content_only"][PG]["exempt"] is True, imp["content_only"][PG]
     assert imp["propagated"] == {} and "cap_admin" not in imp["capabilities"]
     assert "cap_pages" in imp["capabilities"]  # the module's own capability stays required
     assert set(BASELINE_CASES) <= set(imp["required_cases"])
 
 
+EXPLOIT = "export function q(a, s, t) { if (a) /'/.test(s) && foo() && /'/.test(t); }\n"
+
+
+def test_auditor_exploit_regex_after_paren_propagates(sa_repo):
+    imp = _pg_impact(sa_repo, PG_BASE + EXPLOIT.replace("foo()", "evil()"), base_text=PG_BASE + EXPLOIT)
+    _assert_pg_propagates(imp, "ambiguous '/'")
+
+
 @pytest.mark.parametrize("old,new,why", [
-    ("const NOTE =", "const EXTRA = 1;\nconst NOTE =", "token"),
-    ("${esc(NOTE)}", "${NOTE}", "token"),
-    ('width="${w}" height="${h}"', 'width="${h}" height="${w}"', "token"),
-    ("site === 'ie'", "site !== 'ie'", "token"),
-    ("String(s).replace", "String(s).trim().replace", "token"),
-    ("'B Corp Certification is a benchmark'", "'B Corp<script>x()</script>'", "<script"),
-    ('alt="B Corp"', 'alt="B Corp" onclick="x()"', "on"),
-    ('src="/b.svg"', 'src="javascript:alert(1)"', "javascript:"),
-    ('src="/b.svg"', 'src="/b.svg"><iframe src="x"', "<iframe"),
-    ("'B Corp Certification is a benchmark'", "'<form action=x>'", "<form"),
-    ("'B Corp Certification is a benchmark'", "'{{entity}}'", "{{"),
-    ("'B Corp Certification is a benchmark'", "'\\x3cscript'", "escape"),
+    ("'-');", "'_');", "outside a listed text constant"),                      # logic string (employerSlug)
+    ("'jobs/index.html'", "'jobs/all.html'", "outside a listed text constant"),  # NAV href
+    ("'Totals can exceed live roles'", "'Totals may exceed live roles'", "outside a listed text constant"),
+    ('<span class="bcorp"', '<a class="bcorp"', "outside a listed text constant"),  # template static text
+    (NOTE, "'B Corp <b>certified</b>'", "not plain text"),
+    (NOTE, "'B Corp &amp; friends'", "not plain text"),
+    (NOTE, "'B Corp \\u003cscript'", "not plain text"),
+    (NOTE, "'see javascript:void'", "not plain text"),
+    ("const BCORP_NOTE =", "export const BCORP_NOTE =", "used other than"),
+    ("const BCORP_NOTE = 'B Corp Certification is a benchmark';",
+     "const BCORP_NOTE = 'B Corp Certification is a benchmark' + OTHER_NOTE;", "used other than"),
 ])
-def test_non_literal_or_unsafe_change_propagates(sa_repo, old, new, why):
+def test_non_text_constant_change_propagates(sa_repo, old, new, why):
     _assert_pg_propagates(_pg_impact(sa_repo, _pg_sub(old, new)), why)
 
 
-def test_split_script_across_literals_propagates(sa_repo):
-    imp = _pg_impact(sa_repo, _pg_sub("(site === 'ie' ? \"IE\" : 'UK')", "(site === 'ie' ? \"<scr\" : 'ipt')"))
-    _assert_pg_propagates(imp, "<script")
+@pytest.mark.parametrize("use,why", [
+    ("export const isB = (x) => x === BCORP_NOTE;\n", "used other than"),
+    ("export const n = BCORP_NOTE.length;\n", "used other than"),
+    ("export const t2 = (f) => f`${BCORP_NOTE}`;\n", "tagged, compared or indexed"),
+    ("export const c2 = (x) => `${BCORP_NOTE}` === x;\n", "tagged, compared or indexed"),
+    ("export function f2() { const BCORP_NOTE = 'x'; return BCORP_NOTE; }\n", "used other than"),
+])
+def test_listed_constant_used_as_logic_propagates(sa_repo, use, why):
+    base = PG_BASE + use
+    imp = _pg_impact(sa_repo, _pg_sub(NOTE, "'B Corp reworded'", base), base_text=base)
+    _assert_pg_propagates(imp, why)
 
 
 @pytest.mark.parametrize("bad", ["const s = 'unterminated;\n", "const t = `open ${x;\n", "const u = 'a\nb';\n"])
@@ -1417,11 +1436,63 @@ def test_tokenizer_failure_propagates(sa_repo, bad):
 
 
 def test_unlisted_code_module_propagates(sa_repo):
-    imp = _pg_impact(sa_repo, _pg_sub("'B Corp Certification is a benchmark'", "'B Corp reworded'"), listed=False)
+    imp = _pg_impact(sa_repo, _pg_sub(NOTE, "'B Corp reworded'"), listed=False)
     assert PG not in imp.get("content_only", {})
     _assert_pg_propagates(imp)
 
 
-def test_real_policy_lists_only_pages_js_as_literal_only():
-    assert set(REAL_POLICY["literal_only_code_modules"]) == {W + "render/pages.js"}
-    assert REAL_POLICY["literal_only_code_modules"][W + "render/pages.js"]["rationale"]
+def test_real_policy_lists_only_pages_js_bcorp_constants():
+    ent = REAL_POLICY["text_constant_modules"]
+    assert [e["module"] for e in ent] == [W + "render/pages.js"]
+    assert ent[0]["text_constants"] == ["BCORP_NOTE", "BCORP_ALT"] and ent[0]["rationale"]
+    assert "literal_only_code_modules" not in REAL_POLICY
+
+
+def test_real_pages_js_tokenizes_and_declares_the_constants():
+    src = (REPO / W / "render/pages.js").read_text(encoding="utf-8")
+    decls = gate._text_const_decls(gate._js_tokens(src), {"BCORP_NOTE", "BCORP_ALT"})
+    assert sorted(decls.values()) == ["BCORP_ALT", "BCORP_NOTE"], decls
+
+
+# ── site_assets TEMPLATES unsafe markup and the two surviving mutations (audit finding 4) ──────────────────────────
+
+@pytest.mark.parametrize("markup,why", [
+    ('<meta http-equiv="refresh" content="0;url=https://x.example/">', "<meta"),
+    ('<base href="https://x.example/">', "<base"),
+    ('<object data="x.swf"></object>', "<object"),
+    ('<embed src="x.swf">', "<embed"),
+    ('<iframe src="https://x.example/"></iframe>', "<iframe"),
+    ('<div srcdoc="x"></div>', "srcdoc"),
+    ('<form action="https://x.example/"></form>', "<form"),
+    ('<a href="javascript:x()">x</a>', "javascript:"),
+    ('<b onclick="x()">x</b>', "on*= handler"),
+])
+def test_template_adding_unsafe_markup_propagates(sa_repo, markup, why):
+    _assert_propagates(_sa_impact(sa_repo, _sa_text(_footer("Old Ltd", "New Ltd " + markup))), why)
+
+
+def test_template_script_swap_between_templates_propagates(sa_repo):
+    # Same per-template counts and the same global script set, but each page now runs the other page's script.
+    base_tpl = {"_shell": "<body>{{content}}<script>a()</script></body>", "job": "<h1>{{title}}</h1><script>b()</script>"}
+    r, _ = sa_repo
+    _write(r, SA, _sa_text(base_tpl))
+    _commit(r, "two scripts")
+    swapped = {"_shell": "<body>{{content}}<script>b()</script></body>", "job": "<h1>{{title}}</h1><script>a()</script>"}
+    r2 = (r, _git(r, "rev-parse", "HEAD"))
+    _assert_propagates(_sa_impact(r2, _sa_text(swapped)), "inline <script> tags differ")
+
+
+def test_social_change_without_policy_path_exact_reason(sa_repo):
+    pol = _sa_policy()
+    del pol["content_only_data_modules"][SA]["url_list_paths"]
+    imp = _sa_impact(sa_repo, _sa_text(shell=_shell_with(social=SOC_NEW)), policy=pol)
+    assert imp["content_only"][SA]["reason"] == "non-content export SHELL changed"
+
+
+def test_non_dict_shell_with_url_path_propagates(sa_repo):
+    r, _ = sa_repo
+    _write(r, SA, _sa_text(shell=["https://a.example/", "https://b.example/"]))
+    r2 = (r, _commit(r, "list shell"))
+    # same members, new order: only the non-dict guard stops this reaching per-site indexing
+    imp = _sa_impact(r2, _sa_text(shell=["https://b.example/", "https://a.example/"]))
+    _assert_propagates(imp, "non-content export SHELL changed")

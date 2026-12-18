@@ -854,6 +854,21 @@ _BRACES_RE = re.compile(r"\{\{|\}\}")
 _SCRIPT_RE = re.compile(r"<script\b([^>]*)>([\s\S]*?)</script>", re.IGNORECASE)
 
 
+# Markup a changed content template may not add (count per template may not rise between the commits).
+_UNSAFE_MARKUP = {
+    "<script": re.compile(r"<script", re.I),
+    "on*= handler": re.compile(r"\son\w+\s*=", re.I),
+    "javascript:": re.compile(r"javascript\s*:", re.I),
+    "<iframe": re.compile(r"<iframe", re.I),
+    "<form": re.compile(r"<form", re.I),
+    "<meta": re.compile(r"<meta", re.I),
+    "<base": re.compile(r"<base", re.I),
+    "<object": re.compile(r"<object", re.I),
+    "<embed": re.compile(r"<embed", re.I),
+    "srcdoc": re.compile(r"srcdoc", re.I),
+}
+
+
 def _parse_data_module(src: str | None) -> dict | None:
     """{export name: JSON value} of a generated data module, or None if absent or not exactly that shape."""
     if src is None:
@@ -971,6 +986,9 @@ def content_only_change(repo: Path, b: str, s: str, path: str, spec: dict) -> di
                     "exempt": False,
                     "reason": f"{name}.{k} inline <script> tags differ",
                 }
+            for what, rx in _UNSAFE_MARKUP.items():
+                if len(rx.findall(n[k])) > len(rx.findall(o[k])):
+                    return {"exempt": False, "reason": f"{name}.{k} adds {what}"}
             changed.setdefault(name, []).append(k)
     # Belt and braces: the whole set of inline scripts across every content export is unchanged (CSP allow-list).
     if sorted(
@@ -990,7 +1008,7 @@ def content_only_change(repo: Path, b: str, s: str, path: str, spec: dict) -> di
     }
 
 
-# Literal-only code modules (policy `literal_only_code_modules`). A small JS tokenizer: comments are dropped (a
+# JS tokenizer for text_constant_modules: comments are dropped (a
 # newline inside or around them becomes one "nl" token, so line structure / ASI still counts), quoted strings and the
 # static parts of template literals become "lit" tokens, ${} expressions are tokenized recursively, a regex literal
 # is one exact token. Any doubt (unterminated literal, raw newline in a quoted string, unbalanced ${, stray char)
@@ -1016,16 +1034,21 @@ def _js_tokens(src: str) -> list[tuple[str, str]]:
     return out
 
 
+_JS_REGEX_AFTER_PUNCT = {"=", "(", ",", ":", "[", "!", "&", "|", "?", "{", "}", ";", "&&", "||", "??", "=>",
+                         "==", "===", "!=", "!=="}
+
+
 def _js_regex_allowed(out: list[tuple[str, str]]) -> bool:
+    """True only where a "/" can only start a regex: at the start, after = ( , : [ ! & | ? { } ; && || ?? => and
+    the comparison operators, or after `return`. Everywhere else the caller treats "/" as division, and only once
+    it has proved that no regex can start there (see _js_scan)."""
     prev = next((tk for tk in reversed(out) if tk[0] != "nl"), None)
     if prev is None:
         return True
     kind, val = prev
     if kind == "punct":
-        return val not in (")", "]", "'")  # "'" is the end-of-string marker
-    if kind == "ident":
-        return val in _JS_REGEX_AFTER_WORDS
-    return kind in ("tpl_open",)
+        return val in _JS_REGEX_AFTER_PUNCT
+    return kind == "ident" and val == "return"
 
 
 def _js_scan(src: str, i: int, out: list[tuple[str, str]], in_expr: bool) -> int:
@@ -1097,7 +1120,13 @@ def _js_scan(src: str, i: int, out: list[tuple[str, str]], in_expr: bool) -> int
                 buf.append(src[j])
                 j += 1
             continue
-        if c == "/" and _js_regex_allowed(out):
+        if c == "/" and not _js_regex_allowed(out):
+            # Division, provably: a regex literal must close with "/" on the same line, so a "/" with no further
+            # "/" before the end of its line cannot start one. Anything else is ambiguous: fail closed.
+            eol = src.find("\n", i)
+            if "/" in src[i + 1: n if eol < 0 else eol]:
+                raise _TokenizeError(f"ambiguous '/' at offset {i}")
+        elif c == "/":
             j, cls = i + 1, False
             while True:
                 if j >= n or src[j] == "\n":
@@ -1141,31 +1170,90 @@ def _js_scan(src: str, i: int, out: list[tuple[str, str]], in_expr: bool) -> int
     return i
 
 
-# Markup a changed literal may not introduce (counts may not rise, per literal and across all literals joined):
-# executable script, inline handlers, javascript: URLs, frames, forms, render() placeholders, escape sequences or
-# character references that could spell any of those.
-_UNSAFE_LITERAL = {
-    "<script": re.compile(r"<script", re.I),
-    "on*= attribute": re.compile(r"(?:^|[\s\"'/])on[a-z]+\s*=", re.I),
-    "javascript:": re.compile(r"javascript\s*:", re.I),
-    "<iframe": re.compile(r"<iframe", re.I),
-    "<form": re.compile(r"<form", re.I),
-    "{{": re.compile(r"\{\{"),
-    "escape sequence": re.compile(r"\\[xu0-7]|&#|&[a-z]+;?:", re.I),
-}
+# Named text constants (policy `text_constant_modules`): the only change a listed module may carry without
+# propagating is the plain-text value of a top-level `const NAME = '<text>';` whose NAME is listed and which is used
+# nowhere but as `${NAME}` inside an untagged template literal that is not compared or indexed.
+_TEXT_CONST_FORBIDDEN = re.compile(r"[<>\"'`&\\]|\{\{|javascript\s*:", re.I)
+_TAGGING_PREV = {"ident", "num", "tpl_close"}
+_COMPARE = {"==", "===", "!=", "!==", "<", ">", "<=", ">=", "in", "instanceof"}
 
 
-def _unsafe_rise(old: str, new: str) -> str:
-    for name, rx in _UNSAFE_LITERAL.items():
-        if len(rx.findall(new)) > len(rx.findall(old)):
-            return name
-    return ""
+def _text_const_decls(tokens: list[tuple[str, str]], names: set[str]) -> dict[int, str] | str:
+    """{index of the value lit token: NAME} for each top-level `const NAME = '<text>';` (NAME listed, not
+    exported), or a reason string if a listed NAME is used any other way than a plain `${NAME}` interpolation."""
+    depth, tpl, decls = 0, 0, {}
+    nz = [k for k, tk in enumerate(tokens) if tk[0] != "nl"]
+    pos = {k: x for x, k in enumerate(nz)}
+
+    def at(k: int, d: int) -> tuple[str, str]:
+        x = pos[k] + d
+        return tokens[nz[x]] if 0 <= x < len(nz) else ("", "")
+
+    for k, (kind, val) in enumerate(tokens):
+        if kind == "tpl_open":
+            tpl += 1
+        elif kind == "tpl_close":
+            tpl -= 1
+        elif kind == "punct" and val in "{}" and tpl == 0:
+            depth += 1 if val == "{" else -1
+        if kind != "ident" or val not in names:
+            continue
+        if (depth == 0 and tpl == 0 and at(k, -1) == ("ident", "const") and at(k, -2) != ("ident", "export")
+                and at(k, 1) == ("punct", "=") and at(k, 2)[0] == "lit" and at(k, 3) == ("punct", "'")
+                and at(k, 4) == ("punct", ";")):
+            if val in decls.values():
+                return f"{val} declared twice"
+            decls[nz[pos[k] + 2]] = val
+            continue
+        if at(k, -1) != ("expr_open", "${") or at(k, 1) != ("expr_close", "}"):
+            return f"{val} used other than as a ${{{val}}} interpolation"
+        # the template holding the interpolation: untagged, not compared, not indexed or called on
+        o = next((x for x in range(k - 1, -1, -1) if tokens[x][0] == "tpl_open" and _tpl_owner_ok(tokens, x, k)), -1)
+        if o < 0:
+            return f"{val} interpolation has no enclosing template literal"
+        before, close = at(o, -1), _tpl_close_of(tokens, o)
+        after = at(close, 1) if close >= 0 else ("", "")
+        tagged = before[0] in _TAGGING_PREV and not (before[0] == "ident" and before[1] in _JS_REGEX_AFTER_WORDS)
+        if tagged or before == ("punct", ")") or before == ("punct", "]") or before[1] in _COMPARE \
+                or after[1] in _COMPARE or after in (("punct", "."), ("punct", "?."), ("punct", "["), ("punct", "(")):
+            return f"{val} interpolated into a template that is tagged, compared or indexed"
+    missing = names - set(decls.values())
+    if missing:
+        return f"no top-level plain const for {sorted(missing)}"
+    return decls
 
 
-def literal_only_change(repo: Path, b: str, s: str, path: str) -> dict:
-    """Whether base..sha changed the listed JS module <path> only inside string / template-literal static text:
-    identical token sequence otherwise (so identical ${} expressions, in order), comments free to change, and no
-    changed literal introducing script, handler, javascript:, iframe, form, {{ or escape markup. Fail closed."""
+def _tpl_close_of(tokens: list[tuple[str, str]], o: int) -> int:
+    d = 0
+    for x in range(o, len(tokens)):
+        if tokens[x][0] == "tpl_open":
+            d += 1
+        elif tokens[x][0] == "tpl_close":
+            d -= 1
+            if d == 0:
+                return x
+    return -1
+
+
+def _tpl_owner_ok(tokens: list[tuple[str, str]], o: int, k: int) -> bool:
+    """tpl_open at o directly holds the ${...} that contains token k (k is in one of its own expressions)."""
+    close = _tpl_close_of(tokens, o)
+    if close < k:
+        return False
+    d = 0
+    for x in range(o + 1, k):
+        kind = tokens[x][0]
+        if kind == "tpl_open":
+            d += 1
+        elif kind == "tpl_close":
+            d -= 1
+    return d == 0
+
+
+def text_constant_change(repo: Path, b: str, s: str, path: str, names: list[str]) -> dict:
+    """Whether base..sha changed the listed JS module <path> ONLY in the plain-text values of its listed top-level
+    text constants, each used solely as a `${NAME}` interpolation at both commits. Fail closed on everything else,
+    including any ambiguous "/" in the tokenizer."""
     old_src, new_src = _show(repo, b, path), _show(repo, s, path)
     if old_src is None or new_src is None:
         return {"exempt": False, "reason": "absent at base or sha"}
@@ -1173,22 +1261,26 @@ def literal_only_change(repo: Path, b: str, s: str, path: str) -> dict:
         old, new = _js_tokens(old_src), _js_tokens(new_src)
     except _TokenizeError as e:
         return {"exempt": False, "reason": f"tokenizer failure: {e}"}
+    want = set(names or [])
+    if not want:
+        return {"exempt": False, "reason": "policy lists no text_constants"}
+    d_old, d_new = _text_const_decls(old, want), _text_const_decls(new, want)
+    for d in (d_old, d_new):
+        if isinstance(d, str):
+            return {"exempt": False, "reason": d}
     if len(old) != len(new):
         return {"exempt": False, "reason": f"token count differs ({len(old)} -> {len(new)}): code changed"}
-    changed = 0
-    for (ka, va), (kb, vb) in zip(old, new):
-        if ka != kb or (ka != "lit" and va != vb):
-            return {"exempt": False, "reason": f"non-literal token changed: {va!r} -> {vb!r}"}
-        if ka == "lit" and va != vb:
-            why = _unsafe_rise(va, vb)
-            if why:
-                return {"exempt": False, "reason": f"changed literal introduces {why}"}
-            changed += 1
-    why = _unsafe_rise("".join(v for k, v in old if k == "lit"), "".join(v for k, v in new if k == "lit"))
-    if why:
-        return {"exempt": False, "reason": f"changed literals together introduce {why}"}
-    return {"exempt": True, "changed_literals": changed,
-            "evidence": "identical tokens and ${} expressions; only string/template text changed; no unsafe markup added"}
+    changed = []
+    for k, ((ka, va), (kb, vb)) in enumerate(zip(old, new)):
+        if ka == kb and va == vb:
+            continue
+        if ka != "lit" or kb != "lit" or k not in d_old or d_old.get(k) != d_new.get(k):
+            return {"exempt": False, "reason": f"token changed outside a listed text constant: {va!r} -> {vb!r}"}
+        if _TEXT_CONST_FORBIDDEN.search(vb):
+            return {"exempt": False, "reason": f"{d_new[k]} new value is not plain text"}
+        changed.append(d_new[k])
+    return {"exempt": True, "changed_constants": changed,
+            "evidence": "only listed top-level text constants changed, plain text, used only as ${NAME} at both commits"}
 
 
 def compute_impact(
@@ -1237,9 +1329,10 @@ def compute_impact(
             content_only[p] = content_only_change(repo, b, s, p, spec)
             if content_only[p]["exempt"]:
                 seeds.discard(p)
-    for p in sorted(policy.get("literal_only_code_modules") or {}):
+    for ent in policy.get("text_constant_modules") or []:
+        p = ent.get("module") if isinstance(ent, dict) else None
         if p in seeds:
-            content_only[p] = literal_only_change(repo, b, s, p)
+            content_only[p] = text_constant_change(repo, b, s, p, list(ent.get("text_constants") or []))
             if content_only[p]["exempt"]:
                 seeds.discard(p)
     propagated: dict[str, str] = {}
