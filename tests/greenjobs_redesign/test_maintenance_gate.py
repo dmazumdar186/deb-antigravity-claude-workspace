@@ -1325,3 +1325,103 @@ def test_social_change_without_policy_path_propagates(sa_repo):
     del pol["content_only_data_modules"][SA]["url_list_paths"]
     imp = _sa_impact(sa_repo, _sa_text(shell=_shell_with(social=SOC_NEW)), policy=pol)
     _assert_propagates(imp, "SHELL")
+
+
+# ── literal-only change to a listed code module (literal_only_code_modules) ────────────────────────────────────────
+# render/pages.js: a change confined to the text of string / template-literal static parts (same tokens, same
+# ${} expressions in the same order, no new <script / on*= / javascript: / <iframe / <form / {{) does not
+# propagate to importers. Its own capability stays required. Anything else, or a tokenizer failure, propagates.
+
+PG = W + "pages.js"
+PG_BASE = (
+    "import { SHELL, TEMPLATES } from './site_assets.gen.js';\n"
+    "// B Corp note\n"
+    "const NOTE = 'B Corp Certification is a benchmark';\n"
+    "const esc = (s) => String(s).replace(/[<>\"']/g, (c) => `&#${c.charCodeAt(0)};`);\n"
+    "export const p = TEMPLATES.job;\n"
+    "export function mark(site, w, h) {\n"
+    "  return `<span class=\"bcorp\" title=\"${esc(NOTE)}\"><img src=\"/b.svg\" width=\"${w}\" height=\"${h}\" alt=\"B Corp\"></span>` + (site === 'ie' ? \"IE\" : 'UK');\n"
+    "}\n"
+)
+
+
+def _lit_policy(listed=True) -> dict:
+    pol = _sa_policy()
+    if listed:
+        pol["literal_only_code_modules"] = {PG: {"rationale": "fixture"}}
+    return pol
+
+
+def _pg_impact(sa_repo, new_text: str, listed=True):
+    r, _ = sa_repo
+    _write(r, PG, PG_BASE)
+    base = _commit(r, "pages base")
+    _write(r, PG, new_text)
+    sha = _commit(r, "pages change")
+    return gate.compute_impact(r, base, sha, _lit_policy(listed), _cases()[0])
+
+
+def _pg_sub(old: str, new: str) -> str:
+    assert PG_BASE.count(old) == 1, old
+    return PG_BASE.replace(old, new)
+
+
+def _assert_pg_propagates(imp, reason_part: str = ""):
+    co = imp.get("content_only", {}).get(PG)
+    if co is not None:
+        assert co["exempt"] is False
+        assert reason_part in co["reason"], co["reason"]
+    assert W + "admin.js" in imp["propagated"] and "cap_admin" in imp["capabilities"]
+    assert "J1-ACCOUNTS-003" in imp["required_cases"]
+
+
+@pytest.mark.parametrize("old,new", [
+    ('<span class=\\"bcorp\\" title=\\"${esc(NOTE)}\\">', '<a class=\\"bcorp\\" href=\\"https://www.bcorporation.net/\\" title=\\"${esc(NOTE)}\\">'),
+    ("'B Corp Certification is a benchmark'", "'B Corp Certification is a globally recognised benchmark'"),
+    ("// B Corp note", "// B Corp note, reworded 18 Dec"),
+])
+def test_literal_only_change_does_not_propagate(sa_repo, old, new):
+    imp = _pg_impact(sa_repo, _pg_sub(old.replace('\\"', '"'), new.replace('\\"', '"')))
+    assert imp["content_only"][PG]["exempt"] is True, imp["content_only"][PG]
+    assert imp["propagated"] == {} and "cap_admin" not in imp["capabilities"]
+    assert "cap_pages" in imp["capabilities"]  # the module's own capability stays required
+    assert set(BASELINE_CASES) <= set(imp["required_cases"])
+
+
+@pytest.mark.parametrize("old,new,why", [
+    ("const NOTE =", "const EXTRA = 1;\nconst NOTE =", "token"),
+    ("${esc(NOTE)}", "${NOTE}", "token"),
+    ('width="${w}" height="${h}"', 'width="${h}" height="${w}"', "token"),
+    ("site === 'ie'", "site !== 'ie'", "token"),
+    ("String(s).replace", "String(s).trim().replace", "token"),
+    ("'B Corp Certification is a benchmark'", "'B Corp<script>x()</script>'", "<script"),
+    ('alt="B Corp"', 'alt="B Corp" onclick="x()"', "on"),
+    ('src="/b.svg"', 'src="javascript:alert(1)"', "javascript:"),
+    ('src="/b.svg"', 'src="/b.svg"><iframe src="x"', "<iframe"),
+    ("'B Corp Certification is a benchmark'", "'<form action=x>'", "<form"),
+    ("'B Corp Certification is a benchmark'", "'{{entity}}'", "{{"),
+    ("'B Corp Certification is a benchmark'", "'\\x3cscript'", "escape"),
+])
+def test_non_literal_or_unsafe_change_propagates(sa_repo, old, new, why):
+    _assert_pg_propagates(_pg_impact(sa_repo, _pg_sub(old, new)), why)
+
+
+def test_split_script_across_literals_propagates(sa_repo):
+    imp = _pg_impact(sa_repo, _pg_sub("(site === 'ie' ? \"IE\" : 'UK')", "(site === 'ie' ? \"<scr\" : 'ipt')"))
+    _assert_pg_propagates(imp, "<script")
+
+
+@pytest.mark.parametrize("bad", ["const s = 'unterminated;\n", "const t = `open ${x;\n", "const u = 'a\nb';\n"])
+def test_tokenizer_failure_propagates(sa_repo, bad):
+    _assert_pg_propagates(_pg_impact(sa_repo, PG_BASE + bad), "tokeniz")
+
+
+def test_unlisted_code_module_propagates(sa_repo):
+    imp = _pg_impact(sa_repo, _pg_sub("'B Corp Certification is a benchmark'", "'B Corp reworded'"), listed=False)
+    assert PG not in imp.get("content_only", {})
+    _assert_pg_propagates(imp)
+
+
+def test_real_policy_lists_only_pages_js_as_literal_only():
+    assert set(REAL_POLICY["literal_only_code_modules"]) == {W + "render/pages.js"}
+    assert REAL_POLICY["literal_only_code_modules"][W + "render/pages.js"]["rationale"]

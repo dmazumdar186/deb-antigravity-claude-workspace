@@ -990,6 +990,207 @@ def content_only_change(repo: Path, b: str, s: str, path: str, spec: dict) -> di
     }
 
 
+# Literal-only code modules (policy `literal_only_code_modules`). A small JS tokenizer: comments are dropped (a
+# newline inside or around them becomes one "nl" token, so line structure / ASI still counts), quoted strings and the
+# static parts of template literals become "lit" tokens, ${} expressions are tokenized recursively, a regex literal
+# is one exact token. Any doubt (unterminated literal, raw newline in a quoted string, unbalanced ${, stray char)
+# raises _TokenizeError and the caller propagates.
+class _TokenizeError(ValueError):
+    pass
+
+
+_JS_PUNCT = sorted(
+    "{ } ( ) [ ] ; , < > <= >= == != === !== + - * / % ** ++ -- << >> >>> & | ^ ! ~ && || ?? ? ?. : = += -= *= /= %= "
+    "**= <<= >>= >>>= &= |= ^= &&= ||= ??= => . ...".split(), key=len, reverse=True)
+_JS_IDENT = re.compile(r"[A-Za-z_$\u0080-\uffff][\w$\u0080-\uffff]*")
+_JS_NUM = re.compile(r"(?:\d[\w.]*|\.\d[\w]*)")
+_JS_REGEX_AFTER_WORDS = {"return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void", "throw",
+                         "instanceof", "yield", "await"}
+
+
+def _js_tokens(src: str) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
+    i = _js_scan(src, 0, out, in_expr=False)
+    if i != len(src):
+        raise _TokenizeError(f"stopped at offset {i}")
+    return out
+
+
+def _js_regex_allowed(out: list[tuple[str, str]]) -> bool:
+    prev = next((tk for tk in reversed(out) if tk[0] != "nl"), None)
+    if prev is None:
+        return True
+    kind, val = prev
+    if kind == "punct":
+        return val not in (")", "]", "'")  # "'" is the end-of-string marker
+    if kind == "ident":
+        return val in _JS_REGEX_AFTER_WORDS
+    return kind in ("tpl_open",)
+
+
+def _js_scan(src: str, i: int, out: list[tuple[str, str]], in_expr: bool) -> int:
+    n, depth, nl = len(src), 0, False
+    while i < n:
+        c = src[i]
+        if c in " \t\r\n\ufeff\u00a0":
+            nl = nl or c == "\n"
+            i += 1
+            continue
+        if src.startswith("//", i):
+            j = src.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        if src.startswith("/*", i):
+            j = src.find("*/", i + 2)
+            if j < 0:
+                raise _TokenizeError("unterminated comment")
+            nl = nl or "\n" in src[i:j]
+            i = j + 2
+            continue
+        if nl and out:
+            out.append(("nl", ""))
+        nl = False
+        if in_expr and c == "}" and depth == 0:
+            return i
+        if c in "'\"":
+            j, buf = i + 1, []
+            while True:
+                if j >= n or src[j] == "\n":
+                    raise _TokenizeError("unterminated string or raw newline in a string")
+                if src[j] == "\\":
+                    buf.append(src[j:j + 2])
+                    j += 2
+                    continue
+                if src[j] == c:
+                    break
+                buf.append(src[j])
+                j += 1
+            out.append(("lit", "".join(buf)))
+            out.append(("punct", "'"))  # string delimiter marker: a string never compares equal to a template
+            i = j + 1
+            continue
+        if c == "`":
+            out.append(("tpl_open", "`"))
+            j, buf = i + 1, []
+            while True:
+                if j >= n:
+                    raise _TokenizeError("unterminated template literal")
+                if src[j] == "\\":
+                    buf.append(src[j:j + 2])
+                    j += 2
+                    continue
+                if src[j] == "`":
+                    out.append(("lit", "".join(buf)))
+                    out.append(("tpl_close", "`"))
+                    i = j + 1
+                    break
+                if src.startswith("${", j):
+                    out.append(("lit", "".join(buf)))
+                    buf = []
+                    out.append(("expr_open", "${"))
+                    j = _js_scan(src, j + 2, out, in_expr=True)
+                    if j >= n or src[j] != "}":
+                        raise _TokenizeError("unbalanced ${ in a template literal")
+                    out.append(("expr_close", "}"))
+                    j += 1
+                    continue
+                buf.append(src[j])
+                j += 1
+            continue
+        if c == "/" and _js_regex_allowed(out):
+            j, cls = i + 1, False
+            while True:
+                if j >= n or src[j] == "\n":
+                    raise _TokenizeError("unterminated regex literal")
+                ch = src[j]
+                if ch == "\\":
+                    j += 2
+                    continue
+                if ch == "[":
+                    cls = True
+                elif ch == "]":
+                    cls = False
+                elif ch == "/" and not cls:
+                    break
+                j += 1
+            m = _JS_IDENT.match(src, j + 1)
+            end = m.end() if m else j + 1
+            out.append(("regex", src[i:end]))
+            i = end
+            continue
+        m = _JS_IDENT.match(src, i) or _JS_NUM.match(src, i)
+        if m:
+            out.append(("ident" if not c.isdigit() and c != "." else "num", m.group(0)))
+            i = m.end()
+            continue
+        for p in _JS_PUNCT:
+            if src.startswith(p, i):
+                if p == "{":
+                    depth += 1
+                elif p == "}":
+                    depth -= 1
+                    if depth < 0:
+                        raise _TokenizeError("unbalanced }")
+                out.append(("punct", p))
+                i += len(p)
+                break
+        else:
+            raise _TokenizeError(f"unexpected character {c!r} at offset {i}")
+    if in_expr:
+        raise _TokenizeError("unterminated ${ expression")
+    return i
+
+
+# Markup a changed literal may not introduce (counts may not rise, per literal and across all literals joined):
+# executable script, inline handlers, javascript: URLs, frames, forms, render() placeholders, escape sequences or
+# character references that could spell any of those.
+_UNSAFE_LITERAL = {
+    "<script": re.compile(r"<script", re.I),
+    "on*= attribute": re.compile(r"(?:^|[\s\"'/])on[a-z]+\s*=", re.I),
+    "javascript:": re.compile(r"javascript\s*:", re.I),
+    "<iframe": re.compile(r"<iframe", re.I),
+    "<form": re.compile(r"<form", re.I),
+    "{{": re.compile(r"\{\{"),
+    "escape sequence": re.compile(r"\\[xu0-7]|&#|&[a-z]+;?:", re.I),
+}
+
+
+def _unsafe_rise(old: str, new: str) -> str:
+    for name, rx in _UNSAFE_LITERAL.items():
+        if len(rx.findall(new)) > len(rx.findall(old)):
+            return name
+    return ""
+
+
+def literal_only_change(repo: Path, b: str, s: str, path: str) -> dict:
+    """Whether base..sha changed the listed JS module <path> only inside string / template-literal static text:
+    identical token sequence otherwise (so identical ${} expressions, in order), comments free to change, and no
+    changed literal introducing script, handler, javascript:, iframe, form, {{ or escape markup. Fail closed."""
+    old_src, new_src = _show(repo, b, path), _show(repo, s, path)
+    if old_src is None or new_src is None:
+        return {"exempt": False, "reason": "absent at base or sha"}
+    try:
+        old, new = _js_tokens(old_src), _js_tokens(new_src)
+    except _TokenizeError as e:
+        return {"exempt": False, "reason": f"tokenizer failure: {e}"}
+    if len(old) != len(new):
+        return {"exempt": False, "reason": f"token count differs ({len(old)} -> {len(new)}): code changed"}
+    changed = 0
+    for (ka, va), (kb, vb) in zip(old, new):
+        if ka != kb or (ka != "lit" and va != vb):
+            return {"exempt": False, "reason": f"non-literal token changed: {va!r} -> {vb!r}"}
+        if ka == "lit" and va != vb:
+            why = _unsafe_rise(va, vb)
+            if why:
+                return {"exempt": False, "reason": f"changed literal introduces {why}"}
+            changed += 1
+    why = _unsafe_rise("".join(v for k, v in old if k == "lit"), "".join(v for k, v in new if k == "lit"))
+    if why:
+        return {"exempt": False, "reason": f"changed literals together introduce {why}"}
+    return {"exempt": True, "changed_literals": changed,
+            "evidence": "identical tokens and ${} expressions; only string/template text changed; no unsafe markup added"}
+
+
 def compute_impact(
     repo: Path,
     base: str,
@@ -1034,6 +1235,11 @@ def compute_impact(
     for p, spec in sorted((policy.get("content_only_data_modules") or {}).items()):
         if p in seeds:
             content_only[p] = content_only_change(repo, b, s, p, spec)
+            if content_only[p]["exempt"]:
+                seeds.discard(p)
+    for p in sorted(policy.get("literal_only_code_modules") or {}):
+        if p in seeds:
+            content_only[p] = literal_only_change(repo, b, s, p)
             if content_only[p]["exempt"]:
                 seeds.discard(p)
     propagated: dict[str, str] = {}
