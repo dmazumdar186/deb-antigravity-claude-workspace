@@ -87,7 +87,7 @@ def _run(cmd: str, timeout: int) -> dict[str, Any]:
     """Run a shell command, utf-8 decoded, never raising."""
     try:
         proc = subprocess.run(
-            cmd, shell=True, cwd=ROOT, capture_output=True, text=True,
+            cmd, shell=True, cwd=ROOT, capture_output=True, text=True,  # nosemgrep: python.lang.security.audit.subprocess-shell-true.subprocess-shell-true -- cmds come from the tracked operator-authored config/system_eval.json or fixed templates; runs them like make
             encoding="utf-8", errors="replace", timeout=timeout,
         )
         return {"cmd": cmd, "rc": proc.returncode, "out": (proc.stdout or "") + (proc.stderr or "")}

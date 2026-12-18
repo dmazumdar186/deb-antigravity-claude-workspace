@@ -190,7 +190,7 @@ def collect() -> list[dict]:
 
 def run(cmd: str, cwd: Path) -> tuple[int, str]:
     r = subprocess.run(
-        cmd, shell=True, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800
+        cmd, shell=True, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800  # nosemgrep: python.lang.security.audit.subprocess-shell-true.subprocess-shell-true -- cmd is built in collect() from fixed templates + tracked test filenames; needs cd/&&
     )
     return r.returncode, (r.stdout + "\n" + r.stderr)
 

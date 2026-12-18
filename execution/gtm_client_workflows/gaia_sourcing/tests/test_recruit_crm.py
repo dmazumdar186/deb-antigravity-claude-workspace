@@ -555,7 +555,7 @@ def test_a_bearer_token_echoed_in_an_error_body_is_redacted(audit_path):
 
 def test_a_long_token_looking_string_without_the_bearer_prefix_is_redacted(audit_path):
     session = FakeSession([
-        FakeResponse(400, text='{"error": "unknown api_key aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789"}'),
+        FakeResponse(400, text='{"error": "unknown api_key aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789"}'),  # nosemgrep: generic.secrets.security.detected-generic-api-key.detected-generic-api-key -- synthetic aBcDeF...6789 fixture for the redaction test, not a credential
     ])
     client = rc.RecruitCRMClient(live=True, api_key="k", session=session, audit_path=audit_path)
 
