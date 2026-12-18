@@ -1080,9 +1080,9 @@ def test_removed_session_file_is_overwritten_first(monkeypatch, tmp_path):
 class FakeEmpPost(FakeApply):
     """FakeApply with no job of employer A, whose own POST /api/employer/jobs either goes live or is refused."""
 
-    def __init__(self, post_status=201, visible=True, close_status=200, close_works=True, **kw):
+    def __init__(self, post_status=201, visible=True, close_status=200, close_works=True, no_id=False, **kw):
         super().__init__(own_job=False, **kw)
-        self.post_status, self.closed = post_status, []
+        self.post_status, self.closed, self.no_id = post_status, [], no_id
         self.visible, self.close_status, self.close_works = visible, close_status, close_works
 
     def __call__(self, m, u, h, b):
@@ -1096,7 +1096,7 @@ class FakeEmpPost(FakeApply):
                 return ms.Resp(self.post_status, {}, json.dumps({"error": "no_job_credits"}))
             jid = "ie:gj:fixture"
             self.jobs[jid] = {"id": jid, "status": "live", "apply_mode": "email", "employer_id": "e1"}
-            return ms.Resp(201, {}, json.dumps({"id": jid}))
+            return ms.Resp(201, {}, json.dumps({} if self.no_id else {"id": jid}))
         if m == "POST" and path.startswith("/api/employer/jobs/") and path.endswith("/close"):
             jid = unquote(path.split("/")[-2])
             if self.close_works:
@@ -1197,7 +1197,7 @@ class FakeCredits(FakeIdent):
         from urllib.parse import parse_qs, urlsplit
 
         path = urlsplit(u).path
-        J = lambda st, o: ms.Resp(st, {}, json.dumps(o))  # noqa: E731
+        J = lambda st, o: ms.Resp(st, {}, json.dumps(o))
         if path == "/api/admin/entitlements" and self.restore_fail == "read" and self._zero():
             return J(500, {"error": "internal"})
         if path.startswith("/api/admin/entitlements/") and m == "PUT":
@@ -1379,3 +1379,12 @@ def test_zc_failed_entitlement_restoration_fails_the_case_loudly(tmp_path, site,
     assert row["status"] == "FAIL", row["reason"]
     assert [c["ok"] for c in row["evidence"]["checks"] if c["name"] == "clean-up: the employer's entitlements are put back"][-1] is False
     assert row["reason"].startswith("CLEAN-UP FAILED") or "entitlements are put back" in row["reason"]
+
+
+@zc
+def test_employer_post_answering_2xx_without_an_id_is_a_loud_clean_up_failure(monkeypatch, site):
+    # J5-NEG-005 fixture path: a created job the response does not name would leak silently (old: BLOCKED "did not go live")
+    fake = FakeEmpPost(no_id=True)
+    row = run_w(monkeypatch, "J5-NEG-005", fake, site=site)
+    assert row["status"] == "FAIL" and row["reason"].startswith("CLEAN-UP FAILED"), row["reason"]
+    assert "no job id" in row["reason"] and not fake.applied_to and fake.closed == []

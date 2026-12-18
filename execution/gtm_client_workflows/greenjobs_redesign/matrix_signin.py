@@ -2381,7 +2381,11 @@ def _with_ent(ctx, rec, seed: str, cols: dict, fn) -> None:
 
 def _emp_post(ctx, s: dict, emp_id: str, cid: str, seed: str) -> tuple[Resp, str | None]:
     r = _emp(ctx, s, "POST", "/api/employer/jobs", {**_job_body(ctx, cid), "employer_id": emp_id}, seed)
-    return r, (str((r.json() or {}).get("id") or "") or None) if r.status in (200, 201) else None
+    jid = (str((r.json() or {}).get("id") or "") or None) if r.status in (200, 201) else None
+    if r.status in (200, 201) and not jid:  # a job may exist that no one can name, so no one would close it: loud
+        raise Failed(f"CLEAN-UP FAILED: POST /api/employer/jobs answered HTTP {r.status} with no job id; a synthetic "
+                     f"job ({cid}/{seed}) may be open on staging; close it by hand")
+    return r, jid
 
 
 def _emp_close(ctx, rec, s: dict, jid: str | None, seed: str) -> None:
