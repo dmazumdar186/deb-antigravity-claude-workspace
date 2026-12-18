@@ -6,8 +6,9 @@ claude/gj-gonogo-1215-1797357025 and continue." Continue; do not restart the inv
 ask questions that are already answered below.
 
 ## 0. Secrets and variables (read first)
-1. No secret value is in this file, in chat, or in the repo. The operator's binding rules forbid it: "No credentials in
-   logs, artifacts, chat or repository files." "never print a secret value." Full access comes from the environment, not
+1. Rule changed by the operator on 18 Dec ("Flip for chat only"): key values MAY be shown in chat when the operator
+   asks; repo files, commits, logs, artifacts and the public Pages previews stay key-free. The values were given in
+   the 18 Dec chat handoff, never in this file. Full access comes from the environment, not
    from copying: start the new session in the same Claude Code cloud environment as this one (create_session with no
    environment_id inherits it) and every variable below is present with its value.
 2. Variable names present in this environment on 18 Dec 08:24Z (check with `env | cut -d= -f1`, never print values):
