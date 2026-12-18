@@ -469,7 +469,14 @@ class FakeApply(FakeWorker):
         if path.endswith("/account/"):
             return ms.Resp(200, {}, json.dumps({"csrf": "c"}))
         if path == "/api/employer/jobs":
-            return ms.Resp(200, {}, json.dumps({"jobs": [j for j in self.jobs.values() if j.get("employer_id")]}))
+            # the real Worker's listOwn page shape (employer.js): {next_offset, offset, limit, jobs}
+            from urllib.parse import parse_qs
+
+            q = parse_qs(urlsplit(u).query)
+            off, lim = int(q.get("offset", ["0"])[0]), min(200, int(q.get("limit", ["200"])[0]))
+            own = [j for j in self.jobs.values() if j.get("employer_id")][off : off + lim + 1]
+            nxt = off + lim if len(own) > lim else None
+            return ms.Resp(200, {}, json.dumps({"next_offset": nxt, "offset": off, "limit": lim, "jobs": own[:lim]}))
         if path == "/employer/applications/":
             jid = unquote(urlsplit(u).query.split("job=", 1)[1])
             return ms.Resp(200, {}, "".join(f"<td>{v}</td>" for (j, _), v in self.rows.items() if j == jid))
@@ -1109,6 +1116,19 @@ class FakeEmpPost(FakeApply):
             if not self.visible:
                 return ms.Resp(404, {}, json.dumps({"error": "job_not_found"}))
         return super().__call__(m, u, h, b)
+
+
+def test_neg_005_close_read_back_reads_every_page_not_just_the_first(monkeypatch):
+    # audit 18 Dec: the closed fixture sits beyond page 1 of the employer's own list; a page-1-only read-back
+    # reported "not found" (a false clean-up failure). This fake lists every row with an employer_id as the
+    # employer's own, so 120 older closed rows push the fixture to page 3; none of them is posted to or closed.
+    fake = FakeEmpPost()
+    for i in range(120):
+        fake.jobs[f"ie:gj:other{i}"] = {"id": f"ie:gj:other{i}", "status": "closed", "employer_id": "e9"}
+    row = run_w(monkeypatch, "J5-NEG-005", fake)
+    assert row["status"] == "PASS", row["reason"]
+    assert fake.closed == ["ie:gj:fixture"] and fake.jobs["ie:gj:fixture"]["status"] == "closed"
+    assert not any(j.startswith("ie:gj:other") for j in fake.closed + list(fake.applied_to))
 
 
 def test_neg_005_posts_its_own_employer_a_fixture_runs_and_closes_it(monkeypatch):

@@ -2396,14 +2396,13 @@ def _emp_close(ctx, rec, s: dict, jid: str | None, seed: str) -> None:
         try:
             c = _emp(ctx, s, "POST", f"/api/employer/jobs/{_jp(jid)}/close", {}, f"{seed}-close")
             got = f"close HTTP {c.status}"
-            lst = ctx.net.call(
-                "GET", f"{ctx.board}/api/employer/jobs?limit=50", {"Accept": "application/json", "Cookie": s["cookie"]}
-            )
-            rows = (lst.json() or {}).get("jobs", []) if lst.status == 200 else []
-            mine = [j for j in rows if str(j.get("id")) == str(jid)]
-            state = mine[0].get("status") if mine else None
+            # Read back over EVERY page (audit 18 Dec: page 1 alone misses a closed job further down the list).
+            jobs, why = _job_list(ctx, s)
+            row = (jobs or {}).get(str(jid))
+            state = row.get("status") if row else None
             ok = c.status in (200, 201, 409) and state == "closed"
-            detail = f"{what}: {got}; read-back list HTTP {lst.status}, status {state or 'not found'}"
+            seen = f"read-back list unreadable ({why})" if jobs is None else f"read-back all pages, status {state or 'not found'}"
+            detail = f"{what}: {got}; {seen}"
         except Exception as e:  # noqa: BLE001 - recorded as a failed check with its type, never swallowed silently
             ok, detail = False, f"{what}: close attempt raised {type(e).__name__}: {mr.short(e, 120)}"
         rec.check("clean-up: job closed", ok, detail)
