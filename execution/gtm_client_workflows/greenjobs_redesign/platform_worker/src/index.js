@@ -234,7 +234,9 @@ export function twinRedirect(env, site, url, method) {
   const bare = (h) => h.replace(/^www\./, '');
   if (host === ch || bare(host) !== bare(ch)) return null;
   const status = method === 'GET' || method === 'HEAD' ? 301 : 308;
-  return new Response(null, { status, headers: { Location: `${canon.origin}${url.pathname}${url.search}`, 'Cache-Control': 'public, max-age=3600' } });
+  // A link token (?t=) keeps its same-edition hop (the link still signs in) but never rides a cacheable redirect.
+  const tok = url.searchParams.has('t');
+  return new Response(null, { status, headers: { Location: `${canon.origin}${url.pathname}${url.search}`, 'Cache-Control': tok ? 'no-store' : 'public, max-age=3600', ...(tok ? { 'Referrer-Policy': 'no-referrer' } : {}) } });
 }
 
 /**
@@ -429,7 +431,8 @@ export function createHandler(deps = {}) {
     if ((method === 'GET' || method === 'HEAD') && !path.startsWith('/api/')) {
       const board = boardOrigin(env, site);
       if (board && !isBoardHost(env, url.hostname)) {
-        return new Response(null, { status: 301, headers: { Location: `${board}${path}${url.search}`, 'Cache-Control': 'public, max-age=300' } });
+        const tok = url.searchParams.has('t');
+        return new Response(null, { status: 301, headers: { Location: `${board}${path}${url.search}`, 'Cache-Control': tok ? 'no-store' : 'public, max-age=300', ...(tok ? { 'Referrer-Policy': 'no-referrer' } : {}) } });
       }
     }
     if (isAccountPath(path)) return accountRoute({ request, env, site, url, now, rate, mailer });

@@ -86,12 +86,86 @@ export function refusedRecipients(env, payload) {
   return all.filter((a) => !allow.has(a));
 }
 
+/** Controlled test inbox (operator 18 Dec 2026, staging only): DRY_RUN stays "1" and every other mail stays dry. ONE
+ *  address may receive TRANSACTIONAL mail (sign-in links, account mail, applications) when MAIL_TEST_INBOX names it,
+ *  MAIL_TEST_INBOX_CONFIRM = "single-inbox" and the transactional key is set. Fails closed: production (DRY_RUN "0"),
+ *  a list or malformed address, a missing confirm or key = no test inbox. The list stream and ops alerts never use it. */
+export function testInbox(env) {
+  if (!env || env.DRY_RUN !== '1' || env.MAIL_TEST_INBOX_CONFIRM !== 'single-inbox') return '';
+  const a = String(env.MAIL_TEST_INBOX || '').trim().toLowerCase();
+  if (!a || a.includes(',') || !isValidEmail(a) || !streamKey(env)) return '';
+  return a;
+}
+
+/** One unambiguous address from one destination entry: a string holding a bare address or a single "Name <address>";
+ *  lists (, ;), nested or unbalanced angle brackets, quotes, control characters and non-strings give ''. */
+export function canonicalAddress(v) {
+  if (typeof v !== 'string') return '';
+  if (/[,;"\u0000-\u001F\u007F\u2028\u2029]/.test(v)) return ''; // checked before trim(), which strips some of them
+  const s = v.trim();
+  if (!s) return '';
+  let addr = s;
+  if (/[<>]/.test(s)) {
+    const m = s.match(/^[^<>@]*<([^<>]+)>$/);
+    if (!m) return '';
+    addr = m[1].trim();
+  }
+  addr = addr.toLowerCase();
+  return (addr.match(/@/g) || []).length === 1 && !/\s/.test(addr) && isValidEmail(addr) ? addr : '';
+}
+
+const DESTINATION_HEADER_RE = /^(to|cc|bcc|resent-(to|cc|bcc)|apparently-to|delivered-to|x-original-to|envelope-to)$/i;
+
+/** The test inbox when the payload is unambiguously addressed to it and to nothing else, '' otherwise (fail closed).
+ *  Exactly ONE destination entry in total, in `to` (a string or a one-element array); cc and bcc absent or empty;
+ *  the entry must canonicalise (canonicalAddress) to the inbox; no destination-like custom header. */
+export function testInboxRecipient(env, payload) {
+  const inbox = testInbox(env);
+  if (!inbox || !payload || typeof payload !== 'object') return '';
+  const entries = {};
+  for (const k of ['to', 'cc', 'bcc']) {
+    const v = payload[k];
+    if (v == null) entries[k] = [];
+    else if (typeof v === 'string') entries[k] = [v];
+    else if (Array.isArray(v)) entries[k] = v;
+    else return '';
+  }
+  if (entries.cc.length || entries.bcc.length || entries.to.length !== 1) return '';
+  const h = payload.headers;
+  if (h != null && (typeof h !== 'object' || Object.keys(h).some((k) => DESTINATION_HEADER_RE.test(String(k).trim())))) return '';
+  return canonicalAddress(entries.to[0]) === inbox ? inbox : '';
+}
+
+/** True only when testInboxRecipient accepts the payload. */
+export function testInboxAllows(env, payload) {
+  return !!testInboxRecipient(env, payload);
+}
+
+/** What actually goes to the transport on the test-inbox path: the payload rebuilt with to = [inbox] and no cc / bcc. */
+export function canonicalTestInboxPayload(env, payload) {
+  const inbox = testInboxRecipient(env, payload);
+  if (!inbox) return null;
+  const { cc, bcc, to, ...rest } = payload; // eslint-disable-line no-unused-vars
+  return { ...rest, to: [inbox] };
+}
+
+/** Transport-level check (defence in depth): while a test inbox is configured on a non-live Worker, only a payload whose
+ *  sole destination is exactly [inbox] (the canonical form above) may reach the provider. */
+function testInboxTransportRefuses(env, payload) {
+  const inbox = testInbox(env);
+  if (!inbox || isLive(env)) return false;
+  const p = payload || {};
+  return !(Array.isArray(p.to) && p.to.length === 1 && p.to[0] === inbox && p.cc == null && p.bcc == null
+    && testInboxRecipient(env, p) === inbox);
+}
+
 const PROVIDER_URL = 'https://api.resend.com/emails';
 
 /** timeoutMs is injectable for tests; a hung provider aborts (TimeoutError) instead of leaving the row 'pending'. */
 export function resendTransport(fetchImpl = (...a) => fetch(...a), { timeoutMs = SEND_TIMEOUT_MS, stream = 'transactional' } = {}) {
   return async (payload, env, idempotencyKey) => {
     if (refusedRecipients(env, payload).length) return { ok: false, status: 0, refused: true }; // never reaches the provider
+    if (testInboxTransportRefuses(env, payload)) return { ok: false, status: 0, refused: true };
     const res = await fetchImpl(PROVIDER_URL, {
       method: 'POST',
       signal: AbortSignal.timeout(timeoutMs),
@@ -238,6 +312,19 @@ async function underCap(env, db, now, kind = 'other') {
   return (await transactionalSentToday(db, now)) < mailLimit(env, kind);
 }
 
+/** Test inbox only: claim one send of today's budget line in ONE conditional INSERT (atomic in D1/SQLite), so parallel
+ *  deliveries can never pass the read-then-send check together. The row is the send's own ledger row (same request_id
+ *  as ledgerRow, which then inserts nothing); a send that later fails keeps its slot (fails closed, never over the cap);
+ *  a replayed key finds its row taken and is not sent again. */
+async function reserveTestInboxSend(env, db, now, key, kind) {
+  const res = await db.prepare(
+    "INSERT OR IGNORE INTO audit_log (at, actor, action, entity, entity_id, request_id, detail_json) "
+    + "SELECT ?1, 'system', 'mail.send', 'test_inbox', ?2, ?3, ?4 WHERE (SELECT COUNT(*) FROM audit_log WHERE action = 'mail.send' "
+    + "AND entity NOT LIKE 'list.%' AND at >= ?5) < ?6",
+  ).bind(nowIso(now), key, `mail:${key}`, JSON.stringify({ provider: 'resend', units: 1 }), `${todayUtc(now)}T00:00:00Z`, mailLimit(env, kind)).run();
+  return !!(res && res.meta && res.meta.changes > 0);
+}
+
 function ledgerRow(db, now, entity, key, requestId) {
   return db.prepare(SQL_AUDIT_ROW).bind(nowIso(now), 'system', 'mail.send', entity, key, requestId, JSON.stringify({ provider: 'resend', units: 1 })).run();
 }
@@ -288,7 +375,13 @@ export function createMailer({ transport } = {}) {
     /** Returns {status: 'dry_run'|'sent'|'failed', reason?}. kind: 'application' (deliverApplication) | 'other'
      *  (sign-in links and every other transactional mail): picks the budget line (mailLimit). */
     async deliver(env, db, payload, { idempotencyKey, now, kind = 'other' }) {
-      if (!isLive(env)) return { status: 'dry_run' };
+      // Staging test inbox only (DRY_RUN "1" + one confirmed address); otherwise the original dry gate.
+      const inboxPayload = isLive(env) ? null : canonicalTestInboxPayload(env, payload);
+      if (!inboxPayload) {
+        if (!isLive(env)) return { status: 'dry_run' };
+      } else {
+        payload = inboxPayload; // canonical delivery: to = [inbox], cc / bcc dropped
+      }
       const refused = refusedRecipients(env, payload);
       if (refused.length) {
         try {
@@ -319,6 +412,9 @@ export function createMailer({ transport } = {}) {
                 'existing accounts and applications still go. Check for abuse (many addresses from few IPs) before raising the cap.'].join('\n') } }, now);
           return { status: 'failed', reason: 'account_budget' };
         }
+      }
+      if (inboxPayload && !(await reserveTestInboxSend(env, db, now, idempotencyKey, kind === 'application' ? 'application' : 'other'))) {
+        return fail('daily_cap');
       }
       let r;
       try {

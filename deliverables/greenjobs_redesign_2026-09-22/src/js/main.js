@@ -327,10 +327,10 @@
   });
 
   /* ------------------------------------------------ region map (shared by home + jobs) */
-  var tip = doc.createElement('div'); tip.className = 'tip'; tip.setAttribute('role', 'tooltip'); body.appendChild(tip);
+  var tip = doc.createElement('div'); tip.className = 'tip'; tip.setAttribute('role', 'tooltip'); tip.setAttribute('aria-hidden', 'true'); body.appendChild(tip);
   window.GJTip = {
-    show: function (x, y, html) { tip.innerHTML = html; tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.classList.add('is-on'); },
-    hide: function () { tip.classList.remove('is-on'); }
+    show: function (x, y, html) { tip.innerHTML = html; tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.classList.add('is-on'); tip.removeAttribute('aria-hidden'); },
+    hide: function () { tip.classList.remove('is-on'); tip.setAttribute('aria-hidden', 'true'); }
   };
   /* Listeners bind once per region (data-bound); counts, onPick and labelFn
      live on the svg and are refreshed on every call so re-renders never stack

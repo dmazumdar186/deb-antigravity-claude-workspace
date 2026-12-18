@@ -287,14 +287,14 @@ textarea.in{min-height:120px;resize:vertical}.in[type=number]{-moz-appearance:te
 .ta button:hover,.ta button[aria-selected="true"]{background:var(--bg-2)}
 .ta button small{color:var(--fg-2);font-size:.85rem;margin-left:auto;white-space:nowrap}
 .ta b{font-weight:600}
-.ta .ta__k{font-size:.7rem;font-weight:700;color:var(--accent-ink);text-transform:uppercase;letter-spacing:.04em;flex:none;width:52px}
+.ta .ta__k{font-size:.85rem;font-weight:700;color:var(--accent-ink);text-transform:uppercase;letter-spacing:.04em;flex:none;min-width:52px}
 @media (max-width:719px){.search{padding:6px}.search .in{min-height:56px;padding:22px 14px 8px}.search .btn{min-height:54px}}
 
 /* 8. HOME SECTIONS */
 .sectors{display:grid;gap:14px;grid-template-columns:repeat(5,minmax(0,1fr))}
 @media (max-width:1179px){.sectors{grid-template-columns:repeat(4,minmax(0,1fr))}.sect:nth-child(n+8){display:none}}
 @media (max-width:899px){.sectors{grid-template-columns:repeat(3,minmax(0,1fr))}.sect:nth-child(n+8){display:flex}.sect:nth-child(n+9){display:none}}
-@media (max-width:599px){.sectors{grid-template-columns:1fr 1fr;gap:10px}.sect{min-height:140px;padding:16px}.sect:nth-child(n+8){display:flex}.sect .spark{display:none}.sect h3{font-size:1rem}.sect .n{font-size:1.8rem}.sect .n small{display:block;margin:6px 0 0}}
+@media (max-width:599px){.sectors{grid-template-columns:1fr 1fr;gap:10px}.sect{min-height:140px;padding:16px}.sect:nth-child(n+8){display:flex}.sect .spark{display:none}.sect h3{font-size:1rem;overflow-wrap:anywhere}.sect .n{font-size:1.8rem}.sect .n small{display:block;margin:6px 0 0}}
 .sect{position:relative;display:flex;flex-direction:column;gap:14px;padding:22px 22px 18px;border-radius:var(--r-lg);background:var(--card);border:1px solid var(--line);text-decoration:none;min-height:172px;transition:transform .35s var(--ease),box-shadow .35s var(--ease),border-color .3s;overflow:hidden}
 .sect:hover{transform:translateY(-3px);box-shadow:var(--shadow);border-color:var(--line-2)}
 .sect h3{font-size:1.25rem;max-width:none;padding-right:48px}
@@ -1031,7 +1031,7 @@ html[data-cookie-open] body{padding-bottom:var(--cookie-h,56px)}html[data-cookie
 .gmap .is-zero path,.gmap .gmap__ctx path{fill:var(--paper-3);opacity:.7}
 .gmap text.is-zero{display:none}
 
-.maplist .is-zero{opacity:.55}
+.maplist .is-zero{opacity:.9}
 [data-theme="dark"] .gmap .is-zero path,[data-theme="dark"] .gmap .gmap__ctx path{fill:color-mix(in srgb,var(--dark-fg) 14%,var(--dark-3))}
 
 /* client carousel: reduced motion → static wrapped set, no fade, no Pause */
