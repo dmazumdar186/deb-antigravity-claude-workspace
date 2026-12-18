@@ -164,8 +164,33 @@ def test_password_from_stdin_never_argv(mock, tmp_path, monkeypatch):
         cvf.main(["--url", url, "--site", "ie", "--password", "x"])
 
 
+def test_wrong_password_that_slips_the_zipcrypto_check_still_says_password(
+    mock, tmp_path, monkeypatch, capsys
+):
+    """ZipCrypto's 1-byte check passes a wrong password ~1 in 256 times; the read then fails CRC (CI run 50263371420)."""
+    import zipfile as _zf
+
+    url = _encrypted_zip(tmp_path, "the-right-one")
+    monkeypatch.setenv("GJ_CV_ZIP_PASSWORD", "wrong-password")
+
+    def crc_fail(self, *a, **k):
+        raise _zf.BadZipFile(
+            "Bad CRC-32 for file 'jane.doe@example.ie/Jane Doe CV.pdf'"
+        )
+
+    monkeypatch.setattr(_zf.ZipFile, "open", crc_fail)
+    assert cvf.main(["--url", url, "--site", "ie", "--live", "--r2"]) == 3
+    text = "".join(capsys.readouterr())
+    assert "password-protected" in text
+    for leak in ("jane.doe", "Jane Doe", "wrong-password", "the-right-one"):
+        assert leak not in text
+    assert not any(k.endswith(".pdf") for k in mock.s3)
+
+
 @pytest.mark.parametrize("password", [None, "wrong-password"])
-def test_encrypted_zip_wrong_or_missing_password_fails_loud_masked_and_wiped(mock, tmp_path, monkeypatch, capsys, password):
+def test_encrypted_zip_wrong_or_missing_password_fails_loud_masked_and_wiped(
+    mock, tmp_path, monkeypatch, capsys, password
+):
     url = _encrypted_zip(tmp_path, "the-right-one")
     made = _spy_run_folders(monkeypatch)
     if password:

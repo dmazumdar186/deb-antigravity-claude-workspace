@@ -165,7 +165,16 @@ def extract(archive: Path, into: Path, password: str | None = None) -> list[Path
                 raise DataError("the zip uses AES encryption, which this tool cannot open: ask Strategies for a "
                                 "standard (ZipCrypto) password zip") from None
             except zipfile.BadZipFile:  # its message can name the member
-                raise DataError("an archive entry is corrupt (CRC or header check failed)") from None
+                if (
+                    i.flag_bits & 0x1
+                ):  # ZipCrypto: a wrong password passes the 1-byte check ~1 in 256, then fails CRC
+                    raise DataError(
+                        "the zip is password-protected and the password is wrong, or the entry is corrupt "
+                        "(set GJ_CV_ZIP_PASSWORD or pass --password-stdin)"
+                    ) from None
+                raise DataError(
+                    "an archive entry is corrupt (CRC or header check failed)"
+                ) from None
             out.append(target)
     return out
 
