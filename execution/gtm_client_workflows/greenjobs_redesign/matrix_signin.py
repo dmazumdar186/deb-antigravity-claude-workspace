@@ -2122,12 +2122,29 @@ def w_neg_005(ctx, rec):
         if d.status == 200 and dj.get("apply_mode") == "email":
             jid = str(j["id"])
             break
+    made = None
     if not jid:
-        raise Blocked(
-            "hostile-input read-back needs a live internal-apply job owned by the synthetic matrix employer "
-            f"({who(emp_email(ctx.site, 'a'))}); none on this board (employer list HTTP {r.status}), and a real "
-            "employer's job is never used"
-        )
+        # Fixture: employer A posts its own run-tagged email-apply job through the employer API (same session, no
+        # staff identity, no real employer's job); the same run closes it in the finally below.
+        emp_id, _, br = _emp_balance(ctx, s)
+        p, made = _emp_post(ctx, s, emp_id, "J5-NEG-005", "neg005-fixture") if emp_id else (br, None)
+        if made and _public(ctx, {ctx.site: ctx.board}, made, 200).status == 200:
+            jid = made
+        else:
+            _emp_close(ctx, rec, s, made, "neg005-fixture")
+            raise Blocked(
+                "hostile-input read-back needs a live internal-apply job owned by the synthetic matrix employer "
+                f"({who(emp_email(ctx.site, 'a'))}); none on this board (employer list HTTP {r.status}) and its own "
+                f"post did not go live (HTTP {p.status} {mr.short(p.text, 60)}); a real employer's job is never used"
+            )
+    try:
+        _neg_005_checks(ctx, rec, s, jid)
+    finally:
+        if made:
+            _emp_close(ctx, rec, s, made, "neg005-fixture")
+
+
+def _neg_005_checks(ctx, rec, s: dict, jid: str) -> None:
     for label, kw in (("name", {"name": "Matrix\r\nBcc: x@example.com"}),):
         f = _apply_fields(ctx, jid, f"matrix-h-{ctx.site}@example.com", **kw)
         h = _apply_in_budget(ctx, rec, f, _pdf())

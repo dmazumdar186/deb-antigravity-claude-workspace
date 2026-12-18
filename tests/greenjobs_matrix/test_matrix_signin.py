@@ -1050,3 +1050,50 @@ def test_removed_session_file_is_overwritten_first(monkeypatch, tmp_path):
     monkeypatch.setattr(Path, "unlink", lambda self, **k: wrote.append(self.read_bytes()) or real_unlink(self, **k))
     assert ms.wipe_session_files(inp) == [] and not f.exists()
     assert wrote == [b"\0" * len(STAFF_V)] and inp["staff"].error
+
+
+class FakeEmpPost(FakeApply):
+    """FakeApply with no job of employer A, whose own POST /api/employer/jobs either goes live or is refused."""
+
+    def __init__(self, post_status=201, **kw):
+        super().__init__(own_job=False, **kw)
+        self.post_status, self.closed = post_status, []
+
+    def __call__(self, m, u, h, b):
+        from urllib.parse import unquote, urlsplit
+
+        path = urlsplit(u).path
+        if m == "GET" and path == "/api/employer/entitlements":
+            return ms.Resp(200, {}, json.dumps({"employers": [{"employer_id": "e1", "entitlements": {}}]}))
+        if m == "POST" and path == "/api/employer/jobs":
+            if self.post_status != 201:
+                return ms.Resp(self.post_status, {}, json.dumps({"error": "no_job_credits"}))
+            jid = "ie:gj:fixture"
+            self.jobs[jid] = {"id": jid, "status": "live", "apply_mode": "email", "employer_id": "e1"}
+            return ms.Resp(201, {}, json.dumps({"id": jid}))
+        if m == "POST" and path.startswith("/api/employer/jobs/") and path.endswith("/close"):
+            jid = unquote(path.split("/")[-2])
+            self.jobs[jid]["status"] = "closed"
+            self.closed.append(jid)
+            return ms.Resp(200, {}, "{}")
+        return super().__call__(m, u, h, b)
+
+
+def test_neg_005_posts_its_own_employer_a_fixture_runs_and_closes_it(monkeypatch):
+    fake = FakeEmpPost()
+    row = run_w(monkeypatch, "J5-NEG-005", fake)
+    assert row["status"] == "PASS", row["reason"]
+    assert set(fake.applied_to) == {"ie:gj:fixture"} and fake.closed == ["ie:gj:fixture"]
+    assert fake.jobs["ie:gj:fixture"]["status"] == "closed"
+
+
+def test_neg_005_fixture_still_closed_when_a_check_fails(monkeypatch):
+    fake = FakeEmpPost(escape=False)
+    row = run_w(monkeypatch, "J5-NEG-005", fake)
+    assert row["status"] == "FAIL" and fake.closed == ["ie:gj:fixture"]
+
+
+def test_neg_005_blocked_with_the_refusal_when_employer_a_cannot_post(monkeypatch):
+    fake = FakeEmpPost(post_status=409)
+    row = run_w(monkeypatch, "J5-NEG-005", fake)
+    assert row["status"] == "BLOCKED" and "HTTP 409" in row["reason"] and not fake.applied_to
