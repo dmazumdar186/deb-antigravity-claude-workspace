@@ -96,8 +96,6 @@ class AddressUnavailable(Blocked):
     session_any fall over: any other failure (5xx, bad token, no cookie) is a real fault and stops the case."""
 
 
-
-
 class SessionInput:
     """One opt-in session: the cookie value read from the file a variable names. The value is never in repr/str."""
 
@@ -410,6 +408,18 @@ class Ctx:
                 self._idp[role] = str(e)
         if self._idp[role]:
             raise Blocked(self._idp[role])
+        if role == "nonstaff":
+            import release
+
+            claim = (
+                str((_jwt_claims(inp._value or "") or {}).get("email") or "")
+                .strip()
+                .lower()
+            )
+            if claim != release.STAGING_NONSTAFF_TEST.lower():
+                raise Blocked(
+                    f"{var}: the session is not the designated non-staff test identity; not used"
+                )
         return inp
 
     def _ident_send(self, inp, method, url, headers, body) -> Resp:

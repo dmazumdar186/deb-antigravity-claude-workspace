@@ -88,6 +88,22 @@ export function refusedRecipients(env, payload) {
 
 const PROVIDER_URL = 'https://api.resend.com/emails';
 
+/** Staging allow-list lane (operator 19 Dec 2026): with DRY_RUN = "1" still pinned and MAIL_PROVIDER "none", a staging
+ *  env may set MAIL_ALLOWLIST_LIVE = "1" so mail whose EVERY recipient is on MAIL_RECIPIENT_ALLOWLIST and NOT in
+ *  STAFF_EMAILS goes out (the designated non-staff test member's sign-in links). Everything else stays dry_run. Own
+ *  daily line MAIL_ALLOWLIST_DAILY_CAP (default 0 = off). release.py pins the lane off on production and the list to
+ *  exactly the two approved addresses on staging. Staff codes never use this lane (staff_idp.js, STAFF_EMAILS only). */
+export function allowlistLaneOn(env, payload) {
+  if (!env || env.MAIL_ALLOWLIST_LIVE !== '1' || env.DRY_RUN !== '1' || String(env.LIVE_CONFIRM || '')) return false;
+  if (!streamKey(env)) return false;
+  const allow = recipientAllowlist(env);
+  if (!allow || refusedRecipients(env, payload).length) return false;
+  const staff = new Set(String(env.STAFF_EMAILS || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
+  const all = ['to', 'cc', 'bcc'].flatMap((k) => { const v = payload && payload[k]; return v == null ? [] : Array.isArray(v) ? v : [v]; })
+    .map((a) => { const s = String(a ?? '').trim().toLowerCase(); const m = s.match(/<([^>]*)>\s*$/); return m ? m[1].trim() : s; });
+  return all.length > 0 && all.every((a) => allow.has(a) && !staff.has(a));
+}
+
 /** timeoutMs is injectable for tests; a hung provider aborts (TimeoutError) instead of leaving the row 'pending'. */
 export function resendTransport(fetchImpl = (...a) => fetch(...a), { timeoutMs = SEND_TIMEOUT_MS, stream = 'transactional' } = {}) {
   return async (payload, env, idempotencyKey) => {
@@ -288,7 +304,11 @@ export function createMailer({ transport } = {}) {
     /** Returns {status: 'dry_run'|'sent'|'failed', reason?}. kind: 'application' (deliverApplication) | 'other'
      *  (sign-in links and every other transactional mail): picks the budget line (mailLimit). */
     async deliver(env, db, payload, { idempotencyKey, now, kind = 'other' }) {
-      if (!isLive(env)) return { status: 'dry_run' };
+      // Applications never take the allow-list lane: their dry-run guard stays exactly as the requeue assumes.
+      if (kind === 'application' || !allowlistLaneOn(env, payload)) {
+        if (!isLive(env)) return { status: 'dry_run' };
+      }
+      const lane = !isLive(env);
       const refused = refusedRecipients(env, payload);
       if (refused.length) {
         try {
@@ -307,7 +327,9 @@ export function createMailer({ transport } = {}) {
         return { status: 'failed', reason };
       };
       if (db && (await blockedFor(db, null, payload && payload.to, 'transactional'))) return fail('suppressed');
-      if (!(await underCap(env, db, now, kind === 'application' ? 'application' : 'other'))) return fail('daily_cap');
+      if (lane) {
+        if ((await transactionalSentToday(db, now)) >= intVar(env, 'MAIL_ALLOWLIST_DAILY_CAP', 0)) return fail('daily_cap');
+      } else if (!(await underCap(env, db, now, kind === 'application' ? 'application' : 'other'))) return fail('daily_cap');
       if (kind === 'account') {
         const cap = intVar(env, 'ACCOUNT_MAIL_DAILY_CAP', ACCOUNT_MAIL_DAILY_CAP_DEFAULT);
         if ((await accountMailSentToday(db, now)) >= cap) {

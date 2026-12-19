@@ -533,6 +533,23 @@ jobs:
           name: greenjobs-trusted-ci-${{ github.event.workflow_run.head_sha || inputs.sha }}
           path: .tmp/trusted_ci
 
+      - name: Stage the Access session files for the sign-in matrix (staff + non-staff; values never echoed)
+        if: steps.deploy.outcome == 'success'
+        env:
+          STAFF_SESSION: ${{ secrets.GREENJOBS_STAGING_GJ_STAFF_SESSION }}
+          NONSTAFF_SESSION: ${{ secrets.GREENJOBS_STAGING_GJ_NONSTAFF_SESSION }}
+        run: |
+          umask 077
+          # minted by ops/staff_signin_proof.mjs --session-out; matrix_signin.py checks aud/issuer/expiry and wipes them
+          if [ -n "$STAFF_SESSION" ]; then
+            printf '%s\n' "$STAFF_SESSION" > "$RUNNER_TEMP/gj_staff_session"
+            echo "GJ_MATRIX_STAFF_SESSION_FILE=$RUNNER_TEMP/gj_staff_session" >> "$GITHUB_ENV"
+          else echo "::notice::no staff session secret: staff sign-in cases report needs-identity"; fi
+          if [ -n "$NONSTAFF_SESSION" ]; then
+            printf '%s\n' "$NONSTAFF_SESSION" > "$RUNNER_TEMP/gj_nonstaff_session"
+            echo "GJ_MATRIX_NONSTAFF_SESSION_FILE=$RUNNER_TEMP/gj_nonstaff_session" >> "$GITHUB_ENV"
+          else echo "::notice::no non-staff session secret: J1-SIGNIN-012 reports needs-identity"; fi
+
       - name: Run the 97-case matrix on staging (every implemented runner) and build the staging evidence
         id: evidence
         if: steps.deploy.outcome == 'success'

@@ -1062,6 +1062,40 @@ def test_recipient_guard_production_must_be_empty_and_staging_live_must_set_it()
     assert p({"MAIL_PROVIDER": "resend", "MAIL_RECIPIENT_ALLOWLIST": "a@example.org,*"}, "staging", "staging-gj")
 
 
+def test_staging_allowlist_lane_is_exactly_two_addresses_and_never_on_production():
+    # operator 19 Dec 2026: lane on staging = exactly debanjan + the non-staff test identity, who is never staff
+    p = release.recipient_guard_problems
+    two = "debanjan@prodcraft.fyi,debolshop@gmail.com"
+    ok = {
+        "MAIL_ALLOWLIST_LIVE": "1",
+        "MAIL_RECIPIENT_ALLOWLIST": two,
+        "STAFF_EMAILS": "debanjan@prodcraft.fyi",
+    }
+    assert p(ok, "staging", "staging-gj") == []
+    assert p(
+        {**ok, "MAIL_RECIPIENT_ALLOWLIST": two + ",x@example.org"},
+        "staging",
+        "staging-gj",
+    )
+    assert p(
+        {**ok, "MAIL_RECIPIENT_ALLOWLIST": "debanjan@prodcraft.fyi"},
+        "staging",
+        "staging-gj",
+    )
+    assert p({**ok, "MAIL_RECIPIENT_ALLOWLIST": ""}, "staging", "staging-gj")
+    assert p(
+        {**ok, "STAFF_EMAILS": "debanjan@prodcraft.fyi,debolshop@gmail.com"},
+        "staging",
+        "staging-gj",
+    )
+    assert p({"MAIL_ALLOWLIST_LIVE": "1"}, "production", "production")
+    assert p(
+        {"STAFF_IDP_MAIL_PROVIDER": "resend", "MAIL_RECIPIENT_ALLOWLIST": ""},
+        "staging",
+        "staging-gj",
+    )
+
+
 def test_production_toml_with_a_recipient_allowlist_fails_check_config(cfg, tmp_path):
     src = (ROOT / cfg["worker_dir"] / "wrangler.toml").read_text(encoding="utf-8")
     vstart = src.index("\n", src.index("[env.production.vars]")) + 1  # prod sets no guard (= deployed Worker): add one

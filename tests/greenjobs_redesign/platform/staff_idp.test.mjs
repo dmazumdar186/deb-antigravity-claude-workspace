@@ -171,6 +171,12 @@ test('IdP is off by default, on in staging-gj and production (operator 4 Dec); m
   assert.equal(sectionVars('staging-gj').STAFF_IDP_ENABLED, '1');
   assert.equal(sectionVars('staging-gj').DRY_RUN, '1', 'staging member mail still pinned off');
   assert.equal(sectionVars('staging-gj').MAIL_PROVIDER, 'none');
+  // operator 19 Dec 2026: staging-gj mail is pinned to an allow-list of exactly two inboxes (was: no mail at all);
+  // the non-staff test identity is never staff, and every other recipient stays unsent (mail_recipient_guard.test.mjs)
+  assert.deepEqual(list(sectionVars('staging-gj').MAIL_RECIPIENT_ALLOWLIST).sort(), ['debanjan@prodcraft.fyi', 'debolshop@gmail.com']);
+  assert.ok(!list(sectionVars('staging-gj').STAFF_EMAILS).includes('debolshop@gmail.com'));
+  assert.equal(sectionVars('production').MAIL_RECIPIENT_ALLOWLIST || '', '');
+  assert.notEqual(sectionVars('production').MAIL_ALLOWLIST_LIVE, '1');
   const off = await makeWorld({ STAFF_EMAILS: SIX.join(',') });
   const r = await off.fetch(new Request(`${ISSUER}/.well-known/openid-configuration`));
   assert.notEqual(r.status, 200);
