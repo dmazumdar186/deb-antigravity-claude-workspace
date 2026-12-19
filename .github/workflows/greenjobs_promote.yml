@@ -41,6 +41,17 @@ on:
         required: false
         default: false
         type: boolean
+      lane:
+        description: "full (default) or presentation (operator 19 Dec 2026): re-checks the presentation scope before deploy; production smoke and rollback are unchanged"
+        required: false
+        default: "full"
+        type: choice
+        options: [full, presentation]
+      baseline_sha:
+        description: "Presentation lane only: full 40-char sha of production's last-known-good release (the scope is measured from it)"
+        required: false
+        default: ""
+        type: string
       tooling_sha:
         description: "Full 40-char sha on main: the tooling_sha the greenjobs-cd-staging run of this sha recorded (empty = refused; only bootstrap_lkg may leave it empty, then main's tip)"
         required: false
@@ -143,6 +154,13 @@ jobs:
         with:
           ref: ${{ needs.verify.outputs.tooling_sha }}
           path: _gate
+
+      - name: Presentation lane scope re-check (refuses on a migration or platform_worker/src beyond the presentation files)
+        if: ${{ inputs.lane == 'presentation' }}
+        env:
+          BASE: ${{ inputs.baseline_sha }}
+          CAND: ${{ inputs.sha }}
+        run: python3 _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy/presentation_lane_guard.py check --repo . --baseline "$BASE" --sha "$CAND"
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
