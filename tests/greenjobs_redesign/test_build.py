@@ -608,7 +608,11 @@ def test_keith_pages_and_copy(tmp_root: Path):
           "keith A2: IE hero has no employer count and carries the credibility markers")
     check("employers hiring now" in uk_hero and "live roles" in uk_hero, "keith A2: UK hero keeps the employer count")
     check("Work that works <em>for the planet.</em>" in ie and "across Ireland." in ie and "across the UK." in uk, "keith A1: new h1 and edition sub-line")
-    check(ie.count("bcorp-line--footer") == 1 and ie.count("independently certified") >= 3, "keith A3: B Corp explainer in hero trust, header and footer")
+    check(ie.count("bcorp-line--footer") == 1 and ie.count("B Corp Certification is a globally recognised benchmark for businesses that meet independently verified standards of social and environmental performance, accountability and transparency.") >= 3 and "B Corps are businesses independently certified" not in ie, "keith A3 / Rashieda 11 Dec: B Corp explainer (her exact wording) in hero trust, header and footer")
+    check(ie.count("The specialist recruitment network dedicated to the environmental, sustainability and renewable energy sectors since 2008.") == 1 and "wholly dedicated to the green industry sector" not in ie, "Rashieda 11 Dec: GreenJobs Network description, her exact wording, in the footer")
+    _hdr = ie[ie.index("<header"):ie.index("</header>")]
+    check('<a class="hdr__bcorp-link" href="https://www.bcorporation.net/en-us/" target="_blank" rel="noopener" aria-label="Certified B Corporation (opens bcorporation.net in a new tab)"><span class="hdr__bcorp"' in _hdr and _hdr.index("hdr__bcorp") > _hdr.index("hdr__post"),
+          "Rashieda 11 Dec: header B Corp mark links bcorporation.net/en-us/ and sits at the right end of the header")
     check(ie.count('class="sectors stagger"') == 1 and "data-fit" not in ie and "fit-q" not in ie, "keith C2: home has exactly one sector block and no fit panel")
     check('id="h-map"' not in ie and 'id="h-map"' in uk and "See where green employers are hiring" in uk, "keith C1/C4: region band on UK home only, with the new heading")
     check("data-film" not in ie and "film.js" not in ie and not (out / "js" / "film.js").exists() and "data-landscape" in ie, "keith C3: film replaced; film.js not shipped; landscape hero kept")
@@ -622,7 +626,7 @@ def test_keith_pages_and_copy(tmp_root: Path):
         why = page.split('id="h-why"')[1].split("</section>")[0]
         check(why_text in why and 'class="facts' not in why, f"B5.3 C: {ed_key} Why GreenJobs carries the client's wording verbatim")
         hero_mark = page.split('class="hero__trust"')[1].split("</div>")[0]
-        check('<a class="hero__bcorp-link" href="https://www.bcorporation.net/" target="_blank" rel="noopener"' in hero_mark and 'class="hero__bcorp"' in hero_mark,
+        check('<a class="hero__bcorp-link" href="https://www.bcorporation.net/en-us/" target="_blank" rel="noopener"' in hero_mark and 'class="hero__bcorp"' in hero_mark,
               f"B5.3 B: {ed_key} hero B Corp mark links bcorporation.net in a new tab")
         if 'data-strip="clients"' in page:
             check(page.index('data-strip="clients"') < page.index('id="h-latest"'), f"B5.3 Keith 16:57: {ed_key} client logo ticker sits above Latest roles")
@@ -1499,14 +1503,27 @@ def test_panel_b_copy_and_consent(tmp_root: Path):
     # 1. cookie copy lists what is stored, never "nothing else"
     check("nothing else" not in home and all(w in home for w in ("theme", "edition", "saved roles", "weekly-email prompt", "dashboard view")),
           "panel B1: cookie dialog lists theme, edition, saved roles, subscribe prompt and dashboard view")
-    # 2. quick job match wording + share is explicit
+    # 2. quick job match wording; no share link, no URL write, form hidden until JS runs (CV stays on device)
     jobs = _read(out / "ie" / "jobs" / "index.html")
-    check("Your information is processed on your device and is not uploaded or stored." in jobs and "Keyword matching, not an assessment of your suitability." in jobs
-          and "Copy shareable link" in jobs and "The link contains your search words." in jobs and "Nothing is uploaded" not in jobs,
-          "panel B2 (re-worded round 2 B / R036): fit panel uses the client sentence verbatim; share note says the link carries the search words")
+    check(
+        "Your information is processed on your device and is not uploaded or stored."
+        in jobs
+        and "Keyword matching, not an assessment of your suitability." in jobs
+        and "Copy shareable link" not in jobs
+        and "The link contains your search words." not in jobs
+        and "Nothing is uploaded" not in jobs
+        and "<noscript>" in jobs
+        and "data-fit-form hidden" in jobs
+        and 'name="fit"' not in jobs,
+        "panel B2 (re-worded round 2 B / R036): fit panel uses the client sentence verbatim; no share control or note; form hidden in HTML with a noscript explanation; textarea unnamed",
+    )
     fit_js = _read(SRC / "js" / "fit.js")
-    check(fit_js.count("'#fit=' + G.encodeFit(") == 1 and "Explicit opt-in" in fit_js.split("'#fit=' + G.encodeFit(")[0][-400:],
-          "panel B2: fit.js writes the hash only inside the share click handler")
+    check(
+        "'#fit=' +" not in fit_js
+        and "G.encodeFit(" not in fit_js
+        and "?q=" not in fit_js,
+        "panel B2: fit.js writes no #fit= fragment and no ?q= search term (CV text never reaches the URL)",
+    )
     # 3. B Corp: generic definition, no text claim beyond the mark's alt on public pages
     public = [p for p in out.rglob("index.html") if "for-keith" not in p.parts]
     bad = []
@@ -1521,7 +1538,7 @@ def test_panel_b_copy_and_consent(tmp_root: Path):
         if "Certified B Corporation" in stripped:
             bad.append(str(p.relative_to(out)))
     check(not bad, f"panel B3: 'Certified B Corporation' appears only as the mark's alt ({bad[:3]})")
-    check("B Corps are businesses independently certified" in home, "panel B3: generic B Corp definition on the home page")
+    check("<p>B Corp Certification is a globally recognised benchmark for businesses that meet independently verified standards of social and environmental performance, accountability and transparency.</p>" in home, "panel B3: generic B Corp definition on the home page")
     keith = _read(out / "ie" / "for-keith" / "index.html")
     check("B Corp status" in keith and "logo" in keith.rsplit("Launch checklist", 1)[1][:1500], "panel B3/11: launch checklist asks for B Corp confirmation and logo permission")
     # 4. UK employers: no placeholder testimonial slots on the public page
@@ -1581,7 +1598,10 @@ def test_panel_b_copy_and_consent(tmp_root: Path):
             check(False, f"panel B10: every apply link carries data-ev ({p.relative_to(out)})")
             break
     else:
-        check(True, "panel B10: every apply link carries data-ev with job, employer, sector and region")
+        check(
+            True,
+            "panel B10: every apply link carries data-ev with job, employer, sector and region",
+        )
     check('data-ev="search"' in home and 'data-ev="search"' in jobs and 'data-ev="alert_signup"' in home and 'data-ev="newsletter_signup"' in home
           and 'data-ev="request_rates"' in emp_uk and 'data-ev="post_job_click"' in home, "panel B10: search, alert, newsletter, request-rates and post-job carry data-ev")
     main_js = _read(SRC / "js" / "main.js")
@@ -1814,8 +1834,13 @@ def test_r2b_visitor_voice_and_shell(tmp_root: Path):
         and "M16 2c6 6 12 10" not in home,
         "logo 2026-12-09: header, menu and footer all show the client's logo image; the old leaf mark is gone",
     )
-    # 21: client sentence verbatim beside the input; share note honest about contents
-    check("Your information is processed on your device and is not uploaded or stored." in jobs and "The link contains your search words." in jobs, "r2b R036 / visual 21: fit hint verbatim, share note names the search words")
+    # 21: client sentence verbatim beside the input; no share note (share feature removed: CV text never goes into a link)
+    check(
+        "Your information is processed on your device and is not uploaded or stored."
+        in jobs
+        and "The link contains your search words." not in jobs,
+        "r2b R036 / visual 21: fit hint verbatim, no share note",
+    )
     # 26: guides: empty heading gone, closing line once
     check("Career advice and market reports" not in guides and guides.count("More guides follow as the data grows.") == 1, "r2b visual 26: empty guides heading hidden; one closing line")
     # 28: audience tiles: neutral sentences, not italic placeholders
@@ -2057,7 +2082,7 @@ def test_round4_b_copy_css_js(tmp_root: Path):
         stripped = re.sub(r'alt="Certified B Corporation"|proud to be a <b>Certified B Corporation\.</b>|aria-label="Certified B Corporation \(opens', "", page)  # B5.3: client wording
         check("Certified B Corporation" not in stripped and "Certified B Corp" not in stripped, f"r4b A: {label} makes no 'Certified B Corp' text claim outside the alt")
         hero = page.split('class="hero__trust"')[1].split("</div>")[0]
-        check('class="hero__bcorp"' in hero and "B Corps are businesses independently certified" in hero, f"r4b A: {label} hero keeps the mark plus the generic B Corp line")
+        check('class="hero__bcorp"' in hero and "<p>B Corp Certification is a globally recognised benchmark for businesses that meet independently verified standards of social and environmental performance, accountability and transparency.</p>" in hero, f"r4b A: {label} hero keeps the mark plus the generic B Corp line")
     check('content:"Certified B Corp"' not in css and ".hdr__bcorp::after" not in css, "r4b A: header shows the B Corp mark only (no CSS text label)")
     # B. visitor voice
     check("when the new site launches" not in home and "when the new site launches" not in uk_home, "r4b B: no 'when the new site launches' build note anywhere on home")
@@ -2085,7 +2110,17 @@ def test_round4_b_copy_css_js(tmp_root: Path):
     check("facebook\\.com" in main_js and "linkedin\\.com" in main_js and "a.remove()" in main_js, "r4b F: footer social buttons get real marks; unknown hosts are dropped")
     check("window.location.search + window.location.hash" in main_js and "rel === here" in main_js, "r4b F: edition switch carries the query/hash when the other edition has the same page")
     check("data-cookie-open" in popups and "--cookie-h" in popups and "html[data-cookie-open] body{padding-bottom:var(--cookie-h" in css, "r4b F: cookie banner reserves its height below the page")
-    check("data-fit-status" in fit_js and 'data-fit-status role="status"' in jobs and "GJsay('Link copied')" not in fit_js, "r4b F: Quick job match status lives in its toolbar, not the fixed toast")
+    # Rewritten 2026-12-11 (Decision 2, privacy): the Quick job match share control and its status line were removed,
+    # so the old "status lives in its toolbar" expectation no longer applies. The privacy-safe state: the tool never
+    # writes to the fixed toast (window.GJsay), never copies a link to the clipboard, and the built jobs page has no share control.
+    check(
+        "GJsay(" not in fit_js
+        and "clipboard" not in fit_js
+        and "data-fit-status" not in fit_js
+        and "Copy shareable link" not in jobs
+        and 'data-fit-status role="status"' not in jobs,
+        "r4b F: Quick job match writes no share link or toast (Decision 2: CV-derived text never leaves the page)",
+    )
     # G. P3 rows
     check("Skip to results" in jobs and jobs.index("Skip to results") < jobs.index("data-rail-home"), "r4b G: jobs page has a skip-to-results link before the filter rail")
     check("lives in this link" not in compass and "Loosened" not in compass, "r4b G: compass result drops the raw URL and developer phrasing")

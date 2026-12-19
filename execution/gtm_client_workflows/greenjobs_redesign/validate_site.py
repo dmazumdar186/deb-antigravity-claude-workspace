@@ -50,8 +50,9 @@ CSS_BUDGET = (
     85 * 1024
 )  # 2026-11-20 r2: +2 KB for the labelled apply form, phone tap targets and the chart scroller (eye review r2 N2/m2/N7); 2026-12-03 B5.4 +1 KB: the hero B Corp link is an unshrinkable 44px flex item (the mark was squeezed to 12px)
 JS_BUDGET = (
-    139 * 1024
-)  # 2026-12-04b +1 KB: rule A runtime guard (lib.js liveJobs on the browser's UTC date in suggest, GJData, compass,
+    141 * 1024
+)  # 2026-12-13 +2 KB: request 9 specialist board logo kept across pages (main.js BOARDS) and request 2 copy fallback
+#   message, client asks of 9 and 11 Dec; production builds also carry analytics.js; 2026-12-04b +1 KB: rule A runtime guard (lib.js liveJobs on the browser's UTC date in suggest, GJData, compass,
 #   explore); 2026-12-04 +1 KB: CV required on the apply form (client check + cv_required answer) and rule A (live.js drops a
 #   home row whose closing date passed); 2026-11-20: +7 KB for api.js (live job set + alert/newsletter sign-ups) and analytics.js (production builds); r2 +4 KB: the apply form client (eye review r2 N1/N2); 2026-12-03 B5 +1 KB: saved roles sync with the signed-in account, live <title> count (panel items 9-10)
 HERO_BUDGET_FILE = 2 * 1024 * 1024  # per hero file (mp4, portrait mp4, poster)
@@ -336,6 +337,8 @@ def validate(site: Path, jobs_by_edition: dict[str, list[dict[str, Any]]], data_
         doc.feed(raw)
         if re.search(r"\{\{[a-zA-Z0-9_:]+\}\}", raw):
             fails.append(f"{rel}: unrendered template key {re.search(r'{{[a-zA-Z0-9_:]+}}', raw).group(0)}")
+        if re.search(r'<a class="hdr__bcorp-link"[^>]*>(?!<span class="hdr__bcorp")', raw):
+            fails.append(f"{rel}: header B Corp link is empty (brief has no b_corp mark): an empty link must not ship")
         if not doc.lang:
             fails.append(f"{rel}: <html> has no lang attribute")
         if doc.titles != 1 or not doc.title_text.strip():

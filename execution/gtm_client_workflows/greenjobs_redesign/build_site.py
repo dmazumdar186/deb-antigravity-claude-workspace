@@ -931,6 +931,9 @@ def resolve_regions(job: dict[str, Any], table: dict[str, Any], ed: dict[str, An
     return [ed["none"]]
 
 
+LINKEDIN_COMPANY = "https://www.linkedin.com/company/365837"
+
+
 def social_links(src: Path, ed_key: str) -> list[str]:
     """This edition's own social profiles, read from the scraped social page."""
     path = src / "data" / f"pages_{ed_key}.json"
@@ -948,18 +951,9 @@ def social_links(src: Path, ed_key: str) -> list[str]:
                 clean = url.split("?")[0]
                 if clean not in out:
                     out.append(clean)
-    # GRE-10 (ticket 179): the boards' LinkedIn group has no edition handle in its URL, so it comes from the live
-    # boards' own social tiles (brand_live.json banners, href_rule social_profile), never a typed-in URL.
-    sites = (load_brand(src).get("sites") or {}).get(ed_key) or {}
-    for slot in BANNER_SLOTS:
-        for b in (sites.get("banners") or {}).get(slot) or []:
-            url = str(b.get("href") or "").split("?")[0]
-            if (
-                b.get("href_rule") == "social_profile"
-                and re.match(r"https://(www\.)?linkedin\.com/", url)
-                and url not in out
-            ):
-                out.append(url)
+    # Rashieda, 11 Dec 2026: the footer LinkedIn link is the GreenJobs company page on both editions (it replaces
+    # the LinkedIn group of GRE-10). It goes first so the four-link cap can never drop it.
+    out = [LINKEDIN_COMPANY] + [u for u in out if "linkedin.com" not in u.lower()]
     return out[:4]
 
 
@@ -2536,7 +2530,7 @@ def employers_strip(data: dict[str, Any], root: str, cap: int | None = 12) -> di
         # A short strip (the IE board has three live employers) is a static row: no duplicated
         # logos, no scrolling, no Pause button.
         return {"html": f'<div class="marq marq--static" data-strip="{mode}"><div class="marq__track">{track}</div></div>', "title": title, "sub": sub, "mode": mode}
-    html_out = (f'<div class="marq" data-marq data-strip="{mode}"><div class="marq__track">{track}<span class="marq__dup" aria-hidden="true" style="display:contents">{track}</span></div></div>'
+    html_out = (f'<div class="marq" data-marq data-strip="{mode}"><div class="marq__track">{track}<span class="marq__dup" aria-hidden="true" inert style="display:contents">{track}</span></div></div>'
                 f'<p style="text-align:right;margin-top:8px"><button class="btn btn--sm btn--ghost" type="button" data-marq-pause aria-pressed="false">Pause</button></p>')
     return {"html": html_out, "title": title, "sub": sub, "mode": mode}
 
@@ -2572,7 +2566,7 @@ def client_wall(data: dict[str, Any], root: str) -> dict[str, str]:
     for idx, chunk in enumerate((cells[:half], cells[half:])):
         track = "".join(chunk)
         rows.append(f'<span class="marq{" marq--rev" if idx else ""}" data-marq><span class="marq__track">{track}'
-                    f'<span class="marq__dup" aria-hidden="true" style="display:contents">{track}</span></span></span>')
+                    f'<span class="marq__dup" aria-hidden="true" inert style="display:contents">{track}</span></span></span>')
     html_out = (f'<div class="cwall" data-strip="clients" data-tiles="{len(clients)}" data-live="{n_live}">{"".join(rows)}</div>'
                 f'<p class="cwall__ctl"><button class="btn btn--sm btn--ghost" type="button" data-marq-pause aria-pressed="false">Pause</button></p>')
     return {"html": html_out, "title": CLIENT_WALL_TITLE, "sub": sub, "mode": "clients"}
@@ -2591,8 +2585,8 @@ BRIEF_FACTS = [
 # B Corp: brief.md section 3 supports only the mark with its alt text. The
 # explainer (Keith A3) describes what certification means; no date or score.
 BCORP_ALT = "Certified B Corporation"
-BCORP_URL = "https://www.bcorporation.net/"
-BCORP_NOTE = "B Corps are businesses independently certified for social and environmental performance, accountability and transparency."
+BCORP_URL = "https://www.bcorporation.net/en-us/"  # the address Rashieda gave, 11 Dec 2026
+BCORP_NOTE = "B Corp Certification is a globally recognised benchmark for businesses that meet independently verified standards of social and environmental performance, accountability and transparency."
 
 
 def bcorp_line(brief: dict[str, Any] | None, root: str, where: str = "footer") -> str:
@@ -4489,6 +4483,9 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
     (out / "assets" / "logos").mkdir()
     for name in sorted(used_logos):
         shutil.copy2(logos_dir / name, out / "assets" / "logos" / name)
+    # request 9: the eight specialist board logos the client supplied (content hash in each file name; main.js names them)
+    if (src / "assets" / "boards").is_dir():
+        shutil.copytree(src / "assets" / "boards", out / "assets" / "boards")
     banners = sorted(rel for rel in brand_files if rel.startswith("assets/banners/"))
     if banners:
         (out / "assets" / "banners").mkdir()

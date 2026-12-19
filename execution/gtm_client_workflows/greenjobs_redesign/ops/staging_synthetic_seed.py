@@ -50,13 +50,15 @@ PROD = {
     "employer_sources": {"ie": 419, "uk": 1621},
 }
 TS0 = "2026-12-06T00:00:00Z"
-WORDS = (
-    "renewable energy project engineer site survey wind solar grid storage carbon retrofit ecology consultant "
-    "planning environmental impact assessment water treatment biodiversity heat pump insulation offshore turbine "
-    "maintenance technician commissioning permitting stakeholder reporting sustainability analyst circular economy "
-    "waste recycling hydrogen electrolyser transmission substation design compliance safety delivery programme "
-    "manager graduate senior principal director hybrid remote office travel team client budget schedule data"
-).split()
+WORDS = [
+    "renewable", "energy", "project", "engineer", "site", "survey", "wind", "solar", "grid", "storage", "carbon",
+    "retrofit", "ecology", "consultant", "planning", "environmental", "impact", "assessment", "water",
+    "treatment", "biodiversity", "heat", "pump", "insulation", "offshore", "turbine", "maintenance", "technician",
+    "commissioning", "permitting", "stakeholder", "reporting", "sustainability", "analyst", "circular", "economy",
+    "waste", "recycling", "hydrogen", "electrolyser", "transmission", "substation", "design", "compliance",
+    "safety", "delivery", "programme", "manager", "graduate", "senior", "principal", "director", "hybrid",
+    "remote", "office", "travel", "team", "client", "budget", "schedule", "data"
+]
 LOCS = {
     "ie": [
         "Dublin",
@@ -114,7 +116,7 @@ class Writer:
     """Multi-row INSERT … ON CONFLICT DO NOTHING statements, each < MAX_STMT bytes, files < FILE_BYTES."""
 
     def __init__(self, out: Path) -> None:
-        self.out, self.files, self.idx, self.fh, self.size, self.total = (
+        self.out, self.files, self.idx, self.path, self.size, self.total = (
             out,
             [],
             0,
@@ -124,13 +126,12 @@ class Writer:
         )
 
     def _file(self, table: str) -> None:
-        if self.fh is None or self.size > FILE_BYTES:
-            if self.fh:
-                self.fh.close()
+        if self.path is None or self.size > FILE_BYTES:
             self.idx += 1
             p = self.out / f"{self.idx:02d}_{table}.sql"
             self.files.append(p.name)
-            self.fh, self.size = open(p, "w", encoding="utf-8", newline="\n"), 0
+            p.write_text("", encoding="utf-8")  # create / truncate; statements are appended below
+            self.path, self.size = p, 0
 
     def table(self, table: str, cols: list[str], rows) -> int:
         head = f"INSERT INTO {table} ({', '.join(cols)}) VALUES\n"
@@ -143,7 +144,8 @@ class Writer:
             if batch:
                 self._file(table)
                 s = head + ",\n".join(batch) + tail
-                self.fh.write(s)
+                with self.path.open("a", encoding="utf-8", newline="\n") as fh:
+                    fh.write(s)
                 self.size += len(s)
                 self.total += len(s)
                 batch, blen = [], 0
@@ -156,8 +158,7 @@ class Writer:
             blen += len(v) + 2
             n += 1
         flush()
-        self.fh.close()
-        self.fh = None  # one table never shares a file with the next (load order = file order)
+        self.path = None  # one table never shares a file with the next (load order = file order)
         return n
 
 

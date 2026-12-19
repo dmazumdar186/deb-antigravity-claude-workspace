@@ -153,9 +153,10 @@ EXTERNAL_OK = frozenset(
     {401, 403, 429, 999}
 )  # a bot wall still proves the target answers
 
-STOP = frozenset(
-    "a an and are as at be by for from in is it of on or the to with we you your our will this that".split()
-)
+STOP = frozenset({
+    "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "in", "is", "it", "of", "on", "or", "the", "to",
+    "with", "we", "you", "your", "our", "will", "this", "that",
+})
 
 
 # --------------------------------------------------------------------------- pure helpers (unit-tested)

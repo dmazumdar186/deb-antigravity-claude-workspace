@@ -323,10 +323,10 @@
   });
 
   /* ------------------------------------------------ region map (shared by home + jobs) */
-  var tip = doc.createElement('div'); tip.className = 'tip'; tip.setAttribute('role', 'tooltip'); body.appendChild(tip);
+  var tip = doc.createElement('div'); tip.className = 'tip'; tip.setAttribute('role', 'tooltip'); tip.setAttribute('aria-hidden', 'true'); body.appendChild(tip);
   window.GJTip = {
-    show: function (x, y, html) { tip.innerHTML = html; tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.classList.add('is-on'); },
-    hide: function () { tip.classList.remove('is-on'); }
+    show: function (x, y, html) { tip.innerHTML = html; tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.classList.add('is-on'); tip.removeAttribute('aria-hidden'); },
+    hide: function () { tip.classList.remove('is-on'); tip.setAttribute('aria-hidden', 'true'); }
   };
   /* Listeners bind once per region (data-bound); counts, onPick and labelFn
      live on the svg and are refreshed on every call so re-renders never stack
@@ -401,5 +401,53 @@
   $$('.ftr a[href^="tel:0"]').forEach(function (a) {
     var li = a.closest('li'); if (li && /ireland/i.test(li.textContent)) a.setAttribute('href', a.getAttribute('href').replace(/^tel:0/, 'tel:+353'));
   });
+  /* ------------------------------------------------ specialist board logo (request 9, 11 Dec 2026)
+     The eight UK specialist domains forward to the UK board with ?sector=<name> (?board=<key> too once the bulk
+     redirects are regenerated; both work). The header then shows
+     that board's own logo (the files the client supplied) for the rest of the tab session: across pages and
+     refreshes. Keyed on the DOMAIN's board, because conservationjobsuk.com and ecologyjobsuk.com share one sector.
+     Without ?board= (production forwards today carry only ?sector=) a sector that belongs to one board picks it;
+     the sector Conservation and Ecology share keeps a board already stored for this tab, else leaves the GreenJobs
+     logo: the two domains forward to the same URL, so guessing one would show the other's visitors the wrong
+     logo. UK only; the menu and footer keep the GreenJobs logo. */
+  var BOARDS = {
+    conservationjobs: ['ConservationJobs', '86540b66', 'ecology, nature recovery & biodiversity', 1302, 237],
+    ecologyjobs: ['EcologyJobs', '5a61c0a8', 'ecology, nature recovery & biodiversity', 891, 242],
+    environmentaljobs: ['EnvironmentalJobs', '5f8bdbde', 'environmental science & consulting', 1223, 237],
+    renewableenergyjobs: ['RenewableEnergyJobs', 'd60c01a9', 'renewable energy & storage', 1407, 242],
+    solarjobs: ['SolarJobs', '5f170829', 'solar energy', 749, 237],
+    wastejobs: ['WasteJobs', '3f21a39b', 'waste & circular economy', 833, 237],
+    waterjobs: ['WaterJobs', '5775fb1a', 'water & flood', 822, 237],
+    windjobs: ['WindJobs', '4b4dc08e', 'wind energy', 780, 237]
+  };
+  function sget(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  function sset(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* private mode: the logo still shows on this page */ } }
+  function boardOfSector(sec) {
+    var s = String(sec || '').toLowerCase().replace(/\s+/g, ' ').trim(), cur = sget('gj-board'), hit = '';
+    if (!s) return '';
+    if (s.indexOf('conservation') === 0) return 'conservationjobs';
+    var hits = Object.keys(BOARDS).filter(function (k) { return BOARDS[k][2] === s; });
+    if (hits.length === 1) hit = hits[0];
+    else if (hits.indexOf(cur) >= 0) hit = cur;
+    return hit;
+  }
+  function paintBoard(k) {
+    var b = BOARDS[k], a = $('.hdr .logo'), img = a && $('img', a);
+    if (!b || !img || img.getAttribute('data-board') === k) return;
+    img.removeAttribute('srcset');
+    img.src = (body.getAttribute('data-root') || '') + 'assets/boards/' + k + '-' + b[1] + '.jpg';
+    img.width = b[3]; img.height = b[4];
+    img.alt = b[0] + ', part of GreenJobs';
+    img.className = 'logo__board'; img.setAttribute('data-board', k);
+    a.setAttribute('aria-label', b[0] + ', part of GreenJobs UK, home');
+  }
+  function setBoard(k) { if (ED === 'uk' && BOARDS[k]) { sset('gj-board', k); paintBoard(k); } }
+  G.boardFromSector = function (sec) { setBoard(boardOfSector(sec)); };
+  if (ED === 'uk') {
+    var bq = /[?&]board=([a-z]+)/.exec(window.location.search), sq = /[?&]sector=([^&]*)/.exec(window.location.search), sec = '';
+    try { sec = sq ? decodeURIComponent(sq[1].replace(/\+/g, ' ')) : ''; } catch (e) { sec = ''; }
+    var bk = bq && BOARDS[bq[1]] ? bq[1] : boardOfSector(sec) || sget('gj-board');
+    if (BOARDS[bk]) setBoard(bk);
+  }
   window.GJsay = say;
 })();

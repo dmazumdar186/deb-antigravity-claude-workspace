@@ -14,7 +14,7 @@ import {
 export const NAV = [['jobs/index.html', 'Jobs'], ['sectors/index.html', 'Sectors'], ['insights/index.html', 'Salary explorer'],
   ['compass/index.html', 'Career compass'], ['employers/index.html', 'Employers']];
 const BCORP_ALT = 'Certified B Corporation';
-const BCORP_NOTE = 'B Corps are businesses independently certified for social and environmental performance, accountability and transparency.';
+const BCORP_NOTE = 'B Corp Certification is a globally recognised benchmark for businesses that meet independently verified standards of social and environmental performance, accountability and transparency.';
 const MULTI_COUNT_NOTE = 'A role advertised in several {units} or sectors is counted in each, so totals can exceed the number of live roles.';
 export const ROOT = '/';
 // D-49 / E49: the footer's About / Testimonials / Privacy / Terms / Cookies links (ops/cms_pages.py PAGES, same order;
