@@ -637,7 +637,8 @@ def jwt(tag, aud=None, iss=None, exp_in=3600, **extra):
     return f"{b({'alg': 'RS256'})}.{b(claims)}.{tag}{'s' * 30}"
 
 
-STAFF_V, OTHER_V, DEAD_V = jwt("staffSESSION"), jwt("otherSESSION"), jwt("deadSESSION")
+STAFF_V, OTHER_V, DEAD_V = jwt("staffSESSION"), jwt("otherSESSION", email="debolshop@gmail.com"), jwt("deadSESSION")
+STRANGER_V = jwt("strangerSESSION", email="someone.else@gmail.com")  # valid non-staff, not the test identity
 
 
 class FakeIdent:
@@ -658,7 +659,7 @@ class FakeIdent:
         self.cookies.append((urlsplit(u).hostname, ck))
         J = lambda st, o: ms.Resp(st, {}, json.dumps(o))  # noqa: E731
         wall = ms.Resp(302, {"location": "https://t.cloudflareaccess.com/cdn-cgi/access/login"}, "")
-        who = "staff" if STAFF_V in ck and not self.out else "other" if OTHER_V in ck else None
+        who = "staff" if STAFF_V in ck and not self.out else "other" if (OTHER_V in ck or STRANGER_V in ck) else None
         if path == "/cdn-cgi/access/logout":
             self.out = self.logout_kills
             return ms.Resp(200, {}, "<html>signed out</html>")
@@ -1143,3 +1144,11 @@ def test_failed_clean_up_is_named_first_on_a_blocked_row(monkeypatch):
     row = run_w(monkeypatch, "J5-NEG-005", fake)
     assert row["status"] == "BLOCKED" and row["reason"].startswith("CLEAN-UP FAILED: synthetic job ie:gj:fixture")
     assert "did not go live" in row["reason"]
+
+
+def test_nonstaff_session_of_another_person_is_blocked(tmp_path):
+    """J1-SIGNIN-012 must prove the 403 with the designated identity, never any non-staff session."""
+    fake = FakeIdent()
+    c = ictx(fake, sess(tmp_path, staff=STAFF_V, nonstaff=STRANGER_V))
+    row = ms.run_one(case("J1-SIGNIN-012"), "ie", "staging-gj", c)
+    assert row["status"] == "BLOCKED" and "designated non-staff test identity" in row["reason"]
