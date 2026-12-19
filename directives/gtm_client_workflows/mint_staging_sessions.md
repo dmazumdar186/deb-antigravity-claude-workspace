@@ -39,7 +39,9 @@ Secrets `GREENJOBS_STAGING_GJ_STAFF_SESSION` / `GREENJOBS_STAGING_GJ_NONSTAFF_SE
    `$RUNNER_TEMP/gj_staff_session` / `gj_nonstaff_session` with umask 077 and exports `GJ_MATRIX_*_SESSION_FILE`.
    If a session secret is empty, `session_handoff_r2.py fetch` gets the R2 object, deletes it (single use, whatever the
    outcome), decrypts, checks expiry, writes the 0600 source file and masks the value. Missing, expired or
-   undecryptable = no file = identity cases BLOCKED.
+   undecryptable = no file = identity cases BLOCKED. Fail closed (exit 3, no file) also on a failed delete, a guard
+   refusal, or wrangler past its 120 s timeout. Wrangler gets a minimal env (PATH, HOME, proxy/CA vars, the staging
+   Cloudflare token and account), never the build token or Access secrets.
    `matrix_signin.py` checks aud/issuer/expiry (<= 120 min left) and wipes the files after each invocation.
 3. `if: always()` step removes both files at job end.
 

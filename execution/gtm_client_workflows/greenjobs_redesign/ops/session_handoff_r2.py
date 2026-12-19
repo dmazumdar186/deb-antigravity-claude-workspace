@@ -9,8 +9,9 @@ description: Cloud operator sessions cannot write GitHub secrets (the proxy answ
   nonce per blob; AES-256-GCM; role + expiry bound in the AAD. Transport: the pinned wrangler
   (`r2 object put/get/delete --remote`), the route release_ledger_r2.py uses; values only in 0600 temp files.
 inputs: fetch --role staff|nonstaff --out PATH (CI side). seal/upload are called by mint_staging_sessions.py.
-outputs: fetch writes PATH (0600) or nothing. Never prints a value. Exit 0 file written, 3 no usable session
-  (missing / expired / undecryptable: identity cases stay BLOCKED), 2 refused by a guard.
+outputs: fetch writes PATH (0600) or nothing. Never prints a value. Exit 0 file written; 3 no session file, fail
+  closed (missing / expired / undecryptable object, missing key or token, non-staging account or bucket refused,
+  wrangler failure or timeout, delete failed after get): identity cases stay BLOCKED; 2 only argparse usage errors.
 """
 
 from __future__ import annotations
@@ -36,6 +37,14 @@ TOKEN_ENVS = ("GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN", "CLOUDFLARE_API_TOKEN
 ACCOUNT_ENVS = ("GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID",)
 STAGING_ACCOUNT = "6b0991735e0b119bf486ac8a99291402"
 ROLES = ("staff", "nonstaff")
+WRANGLER_TIMEOUT_S = 120
+# Only these reach wrangler: no build token, Access secrets or other job secrets in the child env.
+CHILD_ENV_KEEP = (
+    "PATH", "HOME", "USER", "LANG", "LC_ALL", "TMPDIR", "SYSTEMROOT", "APPDATA", "USERPROFILE",
+    "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy",
+    "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
+    "npm_config_cache", "XDG_CONFIG_HOME", "WRANGLER_SEND_METRICS", "CI",
+)
 SESSION_RE = re.compile(r"^[A-Za-z0-9._-]{20,8192}$")
 PROD_BUCKETS = {"greenjobs-cvs", "greenjobs-backups"}
 PAYLOAD_ROOT = Path(
@@ -127,7 +136,7 @@ def object_key(role: str) -> str:
 
 
 def cf_env(env: dict | None = None) -> dict:
-    """Child env for wrangler: the staging token and the staging account only."""
+    """Minimal child env for wrangler: PATH/HOME/proxy/CA vars plus the staging token and account only."""
     src = dict(os.environ if env is None else env)
     tok = _first(TOKEN_ENVS, src)
     acct = _first(ACCOUNT_ENVS, src) or STAGING_ACCOUNT
@@ -135,19 +144,25 @@ def cf_env(env: dict | None = None) -> dict:
         raise HandoffError("no Cloudflare token: set " + " or ".join(TOKEN_ENVS))
     if acct != STAGING_ACCOUNT:
         raise HandoffError("refused: account is not the staging-gj account")
-    src["CLOUDFLARE_API_TOKEN"], src["CLOUDFLARE_ACCOUNT_ID"] = tok, acct
-    return src
+    child = {k: src[k] for k in CHILD_ENV_KEEP if src.get(k)}
+    child["CLOUDFLARE_API_TOKEN"], child["CLOUDFLARE_ACCOUNT_ID"] = tok, acct
+    return child
 
 
 def run_cmd(argv: list[str], env: dict) -> int:
-    p = subprocess.run(
-        argv,
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+    """Run wrangler; a hang past WRANGLER_TIMEOUT_S raises HandoffError (callers fail closed)."""
+    try:
+        p = subprocess.run(
+            argv,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=WRANGLER_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired as e:
+        raise HandoffError(f"wrangler timed out after {WRANGLER_TIMEOUT_S}s") from e
     if p.returncode:  # wrangler output never holds the object body (it goes to --file)
         tail = (p.stderr or p.stdout or "").strip().splitlines()[-2:]
         print("  wrangler: " + " | ".join(tail)[:300], file=sys.stderr)
@@ -197,7 +212,9 @@ def fetch(
     env: dict | None = None,
     now: float | None = None,
 ) -> int:
-    """Get, delete (single use, whatever the outcome), decrypt, check expiry, write out (0600). 0 ok, 3 none."""
+    """Get, delete (single use, whatever the outcome), decrypt, check expiry, write out (0600). 0 ok, 3 none.
+
+    Fail closed: any guard refusal, wrangler failure or timeout, or a failed delete returns 3 with no file."""
     if out.exists():
         out.unlink()
     try:
@@ -208,15 +225,25 @@ def fetch(
     td = Path(tempfile.mkdtemp(prefix="gj_r2_"))
     try:
         p = td / "blob"
-        if runner(_r2("get", role, p), child) != 0 or not p.exists():
+        try:
+            got = runner(_r2("get", role, p), child)
+        except HandoffError as e:
+            print(f"[{role}] {e}; no session file", file=sys.stderr)
+            return 3
+        if got != 0 or not p.exists():
             print(f"[{role}] no R2 session object; no session file", file=sys.stderr)
             return 3
         blob = p.read_bytes()
-        if runner(_r2("delete", role), child) != 0:
+        try:
+            deleted = runner(_r2("delete", role), child) == 0
+        except HandoffError:
+            deleted = False
+        if not deleted:  # single use is not guaranteed: refuse to stage it
             print(
-                f"::warning::[{role}] R2 session object delete failed (it expires in <= 2 h)",
+                f"::error::[{role}] R2 session object delete failed (it expires in <= 2 h); no session file",
                 file=sys.stderr,
             )
+            return 3
         try:
             value = unseal(blob, role, secret, now)
         except HandoffError as e:

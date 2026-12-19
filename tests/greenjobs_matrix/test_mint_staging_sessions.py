@@ -213,6 +213,51 @@ def test_fetch_expired_or_wrong_key_writes_nothing_but_deletes(tmp_path):
     assert H.fetch("staff", out, runner=r2, env=ENV) == 3 and not out.exists() and key not in r2.store
 
 
+def test_wrangler_timeout_fails_closed(monkeypatch, tmp_path):
+    seen = {}
+
+    def hang(*a, **k):
+        seen.update(k)
+        raise H.subprocess.TimeoutExpired(a[0], k.get("timeout"))
+
+    monkeypatch.setattr(H.subprocess, "run", hang)
+    out = tmp_path / "staff"
+    assert H.fetch("staff", out, env=ENV) == 3 and not out.exists()
+    assert seen["timeout"] == 120
+
+
+def test_fetch_delete_failure_writes_nothing(tmp_path):
+    r2 = _R2()
+    r2.store[H.object_key("staff")] = H.seal(VAL, "staff", KEY)
+
+    def no_delete(argv, env):
+        return 1 if "delete" in argv else r2(argv, env)
+
+    out = tmp_path / "staff"
+    assert H.fetch("staff", out, runner=no_delete, env=ENV) == 3 and not out.exists()
+
+
+def test_child_env_is_minimal():
+    src = {**ENV, "PATH": "/bin", "HOME": "/h", "HTTPS_PROXY": "http://p", "NODE_EXTRA_CA_CERTS": "/ca",
+           "GREENJOBS_SMOKE_BUILD_TOKEN": "s" * 30, "CF_ACCESS_CLIENT_SECRET": "a" * 30}
+    child = H.cf_env(src)
+    assert child["CLOUDFLARE_API_TOKEN"] == "t" * 30 and child["CLOUDFLARE_ACCOUNT_ID"] == H.STAGING_ACCOUNT
+    assert {"PATH", "HOME", "HTTPS_PROXY", "NODE_EXTRA_CA_CERTS"} <= set(child)
+    for k in ("GREENJOBS_STAGING_BUILD_TOKEN", "GREENJOBS_SMOKE_BUILD_TOKEN", "CF_ACCESS_CLIENT_SECRET",
+              "GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN"):
+        assert k not in child
+
+
+def test_main_guard_refusal_exits_3_without_traceback(monkeypatch, tmp_path, capsys):
+    for k in H.KEY_ENVS + H.TOKEN_ENVS + H.ACCOUNT_ENVS:
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("GREENJOBS_STAGING_BUILD_TOKEN", "k" * 40)
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "t" * 30)
+    monkeypatch.setattr(H, "BUCKET", "greenjobs-cvs")  # _r2 guard raises inside fetch
+    assert H.main(["fetch", "--role", "staff", "--out", str(tmp_path / "s")]) == 3
+    assert "Traceback" not in capsys.readouterr().err
+
+
 def test_refuses_non_staging_account():
     with pytest.raises(H.HandoffError):
         H.cf_env({**ENV, "GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID": "0" * 32})
