@@ -587,11 +587,11 @@ jobs:
           # still blocks on every provenance / integrity class in it (only acceptance-case classes are reported).
           RSG=_gate/execution/gtm_client_workflows/greenjobs_redesign/release_scope_gate.py
           [ -f "$RSG" ] || { echo "::error::[missing] pinned tooling $TOOLING_SHA has no release_scope_gate.py"; exit 1; }
-          [ "$gate_rc" = 0 ] || echo "::warning::maintenance gate reported problems (rc $gate_rc): judged by class below"
+          [ "$gate_rc" = 0 ] || echo "::warning::maintenance gate rc $gate_rc: judged by class below (rc != 0 with no problems blocks)"
           python "$RSG" run --env "$STAGE_ENV" --sha "$SHA" --out "$LEDGER/gate/release_scope_gate_${SHA:0:12}.json" \
             || echo "::warning::release-scope gate not PASS (judged next)"
           python "$RSG" judge --sha "$SHA" --release "$LEDGER/gate/release_scope_gate_${SHA:0:12}.json" \
-            --maintenance "$LEDGER/gate/staging_evidence_maintenance_gate_${SHA:0:12}.json" || exit 1
+            --maintenance "$LEDGER/gate/staging_evidence_maintenance_gate_${SHA:0:12}.json" --maintenance-rc "$gate_rc" || exit 1
           # the gate above has reported by class; evidence the verifier rejects never leaves this run as a success
           [ "$tci_rc" = 0 ] || { echo "::error::[ci] trusted-CI evidence failed trusted_ci.py verify: this run cannot vouch for $SHA"; exit 1; }
 

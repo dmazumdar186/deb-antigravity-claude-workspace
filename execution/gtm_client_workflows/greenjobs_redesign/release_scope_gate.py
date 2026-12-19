@@ -74,8 +74,21 @@ DELIVERABLE_CHECKS = (
 )
 PASS, FAIL, BLOCKED, NA = "PASS", "FAIL", "BLOCKED", "N/A"
 
-# maintenance-gate classes that judge acceptance cases (reported, not blocking); every other class blocks
-ACCEPTANCE_CLASSES = {"failed", "protection", "unverifiable"}
+# Allowlist (audit 19 Dec): the ONLY non-blocking maintenance problem is an out-of-scope acceptance case that failed
+# and is not COVERED_BY_TEST (release_count_gate.py `[failed] <cid> <status> and not COVERED_BY_TEST: ...`). Every
+# other class blocks, including `protection`, `unverifiable`, any `required:` / baseline safety case and unknown classes.
+ACCEPTANCE_PROBLEM = re.compile(r"^\[failed\] [A-Za-z0-9][\w.-]* [A-Z_]+ and not COVERED_BY_TEST: ")
+EXPECTED_HOSTS = 16
+MAINT_MAX_AGE_H = 6  # the maintenance report is produced in the same job that judges it
+
+
+def is_acceptance_problem(p) -> bool:
+    return (
+        isinstance(p, str)
+        and bool(ACCEPTANCE_PROBLEM.match(p))
+        and " required: " not in p
+        and "baseline safety case" not in p
+    )
 
 
 class Resp:
@@ -137,6 +150,10 @@ def load_hosts() -> list[dict]:
         board = (parse_qs(urlsplit(d["target"]).query).get("board") or [""])[0]
         for h in d["hosts"]:
             out.append({"host": h, "board": board, "target": d["target"]})
+    if len(out) != EXPECTED_HOSTS or len({o["host"] for o in out}) != EXPECTED_HOSTS:
+        raise ValueError(
+            f"forward map has {len(out)} host(s) ({len({o['host'] for o in out})} distinct), expected {EXPECTED_HOSTS}"
+        )
     return out
 
 
@@ -528,7 +545,9 @@ def run(
     }
 
 
-def judge(release: dict, maintenance: dict, sha: str) -> tuple[bool, list[str]]:
+def judge(
+    release: dict, maintenance: dict, sha: str, gate_rc: int | None = None
+) -> tuple[bool, list[str]]:
     """Blocking verdict: release-scope PASS for this sha AND no non-acceptance class in the maintenance report."""
     why = []
     if (
@@ -545,16 +564,37 @@ def judge(release: dict, maintenance: dict, sha: str) -> tuple[bool, list[str]]:
             why.append(
                 f"[release-scope] verdict {release.get('verdict')!r} (counts {release.get('counts')})"
             )
-    if not isinstance(maintenance, dict) or "problems" not in maintenance:
+    if not isinstance(maintenance, dict) or not isinstance(
+        maintenance.get("problems"), list
+    ):
         why.append("[missing] no maintenance gate report")
     else:
-        for p in maintenance.get("problems") or []:
-            cls = p[1 : p.index("]")] if p.startswith("[") and "]" in p else "unknown"
-            acceptance = cls in ACCEPTANCE_CLASSES or (
-                cls == "incomplete" and " required: " in p
+        if maintenance.get("gate") != "staging_evidence_maintenance":
+            why.append(f"[maintenance] report gate is {maintenance.get('gate')!r}")
+        if maintenance.get("sha") != sha:
+            why.append(
+                f"[sha] maintenance report is for {str(maintenance.get('sha'))[:12]!r}, not {sha[:12]} (stale or other sha)"
             )
-            if not acceptance:
-                why.append(f"[maintenance:{cls}] {p.split('] ', 1)[-1]}")
+        try:
+            ev = dt.datetime.fromisoformat(str(maintenance.get("evaluated_at")))
+            if ev.tzinfo is None:
+                raise ValueError
+            age_h = (dt.datetime.now(dt.timezone.utc) - ev).total_seconds() / 3600
+            if not -0.1 <= age_h <= MAINT_MAX_AGE_H:
+                why.append(f"[stale] maintenance report evaluated {age_h:.1f}h ago (max {MAINT_MAX_AGE_H}h)")
+        except ValueError:
+            why.append("[stale] maintenance report has no parseable evaluated_at")
+        problems = maintenance["problems"]
+        if gate_rc not in (None, 0) and not problems:
+            why.append(
+                f"[maintenance:crash] maintenance gate exited {gate_rc} with no problems in its report"
+            )
+        for p in problems:
+            if is_acceptance_problem(p):
+                continue
+            p = str(p)
+            cls = p[1 : p.index("]")] if p.startswith("[") and "]" in p else "unknown"
+            why.append(f"[maintenance:{cls}] {p.split('] ', 1)[-1]}")
     return not why, why
 
 
@@ -574,6 +614,12 @@ def _cli(argv=None) -> int:
     j.add_argument("--release", required=True)
     j.add_argument("--maintenance", required=True)
     j.add_argument("--sha", required=True)
+    j.add_argument(
+        "--maintenance-rc",
+        type=int,
+        default=None,
+        help="exit code of the maintenance gate; non-zero with an empty problem list blocks (crash)",
+    )
     a = ap.parse_args(argv)
     if not SHA40.match(a.sha):
         print("--sha must be a 40-hex commit", file=sys.stderr)
@@ -586,7 +632,9 @@ def _cli(argv=None) -> int:
             except (OSError, ValueError):
                 return None
 
-        ok, why = judge(load(a.release), load(a.maintenance), a.sha)
+        ok, why = judge(
+            load(a.release), load(a.maintenance), a.sha, a.maintenance_rc
+        )
         for w in why:
             print(f"::error::{w}")
         print("release-scope judge:", "PASS" if ok else f"FAIL ({len(why)} blocking)")
@@ -606,7 +654,17 @@ def _cli(argv=None) -> int:
         else {}
     )
     http = Http(access, access_hosts)
-    hosts = load_hosts()
+    try:
+        hosts = load_hosts()
+    except (OSError, ValueError, KeyError) as e:
+        print(f"::error::[hosts] BLOCKED: {e}")
+        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(a.out).write_text(
+            json.dumps({"gate": "greenjobs_release_scope", "sha": a.sha, "env": a.env,
+                        "verdict": BLOCKED, "detail": f"hosts: {e}"}) + "\n",
+            encoding="utf-8",
+        )
+        return 1
     baseline = None
     if a.console_baseline:
         try:

@@ -261,18 +261,25 @@ def test_production_checks_the_forward_redirect():
 
 
 REL_PASS = {"gate": "greenjobs_release_scope", "sha": SHA, "verdict": "PASS"}
+ACCEPT = "[failed] J1-X-001 FAIL and not COVERED_BY_TEST: ['no touched capability lists it']"
 
 
-def test_judge_lets_acceptance_classes_through_and_blocks_provenance():
-    maint = {
-        "problems": [
-            "[failed] J1-X-001 FAIL and not COVERED_BY_TEST: []",
-            "[protection] P-1 missing",
-            "[unverifiable] U-1: production_only",
-            "[incomplete] J2-A required: FAIL missing sites ['ie']",
-        ]
+def maint(problems, **kw):
+    import datetime as dt
+
+    m = {
+        "gate": "staging_evidence_maintenance",
+        "sha": SHA,
+        "evaluated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "problems": problems,
     }
-    assert g.judge(REL_PASS, maint, SHA) == (True, [])
+    m.update(kw)
+    return m
+
+
+def test_judge_lets_only_out_of_scope_acceptance_through_and_blocks_everything_else():
+    assert g.judge(REL_PASS, maint([ACCEPT]), SHA) == (True, [])
+    assert g.judge(REL_PASS, maint([]), SHA) == (True, [])
     for bad in (
         "[provenance] run_id x",
         "[sha] wrong",
@@ -283,27 +290,78 @@ def test_judge_lets_acceptance_classes_through_and_blocks_provenance():
         "[incomplete] evidence ran registry abc, this sha has def",
         "[artifact] x",
         "[baseline] x",
+        # audit 19 Dec findings 1-2: required / baseline safety / protection / unverifiable / unknown all block
+        "[failed] J1-B-002 required: FAIL (baseline safety case)",
+        "[failed] J1-B-003 required: NOT_RUN",
+        "[incomplete] J2-A required: FAIL missing sites ['ie']",
+        "[protection] P-1 protection missing or not PASS: ['x']",
+        "[unverifiable] U-1: production_only, no post-deploy runner and no named protection",
+        "[failed] 3 pre_deploy case(s): ['a']",
+        "[failed] x",
+        "[failed] J1-X-001 FAIL and not COVERED_BY_TEST: (baseline safety case)",
+        "[brand_new_class] J1-X-001 FAIL and not COVERED_BY_TEST: []",
+        "no class prefix at all",
     ):
-        ok, why = g.judge(REL_PASS, {"problems": [bad]}, SHA)
+        ok, why = g.judge(REL_PASS, maint([ACCEPT, bad]), SHA)
         assert not ok and why, bad
 
 
+def test_judge_blocks_maintenance_crash_stale_or_other_sha():
+    assert not g.judge(REL_PASS, maint([]), SHA, gate_rc=1)[0]
+    assert g.judge(REL_PASS, maint([]), SHA, gate_rc=0)[0]
+    assert not g.judge(REL_PASS, maint([], sha="0" * 40), SHA)[0]
+    assert not g.judge(REL_PASS, maint([], evaluated_at="2026-01-01T00:00:00+00:00"), SHA)[0]
+    assert not g.judge(REL_PASS, maint([], evaluated_at=None), SHA)[0]
+    assert not g.judge(REL_PASS, maint([], gate="other"), SHA)[0]
+    assert not g.judge(REL_PASS, {"problems": []}, SHA)[0]
+
+
+def test_load_hosts_enforces_exactly_sixteen(tmp_path, monkeypatch):
+    full = json.loads(g.FORWARD_MAP.read_text(encoding="utf-8"))
+    for doms in (full["domains"][:-1], full["domains"] + full["domains"][:1]):
+        p = tmp_path / "fm.json"
+        p.write_text(json.dumps({**full, "domains": doms}))
+        monkeypatch.setattr(g, "FORWARD_MAP", p)
+        with pytest.raises(ValueError):
+            g.load_hosts()
+
+
+def test_cli_run_is_blocked_when_hosts_are_not_sixteen(tmp_path, monkeypatch):
+    p = tmp_path / "fm.json"
+    p.write_text(json.dumps({"domains": []}))
+    monkeypatch.setattr(g, "FORWARD_MAP", p)
+    out = tmp_path / "o.json"
+    rc = g._cli(["run", "--env", "staging-gj", "--sha", SHA, "--out", str(out), "--no-browser"])
+    assert rc == 1 and json.loads(out.read_text())["verdict"] == "BLOCKED"
+
+
 def test_judge_requires_release_pass_for_this_sha():
-    assert not g.judge({**REL_PASS, "verdict": "BLOCKED"}, {"problems": []}, SHA)[0]
-    assert not g.judge({**REL_PASS, "sha": "0" * 40}, {"problems": []}, SHA)[0]
-    assert not g.judge(None, {"problems": []}, SHA)[0]
+    assert not g.judge({**REL_PASS, "verdict": "BLOCKED"}, maint([]), SHA)[0]
+    assert not g.judge({**REL_PASS, "sha": "0" * 40}, maint([]), SHA)[0]
+    assert not g.judge(None, maint([]), SHA)[0]
     assert not g.judge(REL_PASS, None, SHA)[0]
 
 
 def test_cli_judge_exit_codes(tmp_path):
     r, m = tmp_path / "r.json", tmp_path / "m.json"
     r.write_text(json.dumps(REL_PASS))
-    m.write_text(json.dumps({"problems": ["[failed] x"]}))
+    m.write_text(json.dumps(maint([ACCEPT])))
     assert (
         g._cli(["judge", "--release", str(r), "--maintenance", str(m), "--sha", SHA])
         == 0
     )
-    m.write_text(json.dumps({"problems": ["[provenance] x"]}))
+    m.write_text(json.dumps(maint([])))
+    assert (
+        g._cli(["judge", "--release", str(r), "--maintenance", str(m), "--sha", SHA,
+                "--maintenance-rc", "3"])
+        == 1
+    )
+    m.write_text(json.dumps(maint(["[failed] x"])))
+    assert (
+        g._cli(["judge", "--release", str(r), "--maintenance", str(m), "--sha", SHA])
+        == 1
+    )
+    m.write_text(json.dumps(maint(["[provenance] x"])))
     assert (
         g._cli(["judge", "--release", str(r), "--maintenance", str(m), "--sha", SHA])
         == 1
