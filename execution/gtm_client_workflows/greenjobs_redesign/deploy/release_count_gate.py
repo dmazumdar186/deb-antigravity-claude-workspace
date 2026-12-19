@@ -1885,7 +1885,7 @@ def compute_impact(
         off_line = [t for t in listed if _show(repo, b, t) is None and _show(repo, s, t) is None]
         tests = [t for t in listed if t not in off_line]
         tp = test_problems(repo, s, tests, markers, assertion) if tests or not listed else [
-            f"capability has no vouching test on this release line (listed, absent at base and sha: {off_line})"]
+            f"{_OFF_LINE_PREFIX} (listed, absent at base and sha: {off_line})"]
         # A test (or a helper it imports) changed in this change set vouches for nothing: the payload wrote it.
         deps = {d for t in tests for commit in (b, s) for d in test_dependencies(repo, commit, t)}
         caps_rep[name] = {
@@ -1999,6 +1999,7 @@ def staging_smoke_problems(sm: object, sha: str, env: str) -> list[str]:
 # capability test file absent at the candidate sha, and nothing else; a job present in check runs keeps its own result.
 TRUSTED_CI_KIND = "greenjobs_trusted_ci"
 _ABSENT_TEST = re.compile(r"^(\S+) absent at [0-9a-f]{12}$")
+_OFF_LINE_PREFIX = "capability has no vouching test on this release line"
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _CLOCK_SKEW_S = 300
 
@@ -2195,10 +2196,15 @@ def check_maintenance(
         c = caps.get(name) or {}
         tp = c.get("test_problems") or []
         own = {t for j in c.get("ci_jobs") or [] for t in trusted_jobs.get(j) or []}
-        ms = [_ABSENT_TEST.match(str(x)) for x in tp]
-        if not tp or not all(m and m.group(1) in own and m.group(1) in trusted_files for m in ms):
+        # Release-line rule (18 Dec): listed tests absent at base AND sha are reported as one "no vouching test"
+        # problem; they are absent at the candidate sha all the same, so the tooling overlay may vouch for them.
+        off = [str(t) for t in c.get("tests_off_release_line") or []]
+        names = [m.group(1) if m else None for m in (_ABSENT_TEST.match(str(x)) for x in tp
+                                                      if not str(x).startswith(_OFF_LINE_PREFIX))]
+        names += off if any(str(x).startswith(_OFF_LINE_PREFIX) for x in tp) else []
+        if not tp or not names or not all(n and n in own and n in trusted_files for n in names):
             return False
-        static = test_problems(Path(tooling_repo), str(tooling_sha), [m.group(1) for m in ms], skip_markers(policy),
+        static = test_problems(Path(tooling_repo), str(tooling_sha), names, skip_markers(policy),
                                assertion_re(policy))
         if static:
             probs.append(("ci", f"trusted-ci: capability {name} tooling tests cannot vouch: {static}"))
