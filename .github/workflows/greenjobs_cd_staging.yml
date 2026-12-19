@@ -570,6 +570,17 @@ jobs:
             [ -n "$NONSTAFF_SESSION" ] && printf '%s\n' "$NONSTAFF_SESSION" > "$SRC/nonstaff"
             true )
           unset STAFF_SESSION NONSTAFF_SESSION
+          # no secret -> the sealed single-use R2 handoff (ops/session_handoff_r2.py; cloud sessions cannot write
+          # GitHub secrets): decrypt + 2 h expiry check, 0600 file, object deleted. Missing/expired/bad = no file = BLOCKED.
+          for role in staff nonstaff; do
+            [ -f "$SRC/$role" ] && continue
+            if python _gate/execution/gtm_client_workflows/greenjobs_redesign/ops/session_handoff_r2.py fetch \
+                 --role "$role" --out "$SRC/$role"; then
+              v="$(cat "$SRC/$role")"; echo "::add-mask::$v"; unset v
+            else
+              rm -f "$SRC/$role"; echo "::notice::no $role session (secret or R2): its identity cases report BLOCKED"
+            fi
+          done
           stage_sessions() {
             unset GJ_MATRIX_STAFF_SESSION_FILE GJ_MATRIX_NONSTAFF_SESSION_FILE
             ( umask 077

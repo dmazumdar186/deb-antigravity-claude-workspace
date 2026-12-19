@@ -6,7 +6,10 @@ description: The operator signs in (a real browser through Cloudflare Access, dr
   the browser to a 0600 temp file to `gh secret set --env staging-gj` on stdin (never argv, never printed), then the
   temp dir is removed. Optionally dispatches greenjobs_cd_staging.yml at once (sessions live <= 2 h).
 inputs: --role staff|nonstaff|both (default both), --repo OWNER/NAME, --execute (default: --check, prints the plan,
-  signs nothing in, sets nothing), --dispatch SHA --baseline BASELINE_SHA (optional, needs --execute).
+  signs nothing in, sets nothing), --dispatch SHA --baseline BASELINE_SHA (optional, needs --execute),
+  --code-file PATH (cloud sessions: poll PATH for the emailed code instead of the hidden prompt; read once, deleted),
+  --sink gh|r2 (default gh; r2 = sealed single-use object in the staging bucket via ops/session_handoff_r2.py, for
+  sessions whose proxy refuses the GitHub secrets API).
   Staff identity: debanjan@prodcraft.fyi via the GreenJobs email code (mode idp). Non-staff identity:
   debolshop@gmail.com via Access One-time PIN (mode pin); refused if it appears on any STAFF_EMAILS or staff list.
 outputs: secrets GREENJOBS_STAGING_GJ_STAFF_SESSION / GREENJOBS_STAGING_GJ_NONSTAFF_SESSION in environment
@@ -27,6 +30,9 @@ import tempfile
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import session_handoff_r2 as H  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
 PROOF = HERE / "staff_signin_proof.mjs"
@@ -39,6 +45,23 @@ ROLES = {
 }
 SESSION_RE = re.compile(r"^[A-Za-z0-9._-]{20,8192}$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+CODE_RE = re.compile(r"[A-Za-z0-9-]{4,16}")
+CODE_WAIT_S = 10 * 60
+
+
+def read_code_file(path: Path, timeout: float = CODE_WAIT_S, poll: float = 2.0) -> str:
+    """Wait for path, read it once, delete it. Returns "" on timeout. The code is never printed."""
+    end = time.monotonic() + timeout
+    while True:
+        if path.is_file() and path.stat().st_size > 0:
+            try:
+                code = path.read_text(encoding="utf-8").strip()
+            finally:
+                path.unlink(missing_ok=True)
+            return code
+        if time.monotonic() >= end:
+            return ""
+        time.sleep(poll)
 
 
 def staff_lists() -> set[str]:
@@ -63,10 +86,11 @@ def guard_nonstaff(staff: set[str]) -> str | None:
     )
 
 
-def mint(role: str, repo: str, execute: bool) -> int:
+def mint(role: str, repo: str, execute: bool, code_in: Path | None = None, sink: str = "gh") -> int:
     email, mode, secret = ROLES[role]
     print(
-        f"[{role}] sign in as {email} (mode {mode}) -> secret {secret} in environment {ENVIRONMENT} of {repo}"
+        f"[{role}] sign in as {email} (mode {mode}) -> "
+        + (f"R2 {H.object_key(role)} (sealed, single use)" if sink == "r2" else f"secret {secret} in environment {ENVIRONMENT} of {repo}")
     )
     if not execute:
         print(f"[{role}] --check: nothing signed in, nothing set")
@@ -95,10 +119,14 @@ def mint(role: str, repo: str, execute: bool) -> int:
             cwd=str(HERE),
         )
         print(f"[{role}] a browser is signing in; a code is being mailed to {email}.")
-        code = getpass.getpass(
-            f"[{role}] type the emailed sign-in code (hidden): "
-        ).strip()
-        if not re.fullmatch(r"[A-Za-z0-9-]{4,16}", code):
+        if code_in is not None:
+            print(f"[{role}] waiting for the emailed code in {code_in} (read once, then deleted)")
+            code = read_code_file(code_in)
+        else:
+            code = getpass.getpass(
+                f"[{role}] type the emailed sign-in code (hidden): "
+            ).strip()
+        if not CODE_RE.fullmatch(code):
             proc.terminate()
             try:
                 proc.wait(timeout=30)
@@ -131,6 +159,14 @@ def mint(role: str, repo: str, execute: bool) -> int:
             )
             return 1
         del value
+        if sink == "r2":
+            try:
+                exp = H.upload(session_file, role)
+            except H.HandoffError as e:
+                print(f"[{role}] R2 handoff failed: {e}; nothing set", file=sys.stderr)
+                return 1
+            print(f"[{role}] sealed session in R2 until {time.strftime('%H:%M:%S', time.localtime(exp))} (dispatch the CD run now)")
+            return 0
         with session_file.open(
             "rb"
         ) as fh:  # value on stdin only: never on argv, never printed
@@ -182,6 +218,8 @@ def main(argv=None) -> int:
         default="",
         help="40-hex lkg sha for the dispatch (required with --dispatch)",
     )
+    ap.add_argument("--code-file", default="", help="poll this file for the emailed code (read once, deleted)")
+    ap.add_argument("--sink", choices=("gh", "r2"), default="gh", help="gh secret (default) or sealed R2 object")
     a = ap.parse_args(argv)
     if a.dispatch and not (SHA_RE.match(a.dispatch) and SHA_RE.match(a.baseline)):
         print(
@@ -193,14 +231,22 @@ def main(argv=None) -> int:
     if err:
         print(err, file=sys.stderr)
         return 2
-    if a.execute and (shutil.which("gh") is None or shutil.which("node") is None):
+    if a.execute and a.sink == "r2":
+        try:
+            H.key_secret(), H.cf_env()
+        except H.HandoffError as e:
+            print(f"refused: {e}", file=sys.stderr)
+            return 2
+    need = ("node",) if a.sink == "r2" and not a.dispatch else ("gh", "node")
+    if a.execute and any(shutil.which(n) is None for n in need):
         print(
             "refused: gh and node are required (gh auth login first)", file=sys.stderr
         )
         return 2
     roles = ["staff", "nonstaff"] if a.role == "both" else [a.role]
     for role in roles:
-        if mint(role, a.repo, a.execute):
+        cf = Path(a.code_file).resolve() if a.code_file else None
+        if mint(role, a.repo, a.execute, cf, a.sink):
             return 1
     if a.dispatch:
         cmd = [
