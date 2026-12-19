@@ -73,6 +73,12 @@ DELIVERABLE_CHECKS = (
     "board_logo",
 )
 PASS, FAIL, BLOCKED, NA = "PASS", "FAIL", "BLOCKED", "N/A"
+# Operator exception (Debanjan, 19 Dec: "Release the 7 changes without the sign-in tests ... But only and only after
+# successful production release" the sign-in work follows). Set per run via the cd-staging `identity_exception` input.
+# It applies ONLY to the 2 identity checks, ONLY when their session file is absent (a provided session still runs and
+# can FAIL/BLOCK), never reads as PASS, and is listed in the report's `exceptions`.
+EXCEPTED = "EXCEPTED"
+IDENTITY_EXCEPTION_VAR = "GJ_RELEASE_IDENTITY_EXCEPTION"
 
 # Allowlist (audit 19 Dec): the ONLY non-blocking maintenance problem is an out-of-scope acceptance case that failed
 # and is not COVERED_BY_TEST (release_count_gate.py `[failed] <cid> <status> and not COVERED_BY_TEST: ...`). Every
@@ -413,7 +419,14 @@ def identity_checks(env_name: str, env: dict, environ=None) -> dict:
     out = {}
     for role, name in (("staff", "staff_200"), ("nonstaff", "nonstaff_403")):
         if role not in ident:
-            out[name] = res(BLOCKED, f"{ms.SESSION_VARS[role]} not provided")
+            reason = str((environ if environ is not None else os.environ).get(IDENTITY_EXCEPTION_VAR, "")).strip()
+            if reason:
+                out[name] = res(
+                    EXCEPTED,
+                    f"NOT RUN: {ms.SESSION_VARS[role]} not provided; operator exception: {reason[:300]}",
+                )
+            else:
+                out[name] = res(BLOCKED, f"{ms.SESSION_VARS[role]} not provided")
             continue
         board = env["board_urls"]["uk"].rstrip("/")
         ctx = ms.Ctx(
@@ -530,8 +543,11 @@ def run(
         c["status"] for c in floor.values()
     ]
     counts = {
-        s: statuses.count(s) for s in (PASS, FAIL, BLOCKED, NA) if statuses.count(s)
+        s: statuses.count(s) for s in (PASS, FAIL, BLOCKED, NA, EXCEPTED) if statuses.count(s)
     }
+    exceptions = [
+        {"check": k, "detail": v["detail"]} for k, v in floor.items() if v["status"] == EXCEPTED
+    ]
     return {
         "gate": "greenjobs_release_scope",
         "sha": sha,
@@ -541,6 +557,7 @@ def run(
         "hosts": per_host,
         "deliverables": deliverables,
         "regression_floor": floor,
+        "exceptions": exceptions,
         "generated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
@@ -637,6 +654,9 @@ def _cli(argv=None) -> int:
         )
         for w in why:
             print(f"::error::{w}")
+        rel = load(a.release)
+        for x in (rel or {}).get("exceptions", []) if isinstance(rel, dict) else []:
+            print(f"::warning::[EXCEPTED, not run] {x.get('check')}: {x.get('detail')}")
         print("release-scope judge:", "PASS" if ok else f"FAIL ({len(why)} blocking)")
         return 0 if ok else 1
     env = load_env(a.env)

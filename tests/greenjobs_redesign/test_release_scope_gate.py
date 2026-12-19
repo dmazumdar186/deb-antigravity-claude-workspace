@@ -370,3 +370,28 @@ def test_cli_judge_exit_codes(tmp_path):
         g._cli(["judge", "--release", str(r), "--maintenance", str(m), "--sha", "abc"])
         == 2
     )
+
+
+def test_operator_identity_exception_is_excepted_never_pass_and_only_without_a_session():
+    out = g.identity_checks("staging-gj", STG, environ={g.IDENTITY_EXCEPTION_VAR: "operator 19 Dec"})
+    assert {v["status"] for v in out.values()} == {g.EXCEPTED}
+    assert all("NOT RUN" in v["detail"] and "operator 19 Dec" in v["detail"] for v in out.values())
+    assert g.overall([g.PASS, g.EXCEPTED]) == g.PASS
+    assert g.overall([g.EXCEPTED, g.BLOCKED]) == g.BLOCKED
+    assert g.overall([g.EXCEPTED, g.FAIL]) == g.FAIL
+    blank = g.identity_checks("staging-gj", STG, environ={g.IDENTITY_EXCEPTION_VAR: "  "})
+    assert {v["status"] for v in blank.values()} == {g.BLOCKED}
+    prod = g.identity_checks("production", g.load_env("production"), environ={g.IDENTITY_EXCEPTION_VAR: "x"})
+    assert {v["status"] for v in prod.values()} == {g.NA}
+
+
+def test_identity_exception_does_not_mask_a_provided_session(monkeypatch):
+    import matrix_signin as ms
+
+    def ident(self, role, fresh=False):
+        raise ms.Blocked("expired")
+
+    monkeypatch.setattr(ms.Ctx, "identity", ident)
+    monkeypatch.setattr(ms, "load_session_inputs", lambda environ=None: {"staff": 1, "nonstaff": 1})
+    out = g.identity_checks("staging-gj", STG, environ={g.IDENTITY_EXCEPTION_VAR: "operator 19 Dec"})
+    assert {v["status"] for v in out.values()} == {g.BLOCKED}
