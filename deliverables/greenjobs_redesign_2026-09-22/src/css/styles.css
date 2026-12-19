@@ -1079,3 +1079,7 @@ details.tbl summary,.sits__table summary{min-height:44px;min-width:44px}
 .tag.tag--feat{border-color:transparent;background:var(--accent);color:var(--accent-fg)}
 .row--feat,.role--feat{border-color:var(--accent)}
 .note--dfy a{padding:12px 2px}
+/* 19 Dec 2026 release fix: the scrolling filter rail must not shrink its items (the larger H22 hint text overlapped
+   "Closing date"); the longer verbatim B Corp note fits two lines at >=1024px in a wider trust block. */
+.rail>*{flex-shrink:0}
+@media (min-width:1024px){.hero__trust{max-width:780px}}
