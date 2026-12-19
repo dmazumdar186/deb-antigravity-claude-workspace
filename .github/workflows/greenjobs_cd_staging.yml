@@ -533,22 +533,20 @@ jobs:
           name: greenjobs-trusted-ci-${{ github.event.workflow_run.head_sha || inputs.sha }}
           path: .tmp/trusted_ci
 
-      - name: Stage the Access session files for the sign-in matrix (staff + non-staff; values never echoed)
+      - name: Check the Access session secrets for the sign-in matrix (staff + non-staff; values never echoed)
         if: steps.deploy.outcome == 'success'
         env:
           STAFF_SESSION: ${{ secrets.GREENJOBS_STAGING_GJ_STAFF_SESSION }}
           NONSTAFF_SESSION: ${{ secrets.GREENJOBS_STAGING_GJ_NONSTAFF_SESSION }}
         run: |
-          umask 077
-          # minted by ops/staff_signin_proof.mjs --session-out; matrix_signin.py checks aud/issuer/expiry and wipes them
-          if [ -n "$STAFF_SESSION" ]; then
-            printf '%s\n' "$STAFF_SESSION" > "$RUNNER_TEMP/gj_staff_session"
-            echo "GJ_MATRIX_STAFF_SESSION_FILE=$RUNNER_TEMP/gj_staff_session" >> "$GITHUB_ENV"
-          else echo "::notice::no staff session secret: staff sign-in cases report needs-identity"; fi
-          if [ -n "$NONSTAFF_SESSION" ]; then
-            printf '%s\n' "$NONSTAFF_SESSION" > "$RUNNER_TEMP/gj_nonstaff_session"
-            echo "GJ_MATRIX_NONSTAFF_SESSION_FILE=$RUNNER_TEMP/gj_nonstaff_session" >> "$GITHUB_ENV"
-          else echo "::notice::no non-staff session secret: J1-SIGNIN-012 reports needs-identity"; fi
+          # optional: minted on the operator's machine by ops/mint_staging_sessions.py straight into these environment
+          # secrets (directives/gtm_client_workflows/mint_staging_sessions.md). Absent = identity cases stay BLOCKED.
+          # Masked again here (secrets are masked already) so a derived echo can never print them.
+          [ -n "$STAFF_SESSION" ] && echo "::add-mask::$STAFF_SESSION"
+          [ -n "$NONSTAFF_SESSION" ] && echo "::add-mask::$NONSTAFF_SESSION"
+          [ -n "$STAFF_SESSION" ] || echo "::notice::no staff session secret: staff identity cases report BLOCKED (needs-identity)"
+          [ -n "$NONSTAFF_SESSION" ] || echo "::notice::no non-staff session secret: J1-SIGNIN-012 reports BLOCKED (needs-identity)"
+          exit 0
 
       - name: Run the 97-case matrix on staging (every implemented runner) and build the staging evidence
         id: evidence
@@ -558,11 +556,39 @@ jobs:
           # maintenance gate (deploy/release_impact.json): a workflow_run has no baseline input, so it fails closed
           BASELINE: ${{ inputs.baseline_sha }}
           GH_TOKEN: ${{ github.token }}
+          STAFF_SESSION: ${{ secrets.GREENJOBS_STAGING_GJ_STAFF_SESSION }}
+          NONSTAFF_SESSION: ${{ secrets.GREENJOBS_STAGING_GJ_NONSTAFF_SESSION }}
         run: |
           M=_gate/execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py
+          # each matrix_signin invocation wipes its session files when it ends, so they are re-staged (0600, RUNNER_TEMP,
+          # never echoed) before each invocation that uses them; live_signin runs LAST and is marked --session-final so
+          # the staff sign-out case (J1-SIGNIN-007) runs after every other identity case. No secret = no file = BLOCKED.
+          # The secrets are written ONCE to a 0700 stash, then unset, so no matrix_run.py child inherits them.
+          SRC="$RUNNER_TEMP/gj_session_src"
+          ( umask 077; mkdir -p "$SRC"
+            [ -n "$STAFF_SESSION" ] && printf '%s\n' "$STAFF_SESSION" > "$SRC/staff"
+            [ -n "$NONSTAFF_SESSION" ] && printf '%s\n' "$NONSTAFF_SESSION" > "$SRC/nonstaff"
+            true )
+          unset STAFF_SESSION NONSTAFF_SESSION
+          stage_sessions() {
+            unset GJ_MATRIX_STAFF_SESSION_FILE GJ_MATRIX_NONSTAFF_SESSION_FILE
+            ( umask 077
+              [ -f "$SRC/staff" ] && cp "$SRC/staff" "$RUNNER_TEMP/gj_staff_session"
+              [ -f "$SRC/nonstaff" ] && cp "$SRC/nonstaff" "$RUNNER_TEMP/gj_nonstaff_session"
+              true )
+            [ -f "$SRC/staff" ] && export GJ_MATRIX_STAFF_SESSION_FILE="$RUNNER_TEMP/gj_staff_session"
+            [ -f "$SRC/nonstaff" ] && export GJ_MATRIX_NONSTAFF_SESSION_FILE="$RUNNER_TEMP/gj_nonstaff_session"
+            true
+          }
           files=()
-          for needs in live_ro live_signin ci live_write staging_write; do
-            python "$M" --env "$STAGE_ENV" --needs "$needs" --run-id "$RUN_ID" --out "$LEDGER/matrix_$needs" \
+          for needs in live_ro ci live_write staging_write live_signin; do
+            extra=()
+            case "$needs" in
+              staging_write) stage_sessions ;;
+              live_signin) stage_sessions; extra=(--session-final) ;;
+              *) unset GJ_MATRIX_STAFF_SESSION_FILE GJ_MATRIX_NONSTAFF_SESSION_FILE ;;
+            esac
+            python "$M" --env "$STAGE_ENV" --needs "$needs" --run-id "$RUN_ID" --out "$LEDGER/matrix_$needs" "${extra[@]}" \
               || echo "::warning::matrix $needs had failures (judged by the promote gate)"
             [ -f "$LEDGER/matrix_$needs.json" ] && files+=(--matrix "$LEDGER/matrix_$needs.json")
           done
@@ -619,6 +645,10 @@ jobs:
           [ -f "$LEDGER/deploy_record.json" ] || { echo "no deploy record to push"; exit 0; }
           names=(deploy_record.json); [ -f "$LEDGER/smoke.json" ] && names+=(smoke.json)
           python "$GJ/release_ledger_r2.py" push --env "$STAGE_ENV" --sha "$SHA" --local-dir "$LEDGER" --names "${names[@]}" --execute
+
+      - name: Remove the Access session files (job end, whatever happened)
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/gj_staff_session" "$RUNNER_TEMP/gj_nonstaff_session" "$RUNNER_TEMP/gj_session_src"
 
       - name: Release the R2 deploy lock
         if: always()
