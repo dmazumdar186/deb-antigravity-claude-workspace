@@ -2366,13 +2366,26 @@ def _with_ent(ctx, rec, seed: str, cols: dict, fn) -> None:
             return
         fn(s, emp_id)
     finally:
-        b = _put_ent(ctx, emp_id, {k: orig.get(k) for k in cols}, f"{seed}-restore")
-        rec.check("clean-up: the employer's entitlements are put back", b.status == 200, f"HTTP {b.status}")
+        # Never raises: an exception here (a failed staff read inside _put_ent) would replace the case's own outcome
+        # and record no clean-up check; it is recorded as a failed clean-up instead, which finish() names first.
+        try:
+            b = _put_ent(ctx, emp_id, {k: orig.get(k) for k in cols}, f"{seed}-restore")
+            ok, detail = b.status == 200, f"HTTP {b.status}"
+        except Exception as e:  # noqa: BLE001 - recorded as a failed check with its type
+            ok, detail = False, f"restore raised {type(e).__name__}: {mr.short(e, 120)}"
+        rec.check("clean-up: the employer's entitlements are put back", ok, detail)
+        if not ok:
+            rec.notes.append(f"CLEAN-UP FAILED: employer {emp_id} entitlements {cols} may not be restored to {orig}; "
+                             "put them back by hand on staging")
 
 
 def _emp_post(ctx, s: dict, emp_id: str, cid: str, seed: str) -> tuple[Resp, str | None]:
     r = _emp(ctx, s, "POST", "/api/employer/jobs", {**_job_body(ctx, cid), "employer_id": emp_id}, seed)
-    return r, (str((r.json() or {}).get("id") or "") or None) if r.status in (200, 201) else None
+    jid = (str((r.json() or {}).get("id") or "") or None) if r.status in (200, 201) else None
+    if r.status in (200, 201) and not jid:  # a job may exist that no one can name, so no one would close it: loud
+        raise Failed(f"CLEAN-UP FAILED: POST /api/employer/jobs answered HTTP {r.status} with no job id; a synthetic "
+                     f"job ({cid}/{seed}) may be open on staging; close it by hand")
+    return r, jid
 
 
 def _emp_close(ctx, rec, s: dict, jid: str | None, seed: str) -> None:
@@ -2383,14 +2396,13 @@ def _emp_close(ctx, rec, s: dict, jid: str | None, seed: str) -> None:
         try:
             c = _emp(ctx, s, "POST", f"/api/employer/jobs/{_jp(jid)}/close", {}, f"{seed}-close")
             got = f"close HTTP {c.status}"
-            lst = ctx.net.call(
-                "GET", f"{ctx.board}/api/employer/jobs?limit=50", {"Accept": "application/json", "Cookie": s["cookie"]}
-            )
-            rows = (lst.json() or {}).get("jobs", []) if lst.status == 200 else []
-            mine = [j for j in rows if str(j.get("id")) == str(jid)]
-            state = mine[0].get("status") if mine else None
+            # Read back over EVERY page (audit 18 Dec: page 1 alone misses a closed job further down the list).
+            jobs, why = _job_list(ctx, s)
+            row = (jobs or {}).get(str(jid))
+            state = row.get("status") if row else None
             ok = c.status in (200, 201, 409) and state == "closed"
-            detail = f"{what}: {got}; read-back list HTTP {lst.status}, status {state or 'not found'}"
+            seen = f"read-back list unreadable ({why})" if jobs is None else f"read-back all pages, status {state or 'not found'}"
+            detail = f"{what}: {got}; {seen}"
         except Exception as e:  # noqa: BLE001 - recorded as a failed check with its type, never swallowed silently
             ok, detail = False, f"{what}: close attempt raised {type(e).__name__}: {mr.short(e, 120)}"
         rec.check("clean-up: job closed", ok, detail)
@@ -2415,38 +2427,93 @@ def _refused(ctx, rec, s: dict, emp_id: str, cid: str, seed: str, what: str) -> 
 NO_CREDIT_STATUS, NO_CREDIT_CODE = 409, "no_job_credits"  # employer.js createJob: json({error:'no_job_credits'}, 409)
 
 
-def _job_ids(ctx, s: dict) -> tuple[list | None, object]:
-    r = _emp(ctx, s, "GET", "/api/employer/jobs?limit=50")
-    j = r.json() if r.status == 200 else None
-    if not isinstance(j, dict) or not isinstance(j.get("jobs"), list):
-        return None, None
-    return sorted(str(x.get("id")) for x in j["jobs"]), j.get("total")
+JOB_PAGE, JOB_PAGES_MAX = 50, 40  # GET /api/employer/jobs pages (employer.js listOwn); ceiling 2,000 jobs
 
 
-def _no_credit_refused(ctx, rec, s: dict, emp_id: str, cid: str, seed: str, what: str) -> Resp:
-    """A publish at 0 job credits: exactly HTTP 409 {error: no_job_credits}, no job created (the employer's job list
-    is the same before and after) and the credit balance unchanged."""
-    jobs0, bal0 = _job_ids(ctx, s), _credits(ctx, s)
-    r = _emp(ctx, s, "POST", "/api/employer/jobs", {**_job_body(ctx, cid), "employer_id": emp_id}, seed)
-    j, jobs1 = {}, (None, None)
-    try:  # a refusal that wrongly created a job is still closed if a read-back below raises
+def _job_list(ctx, s: dict) -> tuple[dict | None, str]:
+    """Every job of the signed-in employer, all pages ({id: row}, ''), or (None, why) when the list cannot be read
+    completely. An unreadable, short-circuited or inconsistent list is never treated as empty. listOwn pages with
+    ?limit=&offset= and answers {next_offset, offset, limit, jobs}: next_offset is null on the last page."""
+    rows, offset = {}, 0
+    for _ in range(JOB_PAGES_MAX):
+        where = f"job list page at offset {offset}"
+        try:
+            r = _emp(ctx, s, "GET", f"/api/employer/jobs?limit={JOB_PAGE}&offset={offset}")
+        except Exception as e:  # noqa: BLE001 - an unreadable page makes the whole list unreadable
+            return None, f"{where} raised {type(e).__name__}: {mr.short(e, 80)}"
+        j = r.json() if r.status == 200 else None
+        if not isinstance(j, dict) or not isinstance(j.get("jobs"), list) or "next_offset" not in j:
+            return None, f"{where} answered HTTP {r.status} without a job page"
+        page, nxt = j["jobs"], j["next_offset"]
+        if j.get("offset") != offset or len(page) > JOB_PAGE or (nxt is not None and (nxt != offset + JOB_PAGE or len(page) != JOB_PAGE)):
+            return None, f"{where} is inconsistent (offset {j.get('offset')!r}, {len(page)} rows, next_offset {nxt!r})"
+        for x in page:
+            jid = str(x.get("id") or "") if isinstance(x, dict) else ""
+            if not jid or jid in rows:
+                return None, f"{where} has a row without an id or an id already on an earlier page"
+            rows[jid] = x
+        if nxt is None:
+            return rows, ""
+        offset = nxt
+    return None, f"job list longer than the {JOB_PAGES_MAX * JOB_PAGE}-job ceiling; not read completely"
+
+
+def _no_credit_refused(ctx, rec, s: dict, emp_id: str, cid: str, seed: str, what: str) -> Resp | None:
+    """A publish at 0 job credits: exactly HTTP 409 {error: no_job_credits}, no job created (the employer's complete
+    job list is the same before and after) and the credit balance unchanged.
+
+    Fails closed: no POST is sent unless the complete job list (every page) and a balance of exactly 0 were read
+    first. The post carries a title unique to this run, case and leg; clean-up closes only a job that is absent from
+    that baseline AND is either the id the POST answered or carries that exact title. Any other new job is reported,
+    never closed, and every close is proven by read-back (_emp_close)."""
+    base, why0 = _job_list(ctx, s)
+    bal0 = _credits(ctx, s)
+    if base is None:
+        rec.check(f"{what}: precondition: the employer's complete job list is read before the post", False, why0)
+        raise Failed(f"{what}: job list baseline unreadable ({why0}); the zero-credit post was not sent")
+    if bal0 != 0:
+        rec.check(f"{what}: precondition: job_credits is 0 before the post", False, f"job_credits={bal0!r}")
+        raise Failed(f"{what}: job_credits is {bal0!r}, not 0; the zero-credit post was not sent")
+    tag = f"[{ctx.run_id}] matrix {cid} {seed}"
+    r, j, after, why1 = None, {}, None, "not read (the post or a read-back raised)"
+    try:  # a refusal that wrongly created a job is still handled if the post or a read-back below raises
+        r = _emp(ctx, s, "POST", "/api/employer/jobs", {**_job_body(ctx, cid), "title": tag, "employer_id": emp_id}, seed)
         j = r.json()
         j = j if isinstance(j, dict) else {}
         detail = f"HTTP {r.status} {mr.short(r.text, 80)}"
         rec.check(f"{what}: refusal is exactly HTTP {NO_CREDIT_STATUS}", r.status == NO_CREDIT_STATUS, detail)
         rec.check(f"{what}: error code is {NO_CREDIT_CODE}", j.get("error") == NO_CREDIT_CODE, detail)
-        jobs1, bal1 = _job_ids(ctx, s), _credits(ctx, s)
+        after, why1 = _job_list(ctx, s)
+        bal1 = _credits(ctx, s)
         rec.check(
             f"{what}: no job is created (response carries no job id; the employer's job list is unchanged)",
-            not j.get("id") and jobs0[0] is not None and jobs0 == jobs1,
-            f"job list before={len(jobs0[0]) if jobs0[0] is not None else 'unreadable'} "
-            f"after={len(jobs1[0]) if jobs1[0] is not None else 'unreadable'}, total {jobs0[1]!r} -> {jobs1[1]!r}",
+            not j.get("id") and after is not None and sorted(after) == sorted(base),
+            f"job list before={len(base)} after={len(after) if after is not None else 'unreadable (' + why1 + ')'}",
         )
         rec.check(f"{what}: credit balance unchanged", bal0 == 0 and bal1 == 0, f"job_credits before={bal0!r} after={bal1!r}")
     finally:
-        new = sorted(set(jobs1[0] or []) - set(jobs0[0] or []))
-        _emp_close(ctx, rec, s, str(j.get("id") or "") or (new[0] if new else None), seed)
+        _close_own_new(ctx, rec, s, base, after, why1, str(j.get("id") or "") or None, tag, seed)
     return r
+
+
+def _close_own_new(ctx, rec, s: dict, base: dict, after: dict | None, why: str, rid: str | None, tag: str, seed: str) -> None:
+    """Close each job this run's zero-credit post verifiably created; report every other new job without closing it."""
+    new = sorted(set(after or {}) - set(base))
+    cands = sorted(set(new) | ({rid} if rid else set()))
+    mine = [i for i in cands if i not in base and (i == rid or str((after or {}).get(i, {}).get("title")) == tag)]
+    other = [i for i in cands if i not in mine]
+    for i in mine:
+        _emp_close(ctx, rec, s, i, seed)
+    if other:
+        rec.check(
+            "clean-up: unexpected job(s) not proven to be this run's were left untouched",
+            False,
+            f"{', '.join(other)}: not in the post response and not titled {tag!r}, or already there before the post",
+        )
+        rec.notes.append(f"CLEAN-UP FAILED: job(s) {', '.join(other)} appeared or were named around the {seed} post; "
+                         "not closed because they are not provably this run's; check them by hand on staging")
+    if after is None:
+        rec.check("clean-up: the job list is read after the post", False, f"{why}; any job created without an id is unknown")
 
 
 def w_jobs_001(ctx, rec):
