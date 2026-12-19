@@ -304,8 +304,11 @@ export function createMailer({ transport } = {}) {
     /** Returns {status: 'dry_run'|'sent'|'failed', reason?}. kind: 'application' (deliverApplication) | 'other'
      *  (sign-in links and every other transactional mail): picks the budget line (mailLimit). */
     async deliver(env, db, payload, { idempotencyKey, now, kind = 'other' }) {
-      const lane = !isLive(env) && kind !== 'application' && allowlistLaneOn(env, payload);
-      if (!isLive(env) && !lane) return { status: 'dry_run' };
+      // Applications never take the allow-list lane: their dry-run guard stays exactly as the requeue assumes.
+      if (kind === 'application' || !allowlistLaneOn(env, payload)) {
+        if (!isLive(env)) return { status: 'dry_run' };
+      }
+      const lane = !isLive(env);
       const refused = refusedRecipients(env, payload);
       if (refused.length) {
         try {
