@@ -34,6 +34,11 @@ on:
         required: false
         default: ""
         type: string
+      identity_exception:
+        description: "Empty = none. Else the operator's recorded reason to release without the 2 sign-in identity checks when no session is provided: they report EXCEPTED (not run), never PASS"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -558,6 +563,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           STAFF_SESSION: ${{ secrets.GREENJOBS_STAGING_GJ_STAFF_SESSION }}
           NONSTAFF_SESSION: ${{ secrets.GREENJOBS_STAGING_GJ_NONSTAFF_SESSION }}
+          GJ_RELEASE_IDENTITY_EXCEPTION: ${{ inputs.identity_exception }}
         run: |
           M=_gate/execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py
           # each matrix_signin invocation wipes its session files when it ends, so they are re-staged (0600, RUNNER_TEMP,
