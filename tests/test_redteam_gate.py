@@ -2867,3 +2867,25 @@ def test_large_data_zip_is_not_a_script(tmp_path):
     assert g._read_limited(Path(data), "d") is None
     with pytest.raises(g.ScanLimit):
         g._read_limited(Path(runnable), "r")
+
+
+def test_gate_sources_are_data_not_exec(tmp_path, state, capsys):
+    """ground/sha/record read --draft/--sources/--verdicts/--brief as data; running the same
+    file, or a gate subcommand outside the read set, is still scanned."""
+    src = tmp_path / "diff.txt"
+    src.write_text("await resend.emails.se" "nd({to})\n", encoding="utf-8")
+    g = "python3 execution/infrastructure/redteam_gate.py"
+    for sub in ("ground", "sha", "record"):
+        assert _bash(f"{g} {sub} --draft {src} --sources {src} --json", capsys, cwd=ROOT) is None
+    assert _bash(f"{g} ground --draft={src} --sources={src}", capsys, cwd=ROOT) is None
+    assert _deny_reason(_bash(f"python3 {src}", capsys, cwd=ROOT))
+    assert _deny_reason(_bash(f"{g} ground --draft {src} && sh {src}", capsys, cwd=ROOT))
+    assert _deny_reason(_bash(f"{g} waive {src}", capsys, cwd=ROOT))
+
+
+def test_gate_lookalike_not_exempt(tmp_path, state, capsys):
+    src = tmp_path / "diff.txt"
+    src.write_text("await resend.emails.se" "nd({to})\n", encoding="utf-8")
+    fake = tmp_path / "redteam_gate.py"
+    fake.write_text("import sys\n", encoding="utf-8")
+    assert _deny_reason(_bash(f"python3 {fake} ground --draft {src}", capsys, cwd=ROOT))

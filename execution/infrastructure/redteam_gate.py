@@ -3976,6 +3976,47 @@ def _shell_children_hit(p: Path, cwd: Path) -> str | None:
     return None
 
 
+_GATE_READ_SUBS = {"ground", "sha", "record"}
+_GATE_DATA_FLAGS = {"--draft", "--sources", "--verdicts", "--brief"}
+
+
+def _gate_reader_argv(argv: list[str]) -> str | None:
+    """`python3 .../redteam_gate.py ground|sha|record --draft D --sources S...`: the gate only
+    reads D/S/V as data, so drop those file args from the exec scan. The interpreter, the
+    gate script itself and every other arg stay (returned joined). None = not this shape.
+    """
+    import shlex
+
+    if len(argv) < 3 or not re.match(
+        r"python(3(\.\d+)?)?(\.exe)?$|py$", re.split(r"[/\\]", argv[0])[-1].lower()
+    ):
+        return None
+    if (
+        re.split(r"[/\\]", argv[1])[-1] != "redteam_gate.py"
+        or argv[2] not in _GATE_READ_SUBS
+    ):
+        return None
+    # Only this real gate file: a look-alike named redteam_gate.py could exec its "sources".
+    try:
+        here = Path(__file__).resolve()
+        bases = (Path.cwd(), Path(os.environ.get("CLAUDE_PROJECT_DIR") or "."))
+        if not any((b / argv[1]).resolve() == here for b in bases):
+            return None
+    except (OSError, ValueError):
+        return None
+    out: list[str] = argv[:3]
+    data = False
+    for a in argv[3:]:
+        if a.startswith("--"):
+            data = a.split("=", 1)[0] in _GATE_DATA_FLAGS
+            if not data:
+                out.append(a)
+            continue
+        if not data:
+            out.append(a)
+    return " ".join(shlex.quote(a) for a in out)
+
+
 def _non_reader_text(text: str) -> str:
     """Drop simple commands whose program only reads/names files (cat, grep, ls, diff …)
     unless the command pipes into a shell/interpreter: their file args are not executed."""
@@ -3989,7 +4030,13 @@ def _non_reader_text(text: str) -> str:
         except ValueError:
             keep.append(seg)
             continue
-        if argv and re.split(r"[/\\]", argv[0])[-1].lower() in _HOOK_READERS - {"pytest"}:
+        if argv and re.split(r"[/\\]", argv[0])[-1].lower() in _HOOK_READERS - {
+            "pytest"
+        }:
+            continue
+        gate = _gate_reader_argv(argv)
+        if gate is not None:
+            keep.append(gate)
             continue
         try:
             if _is_lookup(shlex.split(seg)):
