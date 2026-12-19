@@ -387,15 +387,50 @@ def quota_problems(vars_: dict[str, Any], name: str) -> list[str]:
     return []
 
 
+STAGING_NONSTAFF_TEST = "debolshop+gj@gmail.com"
+STAGING_LANE_ALLOWLIST = ("debanjan@prodcraft.fyi", STAGING_NONSTAFF_TEST)
+
+
 # src/mail.js refusedRecipients (2 Dec, kept from main at the 6 Dec merge): production never sets the guard
 def recipient_guard_problems(vars_: dict[str, Any], kind: str, name: str) -> list[str]:
     raw = str(vars_.get("MAIL_RECIPIENT_ALLOWLIST") or "").strip()
+    lane = str(vars_.get("MAIL_ALLOWLIST_LIVE") or "").strip() not in ("", "0")
     if kind == "production":
-        return [f"env.{name}.vars.MAIL_RECIPIENT_ALLOWLIST must be empty on production (members get their mail)"] if raw else []
-    live = "resend" in (vars_.get("MAIL_PROVIDER"), vars_.get("LIST_MAIL_PROVIDER"))
+        out = (
+            [
+                f"env.{name}.vars.MAIL_RECIPIENT_ALLOWLIST must be empty on production (members get their mail)"
+            ]
+            if raw
+            else []
+        )
+        return out + (
+            [f"env.{name}.vars.MAIL_ALLOWLIST_LIVE must be off on production"]
+            if lane
+            else []
+        )
+    live = "resend" in (
+        vars_.get("MAIL_PROVIDER"),
+        vars_.get("LIST_MAIL_PROVIDER"),
+        vars_.get("STAFF_IDP_MAIL_PROVIDER"),
+    )
     entries = [e.strip() for e in raw.split(",") if e.strip()]
-    if live and not entries:
-        return [f'env.{name}.vars.MAIL_RECIPIENT_ALLOWLIST must be set on staging while a mail provider is "resend"']
+    if (live or lane) and not entries:
+        return [
+            f'env.{name}.vars.MAIL_RECIPIENT_ALLOWLIST must be set on staging while a mail provider is "resend"'
+        ]
+    if lane:
+        # operator 19 Dec 2026: the staging lane may reach exactly these two inboxes, and the test member stays non-staff
+        if sorted(e.lower() for e in entries) != sorted(STAGING_LANE_ALLOWLIST):
+            return [
+                f"env.{name}.vars.MAIL_RECIPIENT_ALLOWLIST must be exactly {','.join(STAGING_LANE_ALLOWLIST)} while MAIL_ALLOWLIST_LIVE is on"
+            ]
+        staff = {
+            s.strip().lower() for s in str(vars_.get("STAFF_EMAILS") or "").split(",")
+        }
+        if STAGING_NONSTAFF_TEST in staff:
+            return [
+                f"env.{name}.vars.STAFF_EMAILS must never contain the non-staff test identity"
+            ]
     bad = [e for e in entries if not re.fullmatch(r"[^@\s,<>]+@[^@\s,<>]+\.[A-Za-z]{2,}", e)]
     return [f"env.{name}.vars.MAIL_RECIPIENT_ALLOWLIST has {len(bad)} entr(y/ies) that are not plain addresses"] if bad else []
 

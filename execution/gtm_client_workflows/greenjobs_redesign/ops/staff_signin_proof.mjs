@@ -6,6 +6,8 @@
 //   into --code-file (polled up to 9 minutes; the file is deleted once read). Mode idp also replays the same code and
 //   records that it is refused. Sends mail only by asking the sign-in page to, and only to --email.
 // inputs: --email ADDR --mode idp|pin|negative --out DIR --code-file PATH [--url URL] [--issuer URL] [--allow-staff]
+//   [--session-out FILE]: once /admin is reached, writes ONLY the board host's CF_Authorization cookie value to FILE
+//   (mode 0600, one line, never logged) for matrix_signin.py GJ_MATRIX_STAFF_SESSION_FILE / _NONSTAFF_SESSION_FILE.
 //   Without --allow-staff the only staff address accepted is debanjan@prodcraft.fyi (operator), so no other staff
 //   inbox ever gets a code from this script.
 // outputs: DIR/signin_<mode>.json (steps with page text, HTTP statuses, timings), DIR/<mode>_*.png screenshots;
@@ -99,6 +101,14 @@ try {
   await p.waitForTimeout(3000);
   log('admin', { url: p.url(), navigations: nav, text: await text(p), cookie_names: (await ctx.cookies()).map((c) => `${c.name}@${c.domain}`) });
   await shot(p, '3_admin');
+  if (args['session-out']) {
+    const host = new URL(URL0).hostname;
+    const c = (await ctx.cookies()).find((k) => k.name === 'CF_Authorization' && k.domain.replace(/^\./, '') === host);
+    if (!c) throw new Error('no CF_Authorization cookie for the board host');
+    fs.writeFileSync(args['session-out'], c.value + '\n', { mode: 0o600 });
+    fs.chmodSync(args['session-out'], 0o600);
+    log('session_out', { written: true });
+  }
   const api = await p.evaluate(async () => {
     const r = await fetch('/api/admin/jobs?limit=1', { credentials: 'include' }).catch(() => null);
     return r ? { status: r.status, body_start: (await r.text()).slice(0, 200) } : null;
