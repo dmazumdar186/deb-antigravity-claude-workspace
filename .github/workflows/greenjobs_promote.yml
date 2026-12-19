@@ -241,7 +241,15 @@ jobs:
           fi
           python "$GJ/release_count_gate.py" check-evidence --mode maintenance --evidence staging_evidence/staging_evidence.json \
             --sha "$SHA" --env "$STAGING_ENV" --evidence-dir "$LEDGER/gate" --payload-dir . \
-            --repo "$GITHUB_REPOSITORY" --run-prefix "cd-staging-$run_id-" --tooling-sha "$TOOLING_SHA" "${tci[@]}"
+            --repo "$GITHUB_REPOSITORY" --run-prefix "cd-staging-$run_id-" --tooling-sha "$TOOLING_SHA" "${tci[@]}" \
+            || echo "::warning::maintenance gate reported problems: judged by class with the release-scope gate below"
+          # release-scoped gate (operator 19 Dec) is the blocking verdict: the staging run's release-scope report must be
+          # PASS for this sha, and every provenance / integrity class of the maintenance report above still blocks
+          rel="staging_evidence/gate/release_scope_gate_${SHA:0:12}.json"
+          [ -f "$rel" ] || rel="$(ls staging_evidence/*/gate/release_scope_gate_${SHA:0:12}.json 2>/dev/null | head -1)"
+          python _gate/execution/gtm_client_workflows/greenjobs_redesign/release_scope_gate.py judge --sha "$SHA" \
+            --release "${rel:-missing}" --maintenance "$LEDGER/gate/staging_evidence_maintenance_gate_${SHA:0:12}.json" \
+            || { echo "::error::[release-scope] release-scoped gate not passed for $SHA: promote stopped"; exit 1; }
           # the staging run's pinned tooling is the tooling promoted with (evidence without one predates pinning: re-run staging)
           jq -e --arg t "$TOOLING_SHA" '.tooling_sha == $t' staging_evidence/staging_evidence.json >/dev/null \
             || { echo "::error::[provenance] staging evidence tooling_sha is not the pinned $TOOLING_SHA: promote stopped"; exit 1; }

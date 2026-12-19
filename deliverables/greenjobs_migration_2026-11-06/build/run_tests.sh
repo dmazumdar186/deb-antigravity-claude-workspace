@@ -84,7 +84,7 @@ node --no-warnings --test tests/greenjobs_redesign/ops/redirect_rules.test.mjs |
 
 echo "== 5/6 static boards + release pipeline: build + validator, sanitiser XSS port, Pages _redirects/_headers/robots, dashboard DOM, release + smoke client"
 "$PY" tests/greenjobs_redesign/test_build.py > .tmp/greenjobs_test_build.log 2>&1 && grep "Unit+Integration" .tmp/greenjobs_test_build.log || { tail -20 .tmp/greenjobs_test_build.log; fail=1; }
-"$PY" -m pytest -q tests/greenjobs_redesign/test_sanitise_xss.py tests/greenjobs_redesign/test_pages_files.py tests/greenjobs_redesign/smoke || fail=1
+"$PY" -m pytest -q tests/greenjobs_redesign/test_sanitise_xss.py tests/greenjobs_redesign/test_pages_files.py tests/greenjobs_redesign/test_release_scope_gate.py tests/greenjobs_redesign/smoke || fail=1
 node --no-warnings --test tests/greenjobs_redesign/dashboard_dom.test.mjs || fail=1
 # Quick match privacy (mandatory): a fresh build from src/ in headless Chromium; the CV text never leaves the device,
 # never reaches the URL, and the removed share link stays removed. Missing playwright fails in CI.

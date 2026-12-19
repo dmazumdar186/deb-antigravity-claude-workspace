@@ -582,7 +582,16 @@ jobs:
           python "$GJ/release_count_gate.py" check-evidence --mode maintenance --evidence "$LEDGER/staging_evidence.json" \
             --sha "$SHA" --env "$STAGE_ENV" --evidence-dir "$LEDGER/gate" --payload-dir . \
             --repo "$GITHUB_REPOSITORY" --run-prefix "$RUN_ID" --tooling-sha "$TOOLING_SHA" "${tci[@]}" || gate_rc=$?
-          [ "$gate_rc" = 0 ] || exit "$gate_rc"
+          # release-scoped gate (operator 19 Dec): the 7 deliverables on the 16 sector hosts + regression floor, read-only
+          # HTTP. It is the blocking verdict; the maintenance report above is kept and uploaded unchanged, and `judge`
+          # still blocks on every provenance / integrity class in it (only acceptance-case classes are reported).
+          RSG=_gate/execution/gtm_client_workflows/greenjobs_redesign/release_scope_gate.py
+          [ -f "$RSG" ] || { echo "::error::[missing] pinned tooling $TOOLING_SHA has no release_scope_gate.py"; exit 1; }
+          [ "$gate_rc" = 0 ] || echo "::warning::maintenance gate reported problems (rc $gate_rc): judged by class below"
+          python "$RSG" run --env "$STAGE_ENV" --sha "$SHA" --out "$LEDGER/gate/release_scope_gate_${SHA:0:12}.json" \
+            || echo "::warning::release-scope gate not PASS (judged next)"
+          python "$RSG" judge --sha "$SHA" --release "$LEDGER/gate/release_scope_gate_${SHA:0:12}.json" \
+            --maintenance "$LEDGER/gate/staging_evidence_maintenance_gate_${SHA:0:12}.json" || exit 1
           # the gate above has reported by class; evidence the verifier rejects never leaves this run as a success
           [ "$tci_rc" = 0 ] || { echo "::error::[ci] trusted-CI evidence failed trusted_ci.py verify: this run cannot vouch for $SHA"; exit 1; }
 
