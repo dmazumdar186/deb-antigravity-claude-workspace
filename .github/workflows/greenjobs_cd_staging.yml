@@ -97,6 +97,15 @@ jobs:
           python3 _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy/release_branch_gate.py \
             --sha "$SHA" --branch "$BR" --repo .
 
+      - name: Verify the staging Worker pins before trusted CI
+        env:
+          GREENJOBS_PAYLOAD_DIR: ${{ github.workspace }}
+        run: |
+          python3 -I -S _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy/release.py check-config --env staging-gj >/dev/null 2>&1 || {
+            echo "::error::Check staging-gj and staging-gj-uk in wrangler.toml against pinned environments.json."
+            exit 1
+          }
+
   # Trusted CI (operator Option A, 15 Dec): EVERY required greenjobs-ci job (sast, python-pytest, tests, worker-vitest,
   # journeys, security-tenant-isolation) runs from the PINNED main tooling against the exact candidate payload. deploy/trusted_ci.py overlays only the allowlisted
   # test-harness files (release_impact.json trusted_ci.overlay_allowlist) and refuses any application, schema,
@@ -382,6 +391,30 @@ jobs:
       GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET: ${{ secrets.GREENJOBS_STAGING_GJ_ACCESS_CLIENT_SECRET }}
       GREENJOBS_SMOKE_BUILD_TOKEN: ${{ secrets.GREENJOBS_STAGING_BUILD_TOKEN }}
     steps:
+      - name: Access service token pair is complete (fail closed; no values printed)
+        run: |
+          if [ -z "$GREENJOBS_SMOKE_ACCESS_CLIENT_ID" ] || [ -z "$GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET" ]; then
+            echo "::error title=Configuration failure::GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID and GREENJOBS_STAGING_GJ_ACCESS_CLIENT_SECRET must both be set in the staging-gj environment (no fallback to GREENJOBS_SMOKE_ACCESS_*). Staging deploy stopped."
+            exit 1
+          fi
+
+      - name: Verify required staging and ledger bindings before checkout
+        env:
+          LEDGER_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
+        run: |
+          python3 -I -S - <<'PYTHON'
+          import os
+          required = {
+              "GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN": "GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN",
+              "GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID": "GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID",
+              "GREENJOBS_SMOKE_BUILD_TOKEN": "GREENJOBS_STAGING_BUILD_TOKEN",
+              "LEDGER_TOKEN": "GREENJOBS_LEDGER_R2_API_TOKEN",
+          }
+          missing = [name for key, name in required.items() if not os.environ.get(key, "").strip()]
+          if missing:
+              raise SystemExit("Missing staging bindings: " + ", ".join(missing))
+          PYTHON
+
       - name: Checkout the sha CI passed
         uses: actions/checkout@v4
         with:
@@ -414,28 +447,12 @@ jobs:
         with:
           python-version: "3.11"
 
-      # The payload scripts the release runs (e.g. gaia_feed_sync -> execution.modules.jev_client) import third-party
-      # packages; install main's pinned list, the same file CI installs (15 Dec staging run: no module named requests).
-      - name: Install the pinned GreenJobs Python dependencies (main's requirements-greenjobs.txt, as CI)
-        run: python -m pip install --quiet -r _gate/execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt
-
-      - name: Set up Node 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Install pinned wrangler (package-lock.json, no unpinned download)
-        run: npm ci --prefix execution/gtm_client_workflows/greenjobs_redesign/platform_worker
-
-      - name: Access service token pair is complete (fail closed; no values printed)
+      - name: Config preflight (check the Access allowlists without logging credentials or suffixes)
         run: |
-          if [ -z "$GREENJOBS_SMOKE_ACCESS_CLIENT_ID" ] || [ -z "$GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET" ]; then
-            echo "::error title=Configuration failure::GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID and GREENJOBS_STAGING_GJ_ACCESS_CLIENT_SECRET must both be set in the staging-gj environment (no fallback to GREENJOBS_SMOKE_ACCESS_*). Staging deploy stopped."
+          python -I -S "$GJ/release.py" preflight --env "$STAGE_ENV" >/dev/null 2>&1 || {
+            echo "::error::Check staging-gj credentials and smoke identity membership in both ACCESS_SERVICE_TOKEN_IDS lists."
             exit 1
-          fi
-
-      - name: Config preflight (toml pins, required secret names, smoke Access token suffix; offline, no values printed)
-        run: python "$GJ/release.py" preflight --env "$STAGE_ENV"
+          }
 
       - name: Fail closed - target, account, Worker, Pages, D1 and R2 match environments.json (no values printed)
         # release.py preflight (above) already pins wrangler.toml's Worker / D1 / R2 to environments.json; this adds the
@@ -484,7 +501,21 @@ jobs:
           print(f"target {tgt}: env, account, Worker, Pages, D1, R2 ok")
           PY
 
+      # The payload scripts the release runs (e.g. gaia_feed_sync -> execution.modules.jev_client) import third-party
+      # packages; install main's pinned list, the same file CI installs (15 Dec staging run: no module named requests).
+      - name: Install the pinned GreenJobs Python dependencies (main's requirements-greenjobs.txt, as CI)
+        run: python -m pip install --quiet -r _gate/execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install pinned wrangler (package-lock.json, no unpinned download)
+        run: npm ci --prefix execution/gtm_client_workflows/greenjobs_redesign/platform_worker
+
       - name: Deploy lock in R2 (second line after the concurrency group)
+        id: acquire_lock
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ""
@@ -602,7 +633,7 @@ jobs:
           retention-days: 90
 
       - name: Deploy record + smoke.json to R2 (durable ledger, 7 Dec failure d)
-        if: always() && steps.deploy.outcome != 'skipped'
+        if: always() && steps.acquire_lock.outcome == 'success' && steps.deploy.outcome != 'skipped'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ""
@@ -612,7 +643,7 @@ jobs:
           python "$GJ/release_ledger_r2.py" push --env "$STAGE_ENV" --sha "$SHA" --local-dir "$LEDGER" --names "${names[@]}" --execute
 
       - name: Release the R2 deploy lock
-        if: always()
+        if: always() && steps.acquire_lock.outcome == 'success'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ""
