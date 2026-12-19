@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """description: Presentation-only release lane guard and test mapper (GreenJobs).
 inputs: git repo path, baseline sha, candidate sha (CLI); or a scope.json from `check`.
 outputs: scope.json (changed, refusals, mapped tests, unmapped paths); exit 1 on refusal.
@@ -95,7 +94,8 @@ def main() -> int:
     t.add_argument("--scope", required=True)
     a = ap.parse_args()
     if a.cmd == "tests":
-        scope = json.load(open(a.scope, encoding="utf-8"))
+        with open(a.scope, encoding="utf-8") as fh:
+            scope = json.load(fh)
         if not scope.get("ok"):
             print("refused: scope is not ok", file=sys.stderr)
             return 1

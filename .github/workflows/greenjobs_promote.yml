@@ -160,7 +160,16 @@ jobs:
         env:
           BASE: ${{ inputs.baseline_sha }}
           CAND: ${{ inputs.sha }}
-        run: python3 _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy/presentation_lane_guard.py check --repo . --baseline "$BASE" --sha "$CAND"
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy/presentation_lane_guard.py check --repo . --baseline "$BASE" --sha "$CAND"
+          # the newest successful cd-staging run of this sha must have run job presentation-tests to success
+          rid="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/greenjobs_cd_staging.yml/runs?head_sha=$CAND&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')"
+          [ -n "$rid" ] || { echo "::error::presentation lane: no successful cd-staging run for $CAND"; exit 1; }
+          c="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$rid/jobs?per_page=100" --jq '[.jobs[] | select(.name == "presentation-tests") | .conclusion][0] // "absent"')"
+          [ "$c" = success ] || { echo "::error::presentation lane: presentation-tests in cd-staging run $rid is $c"; exit 1; }
+          echo "presentation lane: scope ok; presentation-tests success in run $rid"
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5

@@ -113,63 +113,8 @@ jobs:
   # test-harness files (release_impact.json trusted_ci.overlay_allowlist) and refuses any application, schema,
   # migration, Worker config or site path; the candidate's application code is never replaced. Commands are
   # greenjobs_ci.yml's (security with --test-concurrency=1). No environment, no secrets, local miniflare/wrangler only.
-  presentation-scope:
-    # Presentation lane only: refuse on scope, then run the mapped tests on the candidate AND the baseline; any failure
-    # the baseline does not have fails the lane. Screenshot (R12) deltas are listed for a reviewer, never auto-passed.
-    needs: authorize
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.lane == 'presentation' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      SHA: ${{ inputs.sha }}
-      BASE: ${{ inputs.baseline_sha }}
-      GUARD: _tooling/execution/gtm_client_workflows/greenjobs_redesign/deploy/presentation_lane_guard.py
-    steps:
-      - uses: actions/checkout@v4
-        with: { ref: "${{ inputs.sha }}", path: payload, fetch-depth: 0 }
-      - uses: actions/checkout@v4
-        with: { ref: "${{ inputs.baseline_sha }}", path: baseline }
-      - uses: actions/checkout@v4
-        with: { ref: "${{ needs.authorize.outputs.tooling_sha }}", path: _tooling }
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.11" }
-      - uses: actions/setup-node@v4
-        with: { node-version: "22" }
-      - name: Scope guard (refuses on a migration or platform_worker/src beyond the presentation files)
-        run: python3 "$GUARD" check --repo payload --baseline "$BASE" --sha "$SHA" --out scope.json
-      - name: Mapped tests on candidate and baseline (built first), new failures only
-        run: |
-          python -m pip install --quiet -r _tooling/execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt
-          npm install --no-save --no-package-lock --prefix _tooling playwright@1.63.0
-          npx --prefix _tooling playwright install --with-deps chromium
-          export NODE_PATH="$GITHUB_WORKSPACE/_tooling/node_modules"
-          mapfile -t TESTS < <(python3 "$GUARD" tests --scope scope.json)
-          for side in baseline payload; do
-            ( cd "$side" && python3 execution/gtm_client_workflows/greenjobs_redesign/build_site.py >/dev/null )
-            : > "$side.fail"
-            for t in "${TESTS[@]}"; do
-              [ -f "$side/$t" ] || continue
-              ( cd "$side" && node --test --test-reporter=tap "$t" 2>&1 ) | sed -n 's/^ *not ok [0-9]* - //p' | sort -u >> "$side.fail" || true
-            done
-          done
-          sort -u baseline.fail -o baseline.fail; sort -u payload.fail -o payload.fail
-          comm -13 baseline.fail payload.fail > new.fail
-          grep -i 'R12' new.fail > screenshot_review.txt || true
-          grep -vi 'R12' new.fail > new_non_screenshot.fail || true
-          echo "baseline failures $(wc -l < baseline.fail); candidate $(wc -l < payload.fail); new non-screenshot $(wc -l < new_non_screenshot.fail); screenshot deltas for review $(wc -l < screenshot_review.txt)"
-          [ ! -s new_non_screenshot.fail ] || { cat new_non_screenshot.fail; echo "::error::new failures vs baseline"; exit 1; }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: greenjobs-presentation-scope-${{ inputs.sha }}
-          path: |
-            scope.json
-            *.fail
-            screenshot_review.txt
-
   trusted-ci:
     needs: authorize
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.lane != 'presentation' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -407,11 +352,64 @@ jobs:
             --tooling-repo "$T" --out "$RUNNER_TEMP/verify_in_job.json" | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
 
+  presentation-tests:
+    # Presentation lane only (not a deploy dependency; promote requires its success in this run): refuse on scope, then run the mapped tests on the candidate AND the baseline; any failure
+    # the baseline does not have fails the lane. Screenshot (R12) deltas are listed for a reviewer, never auto-passed.
+    needs: authorize
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.lane == 'presentation' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SHA: ${{ inputs.sha }}
+      BASE: ${{ inputs.baseline_sha }}
+      GUARD: _tooling/execution/gtm_client_workflows/greenjobs_redesign/deploy/presentation_lane_guard.py
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.sha }}", path: payload, fetch-depth: 0 }
+      - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.baseline_sha }}", path: baseline }
+      - uses: actions/checkout@v4
+        with: { ref: "${{ needs.authorize.outputs.tooling_sha }}", path: _tooling }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Scope guard (refuses on a migration or platform_worker/src beyond the presentation files)
+        run: python3 "$GUARD" check --repo payload --baseline "$BASE" --sha "$SHA" --out scope.json
+      - name: Mapped tests on candidate and baseline (built first), new failures only
+        run: |
+          python -m pip install --quiet -r _tooling/execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt
+          npm install --no-save --no-package-lock --prefix _tooling playwright@1.63.0
+          npx --prefix _tooling playwright install --with-deps chromium
+          export NODE_PATH="$GITHUB_WORKSPACE/_tooling/node_modules"
+          mapfile -t TESTS < <(python3 "$GUARD" tests --scope scope.json)
+          for side in baseline payload; do
+            ( cd "$side" && python3 execution/gtm_client_workflows/greenjobs_redesign/build_site.py >/dev/null )
+            : > "$side.fail"
+            for t in "${TESTS[@]}"; do
+              [ -f "$side/$t" ] || continue
+              ( cd "$side" && node --test --test-reporter=tap "$t" 2>&1 ) | sed -n 's/^ *not ok [0-9]* - //p' | sort -u >> "$side.fail" || true
+            done
+          done
+          sort -u baseline.fail -o baseline.fail; sort -u payload.fail -o payload.fail
+          comm -13 baseline.fail payload.fail > new.fail
+          grep -i 'R12' new.fail > screenshot_review.txt || true
+          grep -vi 'R12' new.fail > new_non_screenshot.fail || true
+          echo "baseline failures $(wc -l < baseline.fail); candidate $(wc -l < payload.fail); new non-screenshot $(wc -l < new_non_screenshot.fail); screenshot deltas for review $(wc -l < screenshot_review.txt)"
+          [ ! -s new_non_screenshot.fail ] || { cat new_non_screenshot.fail; echo "::error::new failures vs baseline"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: greenjobs-presentation-scope-${{ inputs.sha }}
+          path: |
+            scope.json
+            *.fail
+            screenshot_review.txt
+
   deploy-staging:
     # trusted-ci may fail (a red suite): the deploy still runs so the gate judges the evidence and reports it by class
-    needs: [authorize, trusted-ci, presentation-scope]
-    # presentation lane: the scope job must succeed (a refusal or a new failure stops the deploy)
-    if: ${{ !cancelled() && needs.authorize.result == 'success' && (inputs.lane != 'presentation' || needs.presentation-scope.result == 'success') }}
+    needs: [authorize, trusted-ci]
+    if: ${{ !cancelled() && needs.authorize.result == 'success' }}
     runs-on: ubuntu-latest
     # 75 min: deploy + full smoke + the 97-case staging evidence matrix (the matrix needs ~30 min on top of 45)
     timeout-minutes: 75
@@ -493,6 +491,16 @@ jobs:
 
       - name: Install pinned wrangler (package-lock.json, no unpinned download)
         run: npm ci --prefix execution/gtm_client_workflows/greenjobs_redesign/platform_worker
+
+      # Presentation lane (operator 19 Dec 2026): refuse before any deploy when the change set from baseline_sha touches a
+      # migration or platform_worker/src beyond the presentation files. Its mapped tests run in job presentation-tests;
+      # promote refuses a presentation release unless that job succeeded in this run. The full lane skips both.
+      - name: Presentation lane - scope guard (refuses on a migration or platform_worker/src beyond the presentation files)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.lane == 'presentation' }}
+        env:
+          BASE: ${{ inputs.baseline_sha }}
+          CAND: ${{ inputs.sha }}
+        run: python3 _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy/presentation_lane_guard.py check --repo . --baseline "$BASE" --sha "$CAND"
 
       - name: Access service token pair is complete (fail closed; no values printed)
         run: |
