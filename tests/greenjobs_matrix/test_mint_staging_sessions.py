@@ -121,3 +121,122 @@ def test_gh_failure_fails_loud(monkeypatch, tmp_path):
     monkeypatch.setattr(mint, "mint", lambda *a: 1)
     monkeypatch.setattr(mint.shutil, "which", lambda n: "/x")
     assert mint.main(["--repo", "o/r", "--execute"]) == 1
+
+
+# --- R2 handoff (ops/session_handoff_r2.py): offline, wrangler mocked -------------------------------------------
+import os  # noqa: E402
+
+import pytest  # noqa: E402
+
+H = mint.H
+KEY = b"k" * 40
+VAL = "V" * 48
+ENV = {"GREENJOBS_STAGING_BUILD_TOKEN": "k" * 40, "GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN": "t" * 30}
+
+
+def test_seal_unseal_roundtrip_and_aad_binding():
+    blob = H.seal(VAL, "staff", KEY, now=1000)
+    assert VAL.encode() not in blob
+    assert H.unseal(blob, "staff", KEY, now=1001) == VAL
+    with pytest.raises(H.HandoffError):
+        H.unseal(blob, "nonstaff", KEY, now=1001)  # role bound in AAD
+    with pytest.raises(H.HandoffError):
+        H.unseal(blob[:4] + b"%010d" % 999999999 + blob[14:], "staff", KEY, now=1001)  # exp bound in AAD
+
+
+def test_expired_rejected():
+    blob = H.seal(VAL, "staff", KEY, now=1000)
+    with pytest.raises(H.HandoffError, match="expired"):
+        H.unseal(blob, "staff", KEY, now=1000 + H.TTL_S)
+
+
+def test_wrong_key_rejected():
+    blob = H.seal(VAL, "staff", KEY, now=1000)
+    with pytest.raises(H.HandoffError, match="undecryptable"):
+        H.unseal(blob, "staff", b"x" * 40, now=1001)
+
+
+def test_code_file_read_once_and_deleted(tmp_path):
+    p = tmp_path / "code"
+    p.write_text("123456\n", encoding="utf-8")
+    assert mint.read_code_file(p, timeout=0) == "123456" and not p.exists()
+    assert mint.read_code_file(p, timeout=0) == ""
+
+
+class _R2:
+    """Fake wrangler: an in-memory bucket keyed by object path."""
+
+    def __init__(self):
+        self.store, self.calls = {}, []
+
+    def __call__(self, argv, env):
+        self.calls.append((argv, env))
+        op, key = argv[argv.index("object") + 1], argv[argv.index("object") + 2]
+        assert key.startswith("greenjobs-cvs-staging/gj-ci-sessions/") and argv[-1] == "--remote"
+        assert env["CLOUDFLARE_ACCOUNT_ID"] == H.STAGING_ACCOUNT
+        f = Path(argv[argv.index("--file") + 1]) if "--file" in argv else None
+        if op == "put":
+            assert oct(f.stat().st_mode & 0o777) == "0o600"
+            self.store[key] = f.read_bytes()
+        elif op == "get":
+            if key not in self.store:
+                return 1
+            f.write_bytes(self.store[key])
+        else:
+            self.store.pop(key, None)
+        return 0
+
+
+def test_upload_fetch_deletes_object_and_never_leaks(tmp_path, capsys):
+    r2 = _R2()
+    sess = tmp_path / "session"
+    sess.write_text(VAL + "\n", encoding="utf-8")
+    H.upload(sess, "staff", runner=r2, env=ENV)
+    out = tmp_path / "staff"
+    assert H.fetch("staff", out, runner=r2, env=ENV) == 0
+    assert out.read_text().strip() == VAL and oct(out.stat().st_mode & 0o777) == "0o600"
+    assert r2.store == {} and [c[0][c[0].index("object") + 1] for c in r2.calls] == ["put", "get", "delete"]
+    assert all(VAL not in " ".join(a) for a, _ in r2.calls)
+    o = capsys.readouterr()
+    assert VAL not in o.out and VAL not in o.err
+    out.unlink()
+    assert H.fetch("staff", out, runner=r2, env=ENV) == 3 and not out.exists()  # single use
+
+
+def test_fetch_expired_or_wrong_key_writes_nothing_but_deletes(tmp_path):
+    r2 = _R2()
+    key = H.object_key("staff")
+    r2.store[key] = H.seal(VAL, "staff", KEY, now=1000)
+    out = tmp_path / "staff"
+    assert H.fetch("staff", out, runner=r2, env=ENV) == 3 and not out.exists() and key not in r2.store
+    r2.store[key] = H.seal(VAL, "staff", b"x" * 40)
+    assert H.fetch("staff", out, runner=r2, env=ENV) == 3 and not out.exists() and key not in r2.store
+
+
+def test_refuses_non_staging_account():
+    with pytest.raises(H.HandoffError):
+        H.cf_env({**ENV, "GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID": "0" * 32})
+
+
+def test_mint_r2_sink_with_code_file(monkeypatch, tmp_path, capsys):
+    r2 = _R2()
+    monkeypatch.setattr(mint, "REPO", tmp_path)
+    monkeypatch.setattr(mint.subprocess, "Popen", _FakeProc)
+    monkeypatch.setattr(mint.subprocess, "run", lambda *a, **k: pytest.fail("gh must not run"))
+    monkeypatch.setattr(mint.getpass, "getpass", lambda p: pytest.fail("no hidden prompt with --code-file"))
+    real = H.upload
+    monkeypatch.setattr(H, "upload", lambda f, role: real(f, role, runner=r2, env=ENV))
+    cf = tmp_path / "code_in"
+    cf.write_text("123456", encoding="utf-8")
+    assert mint.mint("staff", "o/r", True, code_in=cf, sink="r2") == 0
+    assert not cf.exists() and H.object_key("staff") in r2.store
+    o = capsys.readouterr()
+    assert "S" * 40 not in o.out + o.err and "123456" not in o.out + o.err
+    assert H.unseal(r2.store[H.object_key("staff")], "staff", KEY) == "S" * 40
+
+
+def test_workflow_r2_fallback_wiring():
+    ev, _ = _step("Run the 97-case matrix")
+    run = ev["run"]
+    assert "session_handoff_r2.py fetch" in run and '::add-mask::$v' in run
+    assert run.index("session_handoff_r2.py") < run.index("stage_sessions()")
