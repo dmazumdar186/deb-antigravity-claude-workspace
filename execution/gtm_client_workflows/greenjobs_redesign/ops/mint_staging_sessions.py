@@ -1,0 +1,215 @@
+"""Mint the staging-gj Access sessions for the CI sign-in matrix straight into GitHub environment secrets.
+
+Directive: directives/gtm_client_workflows/mint_staging_sessions.md
+description: The operator signs in (a real browser through Cloudflare Access, driven by staff_signin_proof.mjs); the
+  only thing the operator types is the emailed sign-in code, at a hidden prompt. The session cookie value goes from
+  the browser to a 0600 temp file to `gh secret set --env staging-gj` on stdin (never argv, never printed), then the
+  temp dir is removed. Optionally dispatches greenjobs_cd_staging.yml at once (sessions live <= 2 h).
+inputs: --role staff|nonstaff|both (default both), --repo OWNER/NAME, --execute (default: --check, prints the plan,
+  signs nothing in, sets nothing), --dispatch SHA --baseline BASELINE_SHA (optional, needs --execute).
+  Staff identity: debanjan@prodcraft.fyi via the GreenJobs email code (mode idp). Non-staff identity:
+  debolshop@gmail.com via Access One-time PIN (mode pin); refused if it appears on any STAFF_EMAILS or staff list.
+outputs: secrets GREENJOBS_STAGING_GJ_STAFF_SESSION / GREENJOBS_STAGING_GJ_NONSTAFF_SESSION in environment
+  staging-gj; text evidence (no codes, no cookie values) in .tmp/gj_session_mint/<role>/. Spend 0.00.
+Exit 0 ok, 1 a step failed (loud), 2 refused by a guard.
+"""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[3]
+PROOF = HERE / "staff_signin_proof.mjs"
+WRANGLER = HERE.parent / "platform_worker" / "wrangler.toml"
+ENVIRONMENT = "staging-gj"
+WORKFLOW = "greenjobs_cd_staging.yml"
+ROLES = {
+    "staff": ("debanjan@prodcraft.fyi", "idp", "GREENJOBS_STAGING_GJ_STAFF_SESSION"),
+    "nonstaff": ("debolshop@gmail.com", "pin", "GREENJOBS_STAGING_GJ_NONSTAFF_SESSION"),
+}
+SESSION_RE = re.compile(r"^[A-Za-z0-9._-]{20,8192}$")
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+
+
+def staff_lists() -> set[str]:
+    """Every address on a STAFF_EMAILS line of wrangler.toml and on the STAFF list of staff_signin_proof.mjs."""
+    out: set[str] = set()
+    for line in WRANGLER.read_text(encoding="utf-8").splitlines():
+        m = re.match(r'\s*STAFF_EMAILS\s*=\s*"([^"]*)"', line)
+        if m:
+            out |= {e.strip().lower() for e in m.group(1).split(",") if e.strip()}
+    m = re.search(r"const STAFF = \[(.*?)\];", PROOF.read_text(encoding="utf-8"), re.S)
+    if m:
+        out |= {e.lower() for e in re.findall(r"'([^']+@[^']+)'", m.group(1))}
+    return out
+
+
+def guard_nonstaff(staff: set[str]) -> str | None:
+    email = ROLES["nonstaff"][0]
+    return (
+        f"refused: non-staff identity {email} is on a staff list"
+        if email in staff
+        else None
+    )
+
+
+def mint(role: str, repo: str, execute: bool) -> int:
+    email, mode, secret = ROLES[role]
+    print(
+        f"[{role}] sign in as {email} (mode {mode}) -> secret {secret} in environment {ENVIRONMENT} of {repo}"
+    )
+    if not execute:
+        print(f"[{role}] --check: nothing signed in, nothing set")
+        return 0
+    evidence = REPO / ".tmp" / "gj_session_mint" / role
+    evidence.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix="gj_mint_"))  # 0700
+    code_file, session_file = tmp / "code", tmp / "session"
+    try:
+        proc = subprocess.Popen(
+            [
+                "node",
+                str(PROOF),
+                "--email",
+                email,
+                "--mode",
+                mode,
+                "--out",
+                str(evidence),
+                "--code-file",
+                str(code_file),
+                "--session-out",
+                str(session_file),
+            ],
+            cwd=str(HERE),
+        )
+        print(f"[{role}] a browser is signing in; a code is being mailed to {email}.")
+        code = getpass.getpass(
+            f"[{role}] type the emailed sign-in code (hidden): "
+        ).strip()
+        if not re.fullmatch(r"[A-Za-z0-9-]{4,16}", code):
+            proc.terminate()
+            print(
+                f"[{role}] that does not look like a sign-in code; nothing set",
+                file=sys.stderr,
+            )
+            return 1
+        code_file.touch(mode=0o600)
+        code_file.write_text(code + "\n", encoding="utf-8")
+        del code
+        rc = proc.wait(timeout=11 * 60)
+        if rc != 0 or not session_file.exists():
+            print(
+                f"[{role}] sign-in did not finish (exit {rc}); see {evidence}; nothing set",
+                file=sys.stderr,
+            )
+            return 1
+        value = session_file.read_text(encoding="utf-8").strip()
+        if not SESSION_RE.match(value):
+            print(
+                f"[{role}] the captured session has an unexpected shape; nothing set",
+                file=sys.stderr,
+            )
+            return 1
+        del value
+        with session_file.open(
+            "rb"
+        ) as fh:  # value on stdin only: never on argv, never printed
+            r = subprocess.run(
+                ["gh", "secret", "set", secret, "--env", ENVIRONMENT, "--repo", repo],
+                stdin=fh,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+        if r.returncode != 0:
+            print(
+                f"[{role}] gh secret set failed: {r.stderr.strip()[:300]}",
+                file=sys.stderr,
+            )
+            return 1
+        print(
+            f"[{role}] {secret} set at {time.strftime('%H:%M:%S')} (valid up to 2 h; dispatch the CD run now)"
+        )
+        return 0
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--role", choices=("staff", "nonstaff", "both"), default="both")
+    ap.add_argument(
+        "--repo",
+        required=True,
+        help="OWNER/NAME of the repository holding environment staging-gj",
+    )
+    ap.add_argument(
+        "--execute",
+        action="store_true",
+        help="really sign in and set the secrets (default: --check)",
+    )
+    ap.add_argument(
+        "--dispatch",
+        default="",
+        help="40-hex sha: dispatch greenjobs_cd_staging.yml for it afterwards",
+    )
+    ap.add_argument(
+        "--baseline",
+        default="",
+        help="40-hex lkg sha for the dispatch (required with --dispatch)",
+    )
+    a = ap.parse_args(argv)
+    if a.dispatch and not (SHA_RE.match(a.dispatch) and SHA_RE.match(a.baseline)):
+        print(
+            "refused: --dispatch and --baseline must both be full 40-hex shas",
+            file=sys.stderr,
+        )
+        return 2
+    err = guard_nonstaff(staff_lists())
+    if err:
+        print(err, file=sys.stderr)
+        return 2
+    if a.execute and (shutil.which("gh") is None or shutil.which("node") is None):
+        print(
+            "refused: gh and node are required (gh auth login first)", file=sys.stderr
+        )
+        return 2
+    roles = ["staff", "nonstaff"] if a.role == "both" else [a.role]
+    for role in roles:
+        if mint(role, a.repo, a.execute):
+            return 1
+    if a.dispatch:
+        cmd = [
+            "gh",
+            "workflow",
+            "run",
+            WORKFLOW,
+            "--repo",
+            a.repo,
+            "--ref",
+            "main",
+            "-f",
+            f"sha={a.dispatch}",
+            "-f",
+            f"baseline_sha={a.baseline}",
+        ]
+        if not a.execute:
+            print("--check: would run: " + " ".join(cmd))
+            return 0
+        return 0 if subprocess.run(cmd).returncode == 0 else 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
