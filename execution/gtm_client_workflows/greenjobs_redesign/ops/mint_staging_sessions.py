@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import os
 import re
 import shutil
 import subprocess
@@ -74,6 +75,7 @@ def mint(role: str, repo: str, execute: bool) -> int:
     evidence.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="gj_mint_"))  # 0700
     code_file, session_file = tmp / "code", tmp / "session"
+    proc = None
     try:
         proc = subprocess.Popen(
             [
@@ -98,13 +100,21 @@ def mint(role: str, repo: str, execute: bool) -> int:
         ).strip()
         if not re.fullmatch(r"[A-Za-z0-9-]{4,16}", code):
             proc.terminate()
+            try:
+                proc.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
             print(
                 f"[{role}] that does not look like a sign-in code; nothing set",
                 file=sys.stderr,
             )
             return 1
-        code_file.touch(mode=0o600)
-        code_file.write_text(code + "\n", encoding="utf-8")
+        part = tmp / "code.part"  # atomic: the proof script never reads a half-written code
+        fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(code + "\n")
+        os.replace(part, code_file)
         del code
         rc = proc.wait(timeout=11 * 60)
         if rc != 0 or not session_file.exists():
@@ -143,6 +153,9 @@ def mint(role: str, repo: str, execute: bool) -> int:
         )
         return 0
     finally:
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait()
         shutil.rmtree(tmp, ignore_errors=True)
 
 
