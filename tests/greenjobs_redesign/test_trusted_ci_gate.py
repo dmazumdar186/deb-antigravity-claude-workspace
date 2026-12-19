@@ -645,7 +645,9 @@ def test_d1_real_candidate_with_passing_trusted_ci():
     cases = tm._cases()[0]
     imp = gate.compute_impact(REPO, D1_BASE, D1_SHA, REAL_POLICY, cases)
     before = [b for b in imp["blocking"]]
-    assert len(before) == 4, before
+    # operator 19 Dec: under the approved release-line rule only ci_config remains blocking
+    assert len(before) == 1, before
+    assert "capability ci_config changed" in before[0], before
 
     def tree(prefix: str, pat: str) -> list[str]:
         rc, out = gate._git(REPO, "ls-tree", "-r", "--name-only", tsha, "--", prefix)
