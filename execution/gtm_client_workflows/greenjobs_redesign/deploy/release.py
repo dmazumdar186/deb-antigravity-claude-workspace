@@ -387,7 +387,7 @@ def quota_problems(vars_: dict[str, Any], name: str) -> list[str]:
     return []
 
 
-STAGING_NONSTAFF_TEST = "debolshop+gj@gmail.com"
+STAGING_NONSTAFF_TEST = "debolshop@gmail.com"
 STAGING_LANE_ALLOWLIST = ("debanjan@prodcraft.fyi", STAGING_NONSTAFF_TEST)
 
 

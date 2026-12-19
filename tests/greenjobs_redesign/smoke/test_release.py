@@ -1065,7 +1065,7 @@ def test_recipient_guard_production_must_be_empty_and_staging_live_must_set_it()
 def test_staging_allowlist_lane_is_exactly_two_addresses_and_never_on_production():
     # operator 19 Dec 2026: lane on staging = exactly debanjan + the non-staff test identity, who is never staff
     p = release.recipient_guard_problems
-    two = "debanjan@prodcraft.fyi,debolshop+gj@gmail.com"
+    two = "debanjan@prodcraft.fyi,debolshop@gmail.com"
     ok = {
         "MAIL_ALLOWLIST_LIVE": "1",
         "MAIL_RECIPIENT_ALLOWLIST": two,
@@ -1084,7 +1084,7 @@ def test_staging_allowlist_lane_is_exactly_two_addresses_and_never_on_production
     )
     assert p({**ok, "MAIL_RECIPIENT_ALLOWLIST": ""}, "staging", "staging-gj")
     assert p(
-        {**ok, "STAFF_EMAILS": "debanjan@prodcraft.fyi,debolshop+gj@gmail.com"},
+        {**ok, "STAFF_EMAILS": "debanjan@prodcraft.fyi,debolshop@gmail.com"},
         "staging",
         "staging-gj",
     )

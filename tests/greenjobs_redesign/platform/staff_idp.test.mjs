@@ -173,8 +173,8 @@ test('IdP is off by default, on in staging-gj and production (operator 4 Dec); m
   assert.equal(sectionVars('staging-gj').MAIL_PROVIDER, 'none');
   // operator 19 Dec 2026: staging-gj mail is pinned to an allow-list of exactly two inboxes (was: no mail at all);
   // the non-staff test identity is never staff, and every other recipient stays unsent (mail_recipient_guard.test.mjs)
-  assert.deepEqual(list(sectionVars('staging-gj').MAIL_RECIPIENT_ALLOWLIST).sort(), ['debanjan@prodcraft.fyi', 'debolshop+gj@gmail.com']);
-  assert.ok(!list(sectionVars('staging-gj').STAFF_EMAILS).includes('debolshop+gj@gmail.com'));
+  assert.deepEqual(list(sectionVars('staging-gj').MAIL_RECIPIENT_ALLOWLIST).sort(), ['debanjan@prodcraft.fyi', 'debolshop@gmail.com']);
+  assert.ok(!list(sectionVars('staging-gj').STAFF_EMAILS).includes('debolshop@gmail.com'));
   assert.equal(sectionVars('production').MAIL_RECIPIENT_ALLOWLIST || '', '');
   assert.notEqual(sectionVars('production').MAIL_ALLOWLIST_LIVE, '1');
   const off = await makeWorld({ STAFF_EMAILS: SIX.join(',') });
