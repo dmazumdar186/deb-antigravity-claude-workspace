@@ -2,7 +2,8 @@
 # .githooks/pre-push
 #
 # Phase-1 workspace hardening (2026-08-04). Blocks `git push` when
-# `workspace_sast.py --all --quiet` reports any HIGH or CRITICAL finding.
+# `workspace_sast.py` reports any HIGH or CRITICAL finding in the files the outgoing
+# commits add or change (2026-12-20; full `--all` scan when that set cannot be trusted).
 #
 # Rationale (from HARDENING_BACKLOG_WORKSPACE_2026-08-04.md, top-leverage fix #1):
 #   The workspace has ~14 always-active rules and 10 native SAST checks.
@@ -38,8 +39,14 @@ fi
 # See directives/infrastructure/audit_gate.md.
 HOOK_DIR=$(cd "$(dirname "$0")" && pwd)
 AUDIT_STEP="$HOOK_DIR/pre-push.d/audit-gate"
+# Git's ref list is read ONCE here and fed to both the audit step and the SAST scope below.
+if [ -t 0 ]; then
+    PUSH_REFS=""
+else
+    PUSH_REFS=$(cat)
+fi
 if [ -f "$AUDIT_STEP" ]; then
-    sh "$AUDIT_STEP" "$PY" || exit 1
+    printf '%s\n' "$PUSH_REFS" | sh "$AUDIT_STEP" "$PY" || exit 1
 else
     echo "[pre-push] $AUDIT_STEP missing — audit gate not run." >&2
 fi
@@ -55,12 +62,71 @@ if [ ! -f "$SAST_SCRIPT" ]; then
     exit 0
 fi
 
-echo "[pre-push] Running workspace SAST (all rules, all files)..." >&2
+# SAST scope (2026-12-20): scan the files the OUTGOING commits add or change, against the
+# commit the remote already has (or, for a new branch, its merge base with origin/main).
+# Not `--changed`: that compares the working tree with HEAD and sees nothing once the work
+# is committed. Semgrep, ruff and the native rules all still run on those files.
+# Falls back to the full `--all` scan whenever the outgoing set cannot be trusted:
+# no ref list, no usable base, a pushed commit that is not this checkout's HEAD, or
+# uncommitted tracked changes (the scanner reads files from disk, so disk must equal the push).
+ZERO="0000000000000000000000000000000000000000"
+SCOPE="files"
+SCOPE_WHY=""
+LIST=$(mktemp "${TMPDIR:-/tmp}/prepush-sast.XXXXXX")
+trap 'rm -f "$LIST"' EXIT
+HEAD_SHA=$(git rev-parse HEAD 2>/dev/null || echo "")
+N_REFS=0
+if ! git diff --quiet HEAD -- 2>/dev/null; then
+    SCOPE="all"; SCOPE_WHY="uncommitted tracked changes"
+fi
+OLD_IFS=$IFS
+IFS='
+'
+for LINE in $PUSH_REFS; do
+    IFS=$OLD_IFS
+    set -- $LINE
+    LSHA="${2:-}"; RSHA="${4:-}"
+    [ -n "$LSHA" ] || continue
+    [ "$LSHA" = "$ZERO" ] && continue            # branch delete: nothing outgoing
+    N_REFS=$((N_REFS + 1))
+    if [ "$LSHA" != "$HEAD_SHA" ]; then
+        SCOPE="all"; SCOPE_WHY="pushed commit is not this checkout's HEAD"; break
+    fi
+    BASE=""
+    if [ "$RSHA" != "$ZERO" ] && [ -n "$RSHA" ]; then
+        git cat-file -e "$RSHA^{commit}" 2>/dev/null && BASE="$RSHA"
+    else
+        BASE=$(git merge-base "$LSHA" origin/main 2>/dev/null || true)
+    fi
+    if [ -z "$BASE" ]; then
+        SCOPE="all"; SCOPE_WHY="no trusted base commit"; break
+    fi
+    if ! git diff -z --name-only --diff-filter=ACMR "$BASE" "$LSHA" >>"$LIST" 2>/dev/null; then
+        SCOPE="all"; SCOPE_WHY="could not list outgoing files"; break
+    fi
+done
+IFS=$OLD_IFS
+if [ "$SCOPE" = "files" ] && [ "$N_REFS" -eq 0 ] && [ -n "$PUSH_REFS" ]; then
+    echo "[pre-push] Only branch deletes — nothing outgoing to scan." >&2
+    exit 0
+fi
+if [ "$SCOPE" = "files" ] && [ "$N_REFS" -eq 0 ]; then
+    SCOPE="all"; SCOPE_WHY="no ref list from git"
+fi
 
-# Capture full output so we can surface the findings if the check fails.
-# --all: scan every .py under execution/ + all native rules
-# --quiet: suppress the "0 findings" no-op banner
-SAST_OUT=$("$PY" "$SAST_SCRIPT" --all --quiet 2>&1) || SAST_RC=$?
+SAST_RC=0
+if [ "$SCOPE" = "files" ] && [ ! -s "$LIST" ]; then
+    echo "[pre-push] Outgoing commits add or change no files — nothing to scan." >&2
+    SAST_OUT=""
+elif [ "$SCOPE" = "files" ]; then
+    N_FILES=$(tr -cd '\000' <"$LIST" | wc -c | tr -d ' ')
+    echo "[pre-push] Running workspace SAST on $N_FILES outgoing file(s)..." >&2
+    SAST_OUT=$(xargs -0 "$PY" "$SAST_SCRIPT" --quiet --files <"$LIST" 2>&1) || SAST_RC=$?
+else
+    echo "[pre-push] Running workspace SAST (all rules, all files: $SCOPE_WHY)..." >&2
+    # --all: scan every .py under execution/ + all native rules
+    SAST_OUT=$("$PY" "$SAST_SCRIPT" --all --quiet 2>&1) || SAST_RC=$?
+fi
 SAST_RC=${SAST_RC:-0}
 
 if [ "$SAST_RC" -eq 0 ]; then
