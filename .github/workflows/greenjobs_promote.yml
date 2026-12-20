@@ -321,6 +321,7 @@ jobs:
               --tooling-sha "$TOOLING_SHA" --tooling-repo _gate --out "$LEDGER/trusted_ci_verify.json" \
               || { echo "::error::[ci] trusted-CI evidence of run $run_id failed trusted_ci.py verify: promote stopped"; exit 1; }
             tci=(--trusted-ci trusted_ci_art/trusted_ci.json)
+            echo "TRUSTED_CI_PATH=trusted_ci_art/trusted_ci.json" >> "$GITHUB_ENV"
           fi
           python "$GJ/release_count_gate.py" check-evidence --mode maintenance --evidence staging_evidence/staging_evidence.json \
             --sha "$SHA" --env "$STAGING_ENV" --evidence-dir "$LEDGER/gate" --payload-dir . \
@@ -449,10 +450,12 @@ jobs:
         run: |
           extra=()
           [ "$ALLOW_DESTRUCTIVE" = "true" ] && extra+=(--allow-destructive)
+          # same condition as the evidence step: the trusted-CI file is passed only when that step verified one
+          [ -n "${TRUSTED_CI_PATH:-}" ] && extra+=(--trusted-ci "$TRUSTED_CI_PATH")
           python "$GJ/release.py" promote --execute --sha "$SHA" \
             --ledger-dir "$LEDGER" --staging-record staging_ledger/deploy_record.json \
             --staging-evidence staging_evidence/staging_evidence.json --staging-env "$STAGING_ENV" --gate-mode maintenance \
-            --trusted-ci trusted_ci_art/trusted_ci.json --tooling-sha "$EVIDENCE_TOOLING_SHA" --tooling-repo _gate \
+            --tooling-sha "$EVIDENCE_TOOLING_SHA" --tooling-repo _gate \
             --run-prefix "$STAGING_RUN_PREFIX" --release-scope-report "$REL_SCOPE_REPORT" \
             --authorised-by "$GITHUB_ACTOR run $GITHUB_RUN_ID" --payload-dir . "${extra[@]}"
 
