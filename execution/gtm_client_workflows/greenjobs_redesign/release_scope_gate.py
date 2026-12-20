@@ -97,6 +97,35 @@ def is_acceptance_problem(p) -> bool:
     )
 
 
+# Operator exception for ONE release (Debanjan, 20 Dec 2026, twice, on the 10 cases below: "This release only covers
+# cosmetic changes, not the above to Approve Staging and move to production"; 19 Dec: the never-built cases, the
+# sign-in tests and J2-APPS-002 are fixed "only and only after successful production release"). It applies ONLY to this
+# sha, ONLY to these case ids and ONLY while each has exactly the status it had in cd-staging run 50624197496; another
+# status, a missing-sites gap or a baseline safety case still blocks. Never read as PASS: the judge prints EXCEPTED.
+DEFERRED_SHA = "0257fcc43531ca6bdfcdde117d567376c73e78c5"
+DEFERRED_CASES = {
+    "J1-SIGNIN-007": "FAIL",
+    "J1-SIGNIN-012": "FAIL",
+    "J1-ACCOUNTS-007": "FAIL",
+    "J1-PERM-001": "FAIL",
+    "J2-APPS-002": "FAIL",
+    "J1-COMPANY-004": "NOT-BUILT",
+    "J1-ACCOUNTS-003": "NOT-BUILT",
+    "J1-ACCOUNTS-004": "NOT-BUILT",
+    "J1-ACCOUNTS-005": "NOT-BUILT",
+    "J1-ACCOUNTS-006": "NOT-BUILT",
+}
+DEFERRED_PROBLEM = re.compile(r"\[failed\] ([A-Za-z0-9][\w.-]*) required: ([A-Z_-]+)")
+
+
+def deferred_case(p, sha: str) -> str | None:
+    """Case id when `p` is one of the operator-deferred cases of DEFERRED_SHA in its recorded status, else None."""
+    if sha != DEFERRED_SHA or not isinstance(p, str):
+        return None
+    m = DEFERRED_PROBLEM.fullmatch(p)
+    return m.group(1) if m and DEFERRED_CASES.get(m.group(1)) == m.group(2) else None
+
+
 class Resp:
     def __init__(self, status: int, headers: dict, text: str, url: str = ""):
         self.status, self.headers, self.text, self.url = (
@@ -607,7 +636,7 @@ def judge(
                 f"[maintenance:crash] maintenance gate exited {gate_rc} with no problems in its report"
             )
         for p in problems:
-            if is_acceptance_problem(p):
+            if is_acceptance_problem(p) or deferred_case(p, sha):
                 continue
             p = str(p)
             cls = p[1 : p.index("]")] if p.startswith("[") and "]" in p else "unknown"
@@ -657,6 +686,10 @@ def _cli(argv=None) -> int:
         rel = load(a.release)
         for x in (rel or {}).get("exceptions", []) if isinstance(rel, dict) else []:
             print(f"::warning::[EXCEPTED, not run] {x.get('check')}: {x.get('detail')}")
+        mnt = load(a.maintenance)
+        for p in (mnt.get("problems") or []) if isinstance(mnt, dict) else []:
+            if deferred_case(p, a.sha):
+                print(f"::warning::[EXCEPTED, operator-deferred for {a.sha[:12]} only, not passed] {p}")
         print("release-scope judge:", "PASS" if ok else f"FAIL ({len(why)} blocking)")
         return 0 if ok else 1
     env = load_env(a.env)

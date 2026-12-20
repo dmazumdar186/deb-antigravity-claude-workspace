@@ -395,3 +395,65 @@ def test_identity_exception_does_not_mask_a_provided_session(monkeypatch):
     monkeypatch.setattr(ms, "load_session_inputs", lambda environ=None: {"staff": 1, "nonstaff": 1})
     out = g.identity_checks("staging-gj", STG, environ={g.IDENTITY_EXCEPTION_VAR: "operator 19 Dec"})
     assert {v["status"] for v in out.values()} == {g.BLOCKED}
+
+
+# --- operator-deferred cases: one sha, ten ids, exact status only (20 Dec 2026) ---------------------------------
+DSHA = g.DEFERRED_SHA
+DREL = {"gate": "greenjobs_release_scope", "sha": DSHA, "verdict": "PASS"}
+DEFERRED = [f"[failed] {c} required: {s}" for c, s in g.DEFERRED_CASES.items()]
+
+
+def test_deferred_cases_are_exactly_the_ten_of_run_50624197496():
+    assert DSHA == "0257fcc43531ca6bdfcdde117d567376c73e78c5" and len(g.DEFERRED_CASES) == 10
+    assert sorted(DEFERRED) == sorted(
+        [
+            "[failed] J1-SIGNIN-007 required: FAIL",
+            "[failed] J1-SIGNIN-012 required: FAIL",
+            "[failed] J1-COMPANY-004 required: NOT-BUILT",
+            "[failed] J1-ACCOUNTS-003 required: NOT-BUILT",
+            "[failed] J1-ACCOUNTS-004 required: NOT-BUILT",
+            "[failed] J1-ACCOUNTS-005 required: NOT-BUILT",
+            "[failed] J1-ACCOUNTS-006 required: NOT-BUILT",
+            "[failed] J1-ACCOUNTS-007 required: FAIL",
+            "[failed] J1-PERM-001 required: FAIL",
+            "[failed] J2-APPS-002 required: FAIL",
+        ]
+    )
+
+
+def test_judge_lets_the_ten_deferred_cases_through_for_that_sha_only():
+    assert g.judge(DREL, maint(DEFERRED, sha=DSHA), DSHA) == (True, [])
+    # any other sha: every one of the ten still blocks
+    ok, why = g.judge(REL_PASS, maint(DEFERRED), SHA)
+    assert not ok and len(why) == 10
+
+
+def test_deferred_exception_is_narrow():
+    for bad in (
+        "[failed] J1-SIGNIN-007 required: NOT-BUILT",  # status differs from the recorded run
+        "[failed] J1-COMPANY-004 required: FAIL",
+        "[failed] J1-SIGNIN-007 required: FAIL (baseline safety case)",
+        "[failed] J1-SIGNIN-008 required: FAIL",  # not in the list
+        "[failed] J2-ISOLATION-001 required: FAIL",
+        "[incomplete] J1-SIGNIN-007 required: FAIL missing sites ['ie']",
+        "[failed] J1-SIGNIN-007 required: FAIL\n[failed] J6-SEC-001 required: FAIL",
+        "x [failed] J1-SIGNIN-007 required: FAIL",
+        "[ci] job red",
+    ):
+        assert g.deferred_case(bad, DSHA) is None, bad
+        ok, why = g.judge(DREL, maint(DEFERRED + [bad], sha=DSHA), DSHA)
+        assert not ok and len(why) == 1, bad
+    assert g.deferred_case(DEFERRED[0], DSHA.upper()) is None
+    assert g.deferred_case(None, DSHA) is None and g.deferred_case(["x"], DSHA) is None
+    # still needs the release-scope PASS, a clean gate exit rule and this sha's report
+    assert not g.judge({**DREL, "verdict": "BLOCKED"}, maint(DEFERRED, sha=DSHA), DSHA)[0]
+    assert not g.judge(DREL, maint(DEFERRED), DSHA)[0]
+
+
+def test_cli_judge_prints_deferred_as_excepted_never_pass(tmp_path, capsys):
+    r, m = tmp_path / "r.json", tmp_path / "m.json"
+    r.write_text(json.dumps(DREL))
+    m.write_text(json.dumps(maint(DEFERRED, sha=DSHA)))
+    rc = g._cli(["judge", "--sha", DSHA, "--release", str(r), "--maintenance", str(m)])
+    out = capsys.readouterr().out
+    assert rc == 0 and out.count("EXCEPTED, operator-deferred for 0257fcc43531 only, not passed") == 10
