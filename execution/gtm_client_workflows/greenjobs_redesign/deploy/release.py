@@ -2792,6 +2792,65 @@ def git_sha() -> str:
     return p.stdout.strip() or "unknown"
 
 
+def live_baseline_for_bootstrap_lkg(
+    lkg: dict[str, Any], env_name: str, http_get: HttpGet
+) -> str:
+    """Baseline sha for a bootstrap last-known-good record (sha None): the release live production reports on
+    /api/health. Fails closed ([baseline]) unless the record names a Worker version, every production origin answers
+    200 ok with a 40-hex release, all origins report the same release, and each reports the stored Worker version.
+    """
+
+    def refuse(why: str) -> GateError:
+        return GateError(
+            f"staging evidence maintenance gate FAIL [baseline]: bootstrap last-known-good has no sha "
+            f"and the live baseline was not accepted: {why}"
+        )
+
+    stored = lkg.get("worker_version_id")
+    if not isinstance(stored, str) or not stored.strip():
+        raise refuse("the stored record names no worker_version_id")
+    try:
+        ec = load_config()["envs"][env_name]
+        urls = (ec.get("smoke_origins") or {}).get("worker_urls") or ec["worker_urls"]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise refuse(f"no worker_urls for {env_name!r} ({type(e).__name__})") from e
+    if not isinstance(urls, dict) or not urls:
+        raise refuse(f"no worker_urls for {env_name!r}")
+    seen: dict[str, str] = {}
+    for site, base in sorted(urls.items()):
+        if not isinstance(base, str) or not base.startswith("https://"):
+            raise refuse(f"{site}: origin is not https")
+        try:
+            status, body = http_get(base.rstrip("/") + "/api/health")
+            doc = json.loads(body.decode("utf-8")) if status == 200 else None
+        except (StepError, ValueError, UnicodeDecodeError, AttributeError) as e:
+            raise refuse(f"{site}: health unreadable ({type(e).__name__})") from e
+        if status != 200 or not isinstance(doc, dict) or doc.get("ok") is not True:
+            raise refuse(f"{site}: health HTTP {status}, not ok")
+        ver = doc.get("version")
+        ver = ver if isinstance(ver, dict) else {}
+        rel, wv = ver.get("release"), ver.get("worker_version")
+        if not isinstance(rel, str) or not re.fullmatch(r"[0-9a-f]{40}", rel):
+            raise refuse(
+                f"{site}: live release is not a 40-hex sha ({str(rel)[:12]!r})"
+            )
+        if wv != stored:
+            raise refuse(
+                f"{site}: live worker_version {str(wv)[:12]!r} != stored {stored[:12]!r}"
+            )
+        seen[site] = rel
+    if len(set(seen.values())) != 1:
+        raise refuse(
+            f"origins report different releases ({ {s: r[:12] for s, r in seen.items()} })"
+        )
+    sha = next(iter(seen.values()))
+    print(
+        f"[{env_name}] GATE: bootstrap last-known-good has no sha; baseline {sha[:12]} read from live /api/health "
+        f"on {len(seen)} origins, Worker version {stored[:12]} matches the stored record"
+    )
+    return sha
+
+
 def enforce_release_gate(args: argparse.Namespace) -> None:
     """Blocking staging-evidence gate before any promote (operator 15 Dec: the 97 cases split into pre_deploy, which
     must all PASS on production-equivalent staging, and production_only, verified right after deploy). Rejects
@@ -2823,6 +2882,16 @@ def enforce_release_gate(args: argparse.Namespace) -> None:
         ledger_dir = getattr(args, "ledger_dir", None) or (ROOT / ".tmp" / "greenjobs_release" / args.env)
         lkg = read_json_file(Path(ledger_dir) / LKG_FILE)
         lkg_sha = (lkg or {}).get("sha")
+        if (
+            isinstance(lkg, dict)
+            and lkg.get("sha") is None
+            and lkg.get("release_id") == "bootstrap"
+        ):
+            # Operator 20 Dec ("read the sha from live production"): a bootstrap record names the live targets but
+            # no sha, so the baseline is what live production reports, accepted only when it is that same Worker.
+            lkg_sha = live_baseline_for_bootstrap_lkg(
+                lkg, args.env, getattr(args, "http_get", None) or urllib_get
+            )
         if not lkg_sha or not re.fullmatch(r"[0-9a-f]{40}", str(lkg_sha)):
             raise GateError(f"staging evidence maintenance gate FAIL [baseline]: {ledger_dir}/{LKG_FILE} has no 40-hex sha "
                             f"({lkg_sha!r}); a maintenance release needs a known last-known-good baseline")
