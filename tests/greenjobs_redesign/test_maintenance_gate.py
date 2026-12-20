@@ -1947,3 +1947,93 @@ def test_all_listed_tests_off_release_line_blocks(repo):
     *_, imp = _setup(repo, tool, policy=pol)
     assert imp["verdict"] == "FAIL"
     assert any("no vouching test on this release line" in b for b in imp["blocking"])
+
+
+# ── release.py promote: same inputs and same blocking verdict as the workflow's evidence step ─────────────────────
+
+
+def _scope_mod():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("rsg_for_test", CODE / "release_scope_gate.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["rsg_for_test"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _judge_args(tmp_path, monkeypatch, problems, sha=None, report="ok", classes=("failed",)):
+    import datetime as _dt
+
+    mod = _scope_mod()
+    sha = sha or mod.DEFERRED_SHA
+    seen = {}
+
+    class Gate:
+        __file__ = str(CODE / "deploy" / "release_count_gate.py")
+
+        @staticmethod
+        def run_check_maintenance(*a, **k):
+            seen.update(k)
+            return {
+                "gate": "staging_evidence_maintenance", "sha": sha, "verdict": "FAIL", "classes": list(classes),
+                "problems": list(problems), "run_id": "cd-staging-1-1", "counts": {}, "cases_total": 97,
+                "evaluated_at": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+            }
+
+    monkeypatch.setitem(sys.modules, "release_count_gate", Gate)
+    a = _boot_args(tmp_path, _health(), lkg={"sha": "b" * 40})
+    a.sha = sha
+    if report:
+        a.release_scope_report = tmp_path / "rel.json"
+        body = json.dumps({"gate": "greenjobs_release_scope", "sha": sha, "verdict": "PASS"}) if report == "ok" else report
+        a.release_scope_report.write_text(body, encoding="utf-8")
+    return a, seen, mod
+
+
+DEFERRED_LINE = "[failed] J1-SIGNIN-007 required: FAIL"
+
+
+def test_promote_gate_forwards_the_workflow_inputs(tmp_path, monkeypatch):
+    a, seen, _ = _judge_args(tmp_path, monkeypatch, ["[impact] x"], report=None)
+    a.trusted_ci, a.tooling_sha, a.tooling_repo, a.run_prefix = tmp_path / "t.json", "d" * 40, tmp_path, "cd-staging-1-"
+    with pytest.raises(release.GateError):
+        release.enforce_release_gate(a)
+    assert seen["trusted_path"] == tmp_path / "t.json" and seen["tooling_sha"] == "d" * 40
+    assert seen["tooling_repo"] == tmp_path and seen["run_prefix"] == "cd-staging-1-"
+
+
+def test_promote_gate_deferred_only_is_excepted_not_passed(tmp_path, monkeypatch, capsys):
+    a, _, mod = _judge_args(tmp_path, monkeypatch, [DEFERRED_LINE])
+    assert mod.deferred_case(DEFERRED_LINE, mod.DEFERRED_SHA)
+    release.enforce_release_gate(a)
+    out = capsys.readouterr().out
+    assert "EXCEPTED" in out and "not passed" in out and "maintenance gate PASS" not in out
+
+
+@pytest.mark.parametrize("extra", ["[impact] capability ci_config changed", "[ci] required CI job(s) not success",
+                                   "[failed] J1-SIGNIN-001 NOT_AUTOMATED and not COVERED_BY_TEST", "[stale] old"])
+def test_promote_gate_any_other_problem_still_blocks(tmp_path, monkeypatch, extra):
+    a, _, _ = _judge_args(tmp_path, monkeypatch, [DEFERRED_LINE, extra])
+    with pytest.raises(release.GateError):
+        release.enforce_release_gate(a)
+
+
+def test_promote_gate_without_report_blocks_as_before(tmp_path, monkeypatch):
+    a, _, _ = _judge_args(tmp_path, monkeypatch, [DEFERRED_LINE], report=None)
+    with pytest.raises(release.GateError):
+        release.enforce_release_gate(a)
+
+
+@pytest.mark.parametrize("report", ["not json", "[]", json.dumps({"gate": "greenjobs_release_scope", "sha": "f" * 40, "verdict": "PASS"}),
+                                    json.dumps({"gate": "greenjobs_release_scope", "sha": "0257fcc43531ca6bdfcdde117d567376c73e78c5", "verdict": "FAIL"})])
+def test_promote_gate_bad_release_report_blocks(tmp_path, monkeypatch, report):
+    a, _, _ = _judge_args(tmp_path, monkeypatch, [DEFERRED_LINE], report=report)
+    with pytest.raises(release.GateError):
+        release.enforce_release_gate(a)
+
+
+def test_promote_gate_deferral_is_bound_to_the_one_sha(tmp_path, monkeypatch):
+    a, _, _ = _judge_args(tmp_path, monkeypatch, [DEFERRED_LINE], sha="e" * 40)
+    with pytest.raises(release.GateError):
+        release.enforce_release_gate(a)

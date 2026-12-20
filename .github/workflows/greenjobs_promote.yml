@@ -346,6 +346,10 @@ jobs:
           # the evidence names the run that built it: it must be the trusted run whose artifact was downloaded
           jq -e --arg p "cd-staging-$run_id-" '(.run_id // "") | startswith($p)' staging_evidence/staging_evidence.json >/dev/null \
             || { echo "::error::[unverifiable] staging evidence run_id is not from run $run_id: promote stopped"; exit 1; }
+          # release.py promote re-runs this gate: hand it the same verified inputs, so both reach one verdict.
+          echo "STAGING_RUN_PREFIX=cd-staging-$run_id-" >> "$GITHUB_ENV"
+          echo "REL_SCOPE_REPORT=$rel" >> "$GITHUB_ENV"
+          echo "EVIDENCE_TOOLING_SHA=$TOOLING_SHA" >> "$GITHUB_ENV"
 
       # The production smoke's browser checks run main's browser_smoke.mjs from _gate/, which resolves the playwright
       # npm package from its own ancestors (15 Dec staging run 49534887086: playwright not installed -> FAIL -> rollback).
@@ -448,6 +452,8 @@ jobs:
           python "$GJ/release.py" promote --execute --sha "$SHA" \
             --ledger-dir "$LEDGER" --staging-record staging_ledger/deploy_record.json \
             --staging-evidence staging_evidence/staging_evidence.json --staging-env "$STAGING_ENV" --gate-mode maintenance \
+            --trusted-ci trusted_ci_art/trusted_ci.json --tooling-sha "$EVIDENCE_TOOLING_SHA" --tooling-repo _gate \
+            --run-prefix "$STAGING_RUN_PREFIX" --release-scope-report "$REL_SCOPE_REPORT" \
             --authorised-by "$GITHUB_ACTOR run $GITHUB_RUN_ID" --payload-dir . "${extra[@]}"
 
       - name: Smoke tests against production (read-only; hidden canary only if asked)
