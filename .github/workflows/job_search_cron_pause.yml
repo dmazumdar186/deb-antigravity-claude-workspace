@@ -53,7 +53,7 @@ jobs:
       - name: Record status
         if: always()
         run: echo "${{ steps.cf.outputs.status }}" > status.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: status-${{ steps.cf.outputs.status || 'step_crashed' }}
