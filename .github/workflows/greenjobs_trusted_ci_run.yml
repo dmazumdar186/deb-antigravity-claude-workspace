@@ -289,7 +289,7 @@ jobs:
         if: always()
         run: |
           python3 "$TCI" verify --in-job --dir "$OUT" --app-sha "$SHA" --tooling-sha "$TOOLING_SHA" \
-            --tooling-repo "$T" --out "$RUNNER_TEMP/verify_in_job.json" | tee -a "$GITHUB_STEP_SUMMARY"
+            --tooling-repo "$T" --payload-repo "$P" --out "$RUNNER_TEMP/verify_in_job.json" | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
 
   verify:
