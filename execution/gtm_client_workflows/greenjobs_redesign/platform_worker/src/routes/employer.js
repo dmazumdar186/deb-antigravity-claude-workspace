@@ -43,7 +43,7 @@ import { consoleAsset, consoleHtml } from './console.js';
 import { accountsEnabled, currentSession, staffAddress } from '../accounts/core.js';
 import { htmlPage } from '../accounts/routes.js';
 import { employerScopeHintHtml } from '../accounts/scope_hints.js';
-import { charge, employerEntitlementRoute, promoteJob, refund } from '../accounts/entitlements.js';
+import { candidateFolderAddAllowed, charge, cvAccessActive, employerEntitlementRoute, entitlementRow, folderVisibleIds, promoteJob, refund } from '../accounts/entitlements.js';
 import { employerApplicationsRoute } from './applications.js';
 
 const JOB_PATH = /^\/api\/employer\/jobs\/([^/]+)$/;
@@ -477,19 +477,29 @@ async function listFolders(ctx, who, url) {
 async function getFolder(ctx, who, raw) {
   const sc = await folderInScope(ctx, who, raw);
   if (!sc.ok) return sc.res;
-  const { results } = await ctx.env.DB.prepare(`SELECT i.item_key, i.account_id, i.candidate_source_id, i.note, i.added_at, i.origin,
+  const db = ctx.env.DB;
+  const { results } = await db.prepare(`SELECT i.item_key, i.account_id, i.candidate_source_id, i.note, i.added_at, i.origin,
       a.first_name, a.last_name, a.headline, a.status AS account_status
     FROM employer_cv_folder_items i LEFT JOIN accounts a ON a.id = i.account_id
     WHERE i.folder_id = ?1 ORDER BY i.added_at DESC, i.item_key LIMIT 2000`).bind(sc.folder.id).all();
+  // GJ-ADR-R19: a stored item shows the candidate only while CV search would show them to this organisation now
+  // (active CV access, staff bypass as in cvAccessFor; candidate still listed on this board). Otherwise the item keeps
+  // its key, note and date so the recruiter can remove it, and nothing about the candidate.
+  const access = who.staff || cvAccessActive(await entitlementRow(db, sc.folder.employer_id), ctx.now);
+  const visible = access ? await folderVisibleIds(db, ctx.site, sc.folder.id) : new Set();
   return json({
     folder: { id: sc.folder.id, name: sc.folder.name, employer_id: sc.folder.employer_id, origin: sc.folder.origin },
-    items: results.map((r) => ({
-      item_key: r.item_key, account_id: r.account_status === 'deleted' ? null : r.account_id,
-      candidate_ref: r.candidate_source_id, note: r.note || '', added_at: (r.added_at || '').slice(0, 10), origin: r.origin,
-      // as CV search shows a candidate: first name + initial (a deleted account shows nothing)
-      name: r.account_status === 'deleted' ? '' : [r.first_name, r.last_name ? `${r.last_name.slice(0, 1)}.` : ''].filter(Boolean).join(' '),
-      headline: r.account_status === 'deleted' ? '' : r.headline || '',
-    })),
+    items: results.map((r) => {
+      const shown = r.account_status !== 'deleted' && visible.has(r.account_id);
+      return {
+        item_key: r.item_key, account_id: shown ? r.account_id : null,
+        candidate_ref: r.candidate_source_id, note: r.note || '', added_at: (r.added_at || '').slice(0, 10), origin: r.origin,
+        // as CV search shows a candidate: first name + initial (a deleted, hidden or no-longer-listed candidate shows nothing)
+        name: shown ? [r.first_name, r.last_name ? `${r.last_name.slice(0, 1)}.` : ''].filter(Boolean).join(' ') : '',
+        headline: shown ? r.headline || '' : '',
+        available: shown,
+      };
+    }),
   });
 }
 
@@ -576,8 +586,13 @@ async function foldersWrite(ctx, who, method, path) {
     if (!acct.ok) return json({ error: 'invalid_input', fields: ['account_id'] }, 400);
     const note = body.note === undefined || body.note === null ? null : typeof body.note === 'string' && body.note.length <= 2000 ? body.note.trim() : undefined;
     if (note === undefined) return json({ error: 'invalid_input', fields: ['note'] }, 400);
-    const a = await db.prepare("SELECT id FROM accounts WHERE id = ?1 AND status <> 'deleted'").bind(acct.value).first();
-    if (!a) return err('not_found', 404);
+    // Both gates run before any read of the candidate or write, so a refused add creates no rows and leaks nothing:
+    // (b) the employer organisation has an active CV-access entitlement (staff bypass as in cvAccessFor), then
+    // (a) the candidate is listed by this board's CV search (base rule cvVisible) AND explicitly chose to be visible
+    //     (GJ-ADR-R19 cvVisibilityExplicit; no stored answer, blank or unrecognised = not addable).
+    // A missing, deleted or hidden candidate gets the same generic 404.
+    if (!who.staff && !cvAccessActive(await entitlementRow(db, f.employer_id), now)) return json({ error: 'no_cv_access' }, 403);
+    if (!(await candidateFolderAddAllowed(db, site, acct.value))) return err('not_found', 404);
     const have = await db.prepare('SELECT item_key FROM employer_cv_folder_items WHERE folder_id = ?1 AND account_id = ?2').bind(f.id, acct.value).first();
     if (have) return json({ item_key: have.item_key, replayed: true });
     await db.batch([
