@@ -947,6 +947,120 @@ def test_release_maintenance_requires_lkg_baseline(tmp_path, lkg):
         release.enforce_release_gate(a)
 
 
+WV = "e8e2b26b-2d84-4bdc-a49e-dd7b2de6009d"
+
+
+def _health(release_sha="b" * 40, wv=WV, ok=True, status=200):
+    body = json.dumps(
+        {"ok": ok, "version": {"release": release_sha, "worker_version": wv}}
+    ).encode()
+    return lambda url: (status, body)
+
+
+def _boot_args(tmp_path, http_get, lkg=None, ev_base="b" * 40):
+    a = _args(tmp_path, ev_base)
+    a.ledger_dir.mkdir()
+    rec = (
+        {"sha": None, "release_id": "bootstrap", "worker_version_id": WV}
+        if lkg is None
+        else lkg
+    )
+    (a.ledger_dir / "lkg.json").write_text(json.dumps(rec), encoding="utf-8")
+    a.http_get = http_get
+    return a
+
+
+def test_bootstrap_lkg_takes_baseline_from_live(tmp_path, monkeypatch):
+    calls, seen = [], {}
+
+    def get(url):
+        calls.append(url)
+        return _health()(url)
+
+    class Gate:
+        __file__ = str(CODE / "deploy" / "release_count_gate.py")
+
+        @staticmethod
+        def run_check_maintenance(*a, **k):
+            seen.update(k)
+            return {"verdict": "FAIL", "classes": ["stub"], "problems": ["stub stop"]}
+
+    monkeypatch.setitem(sys.modules, "release_count_gate", Gate)
+    a = _boot_args(tmp_path, get)
+    try:
+        release.enforce_release_gate(a)
+    except (
+        release.GateError
+    ) as e:  # the stub report ends the gate; only the baseline hand-off is under test
+        assert "[baseline]" not in str(e)
+    assert seen.get("baseline") == "b" * 40
+    assert sorted(calls) == [
+        "https://www.greenjobs.co.uk/api/health",
+        "https://www.greenjobs.ie/api/health",
+    ]
+
+
+def _raise_step(url):
+    raise release.StepError("GET failed: URLError")
+
+
+def _split(url):
+    return _health("b" * 40 if ".ie" in url else "d" * 40)(url)
+
+
+@pytest.mark.parametrize(
+    ("http_get", "lkg", "ev_base"),
+    [
+        (
+            _health(wv="other-version"),
+            None,
+            "b" * 40,
+        ),  # live Worker is not the stored one
+        (_health(release_sha="unknown"), None, "b" * 40),  # live reports no sha
+        (_health(ok=False), None, "b" * 40),
+        (_health(status=503), None, "b" * 40),
+        (lambda url: (200, b"<html>"), None, "b" * 40),
+        (lambda url: (200, b"[]"), None, "b" * 40),
+        (_raise_step, None, "b" * 40),
+        (_split, None, "b" * 40),  # the two origins disagree
+        (
+            _health(),
+            None,
+            "c" * 40,
+        ),  # live is fine but the evidence was measured from another baseline
+        (
+            _health(),
+            {"sha": None, "release_id": "bootstrap"},
+            "b" * 40,
+        ),  # record names no Worker version
+        (
+            _health(),
+            {"sha": None, "release_id": "bootstrap", "worker_version_id": ""},
+            "b" * 40,
+        ),
+        (
+            _health(),
+            {"sha": None, "worker_version_id": WV},
+            "b" * 40,
+        ),  # not a bootstrap record: no live read
+        (
+            _health(),
+            {"sha": "c" * 40, "release_id": "bootstrap", "worker_version_id": WV},
+            "b" * 40,
+        ),
+        (
+            _health(),
+            {"sha": "", "release_id": "bootstrap", "worker_version_id": WV},
+            "b" * 40,
+        ),
+    ],
+)
+def test_bootstrap_lkg_live_baseline_fails_closed(tmp_path, http_get, lkg, ev_base):
+    a = _boot_args(tmp_path, http_get, lkg, ev_base)
+    with pytest.raises(release.GateError, match=r"\[baseline\]"):
+        release.enforce_release_gate(a)
+
+
 def test_release_promote_parser_has_gate_mode():
     src = (CODE / "deploy" / "release.py").read_text(encoding="utf-8")
     assert '"--gate-mode", choices=("strict", "maintenance"), default="strict"' in src
@@ -1615,7 +1729,6 @@ def test_real_pages_js_every_use_is_in_a_safe_context():
     assert holders == {"bcorp", "hdrBcorp", "bcorpFooter"} and keys == {"bcorp", "hdr_bcorp", "bcorp_footer"}
 
 
-
 # ── text constants: the holding variable is followed (round-3 audit HIGH 1) and no lookup by name (HIGH 2) ─────────
 # Every IDENT assigned a template that interpolates a listed constant (a "holder") is declared once with let/const,
 # assigned only templates or '', and otherwise appears only as a property value of the object literal a `return`
@@ -1808,8 +1921,6 @@ def test_text_constant_key_sink_real_shape_stays_exempt(sa_repo):
     assert imp["content_only"][PG]["exempt"] is True, imp["content_only"][PG]
     assert imp["propagated"] == {} and "cap_admin" not in imp["capabilities"]
     assert "{{bcorp}}" in imp["content_only"][PG]["evidence"] or "placeholder" in imp["content_only"][PG]["evidence"]
-
-
 
 
 def test_listed_test_never_on_release_line_does_not_block(repo):
