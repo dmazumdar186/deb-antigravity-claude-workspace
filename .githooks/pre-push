@@ -104,6 +104,10 @@ for LINE in $PUSH_REFS; do
     if ! git diff -z --name-only --diff-filter=ACMR "$BASE" "$LSHA" >>"$LIST" 2>/dev/null; then
         SCOPE="all"; SCOPE_WHY="could not list outgoing files"; break
     fi
+    # Deletes and type changes cannot be scanned as files: let the full scan judge them.
+    if [ -n "$(git diff --name-only --diff-filter=DT "$BASE" "$LSHA" 2>/dev/null || echo x)" ]; then
+        SCOPE="all"; SCOPE_WHY="outgoing commits delete or retype files"; break
+    fi
 done
 IFS=$OLD_IFS
 if [ "$SCOPE" = "files" ] && [ "$N_REFS" -eq 0 ] && [ -n "$PUSH_REFS" ]; then
@@ -114,6 +118,19 @@ if [ "$SCOPE" = "files" ] && [ "$N_REFS" -eq 0 ]; then
     SCOPE="all"; SCOPE_WHY="no ref list from git"
 fi
 
+# Every listed path must be a plain file on disk and must not look like an option
+# (a name starting with "-" would reach the scanner's argument parser).
+if [ "$SCOPE" = "files" ] && [ -s "$LIST" ]; then
+    BAD=$(tr '\000' '\n' <"$LIST" | while IFS= read -r F; do
+        [ -n "$F" ] || continue
+        case "$F" in -*) echo "$F"; break ;; esac
+        [ -f "$F" ] || { echo "$F"; break; }
+    done)
+    if [ -n "$BAD" ]; then
+        SCOPE="all"; SCOPE_WHY="outgoing path not scannable as a file: $BAD"
+    fi
+fi
+
 SAST_RC=0
 if [ "$SCOPE" = "files" ] && [ ! -s "$LIST" ]; then
     echo "[pre-push] Outgoing commits add or change no files — nothing to scan." >&2
@@ -121,7 +138,9 @@ if [ "$SCOPE" = "files" ] && [ ! -s "$LIST" ]; then
 elif [ "$SCOPE" = "files" ]; then
     N_FILES=$(tr -cd '\000' <"$LIST" | wc -c | tr -d ' ')
     echo "[pre-push] Running workspace SAST on $N_FILES outgoing file(s)..." >&2
-    SAST_OUT=$(xargs -0 "$PY" "$SAST_SCRIPT" --quiet --files <"$LIST" 2>&1) || SAST_RC=$?
+    # The scanner itself is passed as a first file in every xargs batch: the scanner skips its
+    # native rules when a batch holds no .py file, and those rules also judge non-Python files.
+    SAST_OUT=$(xargs -0 "$PY" "$SAST_SCRIPT" --quiet --files "$SAST_SCRIPT" <"$LIST" 2>&1) || SAST_RC=$?
 else
     echo "[pre-push] Running workspace SAST (all rules, all files: $SCOPE_WHY)..." >&2
     # --all: scan every .py under execution/ + all native rules
