@@ -800,6 +800,59 @@
     }
    ]
   },
+   "known_gaps_rationale": "Operator decision 20 Dec 2026: release the presentation-only candidate (7 client changes) and hold the folder-privacy fix (bb0c2600). These security-tenant-isolation tests fail identically on production 78e6043, so the release does not regress them. They are tolerated ONLY when cd-staging is dispatched with lane=presentation and a known_gap_exception reason of at least 20 characters, every failing test is named here, the fail count equals the named failures (no unnamed failure, no crash) and every known_gaps_require_unchanged path is byte-identical between baseline_sha and the candidate sha (git, unknown baseline = refused). The verdict is EXCEPTED, never PASS; the real fail count and the excepted names stay in the evidence and the gate report. An excepted job vouches for no absent test file. Remove these entries when the privacy fix ships.",
+   "known_gaps": {
+    "security-tenant-isolation": [
+     {
+      "name": "G2 hidden candidate (anonymous = yes) + entitled org: folder add is denied, nothing stored",
+      "reason": "held folder-privacy fix (bb0c2600); production 78e6043 behaves identically"
+     },
+     {
+      "name": "G2b candidate who never answered the visibility setting + entitled org: folder add is denied",
+      "reason": "held folder-privacy fix (bb0c2600); production 78e6043 behaves identically"
+     },
+     {
+      "name": "G2c inactive candidate (explicitly visible, active = 0) + entitled org: folder add, search and view are denied",
+      "reason": "held folder-privacy fix (bb0c2600); production 78e6043 behaves identically"
+     },
+     {
+      "name": "G3 visible candidate + org without CV access: folder add is denied (403), nothing stored",
+      "reason": "held folder-privacy fix (bb0c2600); production 78e6043 behaves identically"
+     },
+     {
+      "name": "G3b expired CV access and another organisation's folder: folder add is denied, nothing stored",
+      "reason": "held folder-privacy fix (bb0c2600); production 78e6043 behaves identically"
+     },
+     {
+      "name": "G4 hidden candidate + org without CV access: folder add is denied, nothing stored",
+      "reason": "held folder-privacy fix (bb0c2600); production 78e6043 behaves identically"
+     },
+     {
+      "name": "G6 denied folder adds create no rows (items, audit, ledger)",
+      "reason": "held folder-privacy fix (bb0c2600); production 78e6043 behaves identically"
+     },
+     {
+      "name": "G7 error responses carry no CV content, headline, name or other candidate data",
+      "reason": "held folder-privacy fix (bb0c2600); production 78e6043 behaves identically"
+     },
+     {
+      "name": "G8 saved folder entry after hide, inactive or CV-access expiry discloses no candidate data",
+      "reason": "held folder-privacy fix (bb0c2600); production 78e6043 behaves identically"
+     },
+     {
+      "name": "P2-17 POST folders/:id/items for a hidden candidate (row 33, defect probe) - refused: candidate not visible in CV search",
+      "reason": "held folder-privacy fix (bb0c2600); production 78e6043 behaves identically"
+     },
+     {
+      "name": "P2-18 POST folders/:id/items by org without CV access (row 33, defect probe) - refused: org B has no CV access",
+      "reason": "held folder-privacy fix (bb0c2600); production 78e6043 behaves identically"
+     }
+    ]
+   },
+   "known_gaps_require_unchanged": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/employer.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/entitlements.js"
+   ],
   "scratch_allowlist": [
    ".tmp/**"
   ]

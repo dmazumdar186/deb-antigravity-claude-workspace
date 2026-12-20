@@ -45,6 +45,11 @@ on:
         required: false
         default: ""
         type: string
+      known_gap_exception:
+        description: "Empty = none. Presentation lane only. Else the operator's recorded reason (20+ chars) to release with the trusted-CI failures listed in release_impact.json trusted_ci.known_gaps, only while known_gaps_require_unchanged is byte-identical to baseline_sha: they report EXCEPTED, never PASS"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -67,9 +72,16 @@ jobs:
       SHA: ${{ github.event.workflow_run.head_sha || inputs.sha }}
       HEAD_BRANCH: ${{ github.event.workflow_run.head_branch || inputs.release_branch }}
       TOOLING_INPUT: ${{ inputs.tooling_sha }}
+      KNOWN_GAP_EXCEPTION: ${{ inputs.known_gap_exception }}
+      LANE: ${{ inputs.lane }}
     outputs:
       tooling_sha: ${{ steps.tooling.outputs.sha }}
     steps:
+      - name: A known-gap exception is refused outside the presentation lane
+        run: |
+          if [ -n "${KNOWN_GAP_EXCEPTION// /}" ] && [ "$LANE" != "presentation" ]; then
+            echo "::error::known_gap_exception is allowed only with lane=presentation (lane=${LANE:-unset})"; exit 1
+          fi
       - name: Checkout the sha CI passed
         uses: actions/checkout@v4
         with:
@@ -125,6 +137,10 @@ jobs:
       OUT: ${{ github.workspace }}/_tci
       TCI: ${{ github.workspace }}/_tooling/execution/gtm_client_workflows/greenjobs_redesign/deploy/trusted_ci.py
       WRANGLER_BIN: ${{ github.workspace }}/payload/execution/gtm_client_workflows/greenjobs_redesign/platform_worker/node_modules/.bin/wrangler
+      # known-gap exception (empty = none): bound into the evidence at merge, judged by the GATE and every verify
+      GJ_RELEASE_KNOWN_GAP_EXCEPTION: ${{ inputs.known_gap_exception }}
+      GJ_RELEASE_BASELINE_SHA: ${{ inputs.baseline_sha }}
+      GJ_RELEASE_LANE: ${{ inputs.lane }}
     steps:
       - name: Checkout the candidate payload (exact sha)
         uses: actions/checkout@v4
@@ -349,7 +365,7 @@ jobs:
         if: always()
         run: |
           python3 "$TCI" verify --in-job --dir "$OUT" --app-sha "$SHA" --tooling-sha "$TOOLING_SHA" \
-            --tooling-repo "$T" --out "$RUNNER_TEMP/verify_in_job.json" | tee -a "$GITHUB_STEP_SUMMARY"
+            --tooling-repo "$T" --payload-repo "$P" --out "$RUNNER_TEMP/verify_in_job.json" | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
 
   presentation-tests:
@@ -634,6 +650,8 @@ jobs:
           STAFF_SESSION: ${{ secrets.GREENJOBS_STAGING_GJ_STAFF_SESSION }}
           NONSTAFF_SESSION: ${{ secrets.GREENJOBS_STAGING_GJ_NONSTAFF_SESSION }}
           GJ_RELEASE_IDENTITY_EXCEPTION: ${{ inputs.identity_exception }}
+          GJ_RELEASE_KNOWN_GAP_EXCEPTION: ${{ inputs.known_gap_exception }}
+          GJ_RELEASE_LANE: ${{ inputs.lane }}
         run: |
           M=_gate/execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py
           # each matrix_signin invocation wipes its session files when it ends, so they are re-staged (0600, RUNNER_TEMP,
@@ -688,7 +706,7 @@ jobs:
             # the authoritative verdict on this run's trusted-ci job: raw-report recount, report digests, source
             # integrity, and the GitHub binding (job conclusion, job log counts, artifact digest, byte identity)
             python "$GJ/trusted_ci.py" verify --dir .tmp/trusted_ci --repo "$GITHUB_REPOSITORY" --app-sha "$SHA" \
-              --tooling-sha "$TOOLING_SHA" --tooling-repo _gate --out "$LEDGER/trusted_ci_verify.json" || tci_rc=$?
+              --tooling-sha "$TOOLING_SHA" --tooling-repo _gate --payload-repo . --out "$LEDGER/trusted_ci_verify.json" || tci_rc=$?
             cp .tmp/trusted_ci/trusted_ci.json "$LEDGER/trusted_ci.json"
             tci=(--trusted-ci "$LEDGER/trusted_ci.json")
           fi

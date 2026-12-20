@@ -244,6 +244,8 @@ jobs:
         if: ${{ !inputs.bootstrap_lkg }}
         env:
           GH_TOKEN: ${{ github.token }}
+          # a known-gap exception bound in the trusted-CI evidence is accepted only on the presentation lane
+          GJ_RELEASE_LANE: ${{ inputs.lane }}
         run: |
           rm -rf staging_evidence
           # by artifact name greenjobs-staging-evidence-<sha> (paginated), then provenance: cd-staging workflow path,
@@ -262,7 +264,7 @@ jobs:
             cmp -s trusted_ci_art/trusted_ci.json staging_evidence/trusted_ci.json \
               || { echo "::error::[unverifiable] staging evidence trusted_ci.json is not the one in the trusted-CI artifact of run $run_id: promote stopped"; exit 1; }
             python "$GJ/trusted_ci.py" verify --dir trusted_ci_art --repo "$GITHUB_REPOSITORY" --app-sha "$SHA" \
-              --tooling-sha "$TOOLING_SHA" --tooling-repo _gate --out "$LEDGER/trusted_ci_verify.json" \
+              --tooling-sha "$TOOLING_SHA" --tooling-repo _gate --payload-repo . --out "$LEDGER/trusted_ci_verify.json" \
               || { echo "::error::[ci] trusted-CI evidence of run $run_id failed trusted_ci.py verify: promote stopped"; exit 1; }
             tci=(--trusted-ci trusted_ci_art/trusted_ci.json)
           fi

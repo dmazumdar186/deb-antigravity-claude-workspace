@@ -42,6 +42,7 @@ import datetime as dt
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -190,6 +191,29 @@ def tap_skip_names(text: str) -> list[str]:
     """Names of the node --test points marked # SKIP / # TODO (any nesting depth), then the soft skips."""
     out = [m.group(1).strip() for m in (_TAP_SKIP.match(ln) for ln in text.splitlines()) if m]
     return out + [f"soft-skip: {x}" for x in soft_skips(text)]
+
+
+_TAP_POINT = re.compile(r"^(\s*)(not ok|ok) \d+(?: - (.*))?$")
+_TAP_DIRECTIVE = re.compile(r" # (?:SKIP|TODO)\b", re.I)
+
+
+def tap_failed_names(text: str) -> list[str]:
+    """Names of the failing node --test leaf points ('not ok' with no SKIP/TODO directive and no deeper-indented
+    point just before it, so a parent failing only through its subtests is not counted twice). TAP escapes
+    (backslash + char) are undone. Used only to match failures against trusted_ci.known_gaps."""
+    out: list[str] = []
+    prev_indent = -1
+    for ln in text.splitlines():
+        m = _TAP_POINT.match(ln)
+        if not m:
+            continue
+        indent, kind, desc = len(m.group(1)), m.group(2), m.group(3) or ""
+        leaf = prev_indent <= indent
+        prev_indent = indent
+        if kind != "not ok" or not leaf or _TAP_DIRECTIVE.search(desc):
+            continue
+        out.append(re.sub(r"\\(.)", r"\1", desc.strip()))
+    return out
 
 
 def _junit_root(p: Path):
@@ -364,6 +388,9 @@ def record(
                 text = Path(tap).read_text(encoding="utf-8")
                 n = parse_tap(text)
                 names = tap_skip_names(text)
+                failed = tap_failed_names(text)
+                if failed:
+                    rec["failed_tests"] = failed
     except (
         OSError,
         ValueError,
@@ -556,7 +583,10 @@ def merge(
     jobs: dict,
     now: dt.datetime | None = None,
     reports: dict[str, str] | None = None,
+    exception: dict | None = None,
 ) -> dict:
+    """exception: {reason, baseline_sha, lane} from the workflow's known_gap_exception input; bound only when the
+    reason is non-empty, so a run without it writes exactly the document it always did."""
     if manifest.get("tooling_sha") != tooling_sha:
         raise ValueError("manifest tooling_sha differs from --tooling-sha")
     now = now or dt.datetime.now(dt.timezone.utc)
@@ -572,7 +602,18 @@ def merge(
         "pruned": manifest.get("pruned") or [],
         "jobs": jobs,
         **({"reports": reports} if reports is not None else {}),
+        **({"known_gap_exception": exception} if exception and str(exception.get("reason") or "").strip() else {}),
     }
+
+
+def exception_from_env() -> dict | None:
+    """{reason, baseline_sha, lane} from GJ_RELEASE_KNOWN_GAP_EXCEPTION / GJ_RELEASE_BASELINE_SHA / GJ_RELEASE_LANE;
+    None when the reason is empty."""
+    reason = os.environ.get(gate.KNOWN_GAP_ENV, "").strip()
+    if not reason:
+        return None
+    return {"reason": reason, "baseline_sha": os.environ.get("GJ_RELEASE_BASELINE_SHA", "").strip(),
+            "lane": os.environ.get("GJ_RELEASE_LANE", "").strip()}
 
 
 # ── verify: bind self-reported evidence to raw reports and to the GitHub run that produced it ─────────────────────
@@ -662,6 +703,10 @@ def verify_raw(doc: dict, d: Path, policy: dict) -> list[str]:
             probs.append(f"job {j}: counts {got} != raw report {n}")
         if r.get("skipped") != sorted(names):
             probs.append(f"job {j}: skipped names {r.get('skipped')} != raw report {sorted(names)}")
+        if gate.known_gap_exception(doc) is not None and j in ("journeys", "security-tenant-isolation"):
+            raw_failed = tap_failed_names((d / _RAW[j]).read_text(encoding="utf-8", errors="replace"))
+            if (r.get("failed_tests") or []) != raw_failed:
+                probs.append(f"job {j}: failing test names {r.get('failed_tests')} != raw report {raw_failed}")
     return probs
 
 
@@ -747,7 +792,8 @@ def verify_github(doc: dict, raw_doc: bytes, repo: str, app_sha: str, tooling_sh
 
 
 def verify(d: Path, repo: str | None, app_sha: str, tooling_sha: str, tooling_repo: Path, max_age_h: float = 24.0,
-           now: dt.datetime | None = None, api=_gh_api, offline: bool = False, in_job: bool = False) -> dict:
+           now: dt.datetime | None = None, api=_gh_api, offline: bool = False, in_job: bool = False,
+           payload_repo: Path | None = None) -> dict:
     """Full verdict for one trusted-CI artifact dir: gate semantics + raw-report binding + source integrity + GitHub
     binding. in_job=True is the gate the trusted-ci job runs on its own evidence before the job can conclude: every
     check except the GitHub binding (the job's log and artifact digest do not exist until it ends), so its PASS is
@@ -764,8 +810,9 @@ def verify(d: Path, repo: str | None, app_sha: str, tooling_sha: str, tooling_re
         return {"pass": False, "authoritative": False, "scope": scope, "clean_jobs": [], "counts": {}, "github": {},
                 "problems": [f"evidence: trusted_ci.json missing or unreadable: {e}"]}
     now = now or dt.datetime.now(dt.timezone.utc)
+    excepted: dict = {}
     ok, probs = gate.verify_trusted_ci(doc, app_sha, tooling_sha, gate._cases()[1], policy, max_age_h, now,
-                                       tooling_repo)
+                                       tooling_repo, payload_repo, excepted)
     probs = [f"gate: {x}" for x in probs] + [f"raw: {x}" for x in verify_raw(doc, d, policy)]
     probs += [f"integrity: {x}" for x in verify_integrity(doc, d, policy, app_sha)]
     for j in sorted(need - set(ok)):
@@ -783,8 +830,15 @@ def verify(d: Path, repo: str | None, app_sha: str, tooling_sha: str, tooling_re
     counts = {j: {k: r.get(k) for k in ("pass", "fail", "skip", "exit_code")} for j, r in jobs.items()
               if isinstance(r, dict)}
     passed = not probs and set(ok) == need and bool(need)
-    return {"pass": passed, "authoritative": passed and scope == "github-bound", "scope": scope,
-            "clean_jobs": sorted(ok), "counts": counts, "github": facts, "problems": probs}
+    res = {"pass": passed, "authoritative": passed and scope == "github-bound", "scope": scope,
+           "clean_jobs": sorted(ok), "counts": counts, "github": facts, "problems": probs}
+    if excepted:  # accepted only under the operator's known-gap exception: never reported as PASS
+        reason = next(iter(excepted.values()))["reason"]
+        res["clean_jobs"] = sorted(set(ok) - set(excepted))
+        res["excepted"] = {j: {"fail": v["fail"], "names": v["names"]} for j, v in sorted(excepted.items())}
+        res["verdict"] = (f"EXCEPTED ({sum(v['fail'] for v in excepted.values())} known gaps: operator: {reason})"
+                          if passed else "FAIL")
+    return res
 
 
 # ── controls: every way the evidence can be wrong must fail verify, for the stated reason ─────────────────────────
@@ -855,6 +909,24 @@ def _c_no_evidence(d: Path, _c) -> None:
     (d / "trusted_ci.json").unlink()
 
 
+def _c_kg_failure(d: Path, reason: str) -> None:
+    def fn(r: dict) -> None:
+        r.update({"pass": r["pass"] - 1, "fail": 1, "exit_code": 1, "failed_tests": ["control: a failure nobody listed"]})
+    _edit(d / "jobs" / "security-tenant-isolation.json", fn)
+    _remerge(d)
+    if reason:
+        _edit(d / "trusted_ci.json", lambda m: m.update(known_gap_exception={
+            "reason": reason, "baseline_sha": m["app_sha"], "lane": "presentation"}))
+
+
+def _c_kg_unlisted(d: Path, _c) -> None:
+    _c_kg_failure(d, "control: operator known-gap exception for an unlisted failure")
+
+
+def _c_kg_no_reason(d: Path, _c) -> None:
+    _c_kg_failure(d, "")
+
+
 # (control, mutation, verify() overrides, regex one NEW problem must match)
 CONTROLS = (
     ("failing-mandatory-test", _c_failing, {}, r"^gate: job worker-vitest: .*not clean: pass \d+ fail [1-9]"),
@@ -870,6 +942,10 @@ CONTROLS = (
     ("undeclared-skip", _c_undeclared_skip, {}, r"^gate: job journeys: .*undeclared skip\(s\)"),
     ("recorded-failure-kept-green", _c_suppressed, {}, r"^gate: job python-pytest: .*not clean: pass \d+ fail 1 "),
     ("evidence-file-absent", _c_no_evidence, {}, r"^evidence: trusted_ci\.json missing or unreadable"),
+    ("known-gap-unlisted-failure", _c_kg_unlisted, {},
+     r"^gate: job security-tenant-isolation: .*known-gap exception refused: .*not in known_gaps"),
+    ("known-gap-no-reason", _c_kg_no_reason, {},
+     r"^gate: job security-tenant-isolation: \['not clean: pass \d+ fail 1 skip \d+ exit 1'"),
 )
 
 
@@ -955,6 +1031,8 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--offline", action="store_true")
     v.add_argument("--in-job", action="store_true",
                    help="gate inside the trusted-ci job: all checks but the GitHub binding; PASS is not authoritative")
+    v.add_argument("--payload-repo", type=Path, default=None,
+                   help="git checkout of the candidate (known-gap exception: guarded paths vs the baseline)")
     v.add_argument("--out", type=Path, required=True)
     si = sub.add_parser("source-id")
     si.add_argument("--payload-dir", type=Path, required=True)
@@ -984,13 +1062,16 @@ def main(argv: list[str] | None = None) -> int:
             msg = f"{a.job}: pass {doc['pass']} fail {doc['fail']} skip {doc['skip']} exit {doc['exit_code']}"
         elif a.cmd == "verify":
             doc = verify(a.dir, a.repo, a.app_sha, a.tooling_sha, a.tooling_repo, a.max_age_h, offline=a.offline,
-                         in_job=a.in_job)
+                         in_job=a.in_job, payload_repo=a.payload_repo)
             a.out.parent.mkdir(parents=True, exist_ok=True)
             a.out.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+            word = doc.get("verdict") or ("PASS" if doc["pass"] else "FAIL")
             print(f"trusted-ci verify [{doc['scope']}{'' if doc['authoritative'] or not doc['pass'] else ', not authoritative'}]: "
-                  f"{'PASS' if doc['pass'] else 'FAIL'} ({len(doc['problems'])} problem(s))")
+                  f"{word} ({len(doc['problems'])} problem(s))")
             for j, n in sorted(doc["counts"].items()):
                 print(f"  {j}: pass {n['pass']} fail {n['fail']} skip {n['skip']} exit {n['exit_code']}")
+            for j, x in sorted((doc.get("excepted") or {}).items()):
+                print(f"  {j}: EXCEPTED fail {x['fail']}: {x['names']}")
             for x in doc["problems"]:
                 print(f"  - {x}")
             return 0 if doc["pass"] else 1
@@ -1031,7 +1112,8 @@ def main(argv: list[str] | None = None) -> int:
                 for p in sorted(a.jobs_dir.glob("*.json"))
             }
             doc = merge(a.app_sha, a.tooling_sha, a.run_id, man, jobs,
-                        reports=report_digests(a.reports_dir) if a.reports_dir else None)
+                        reports=report_digests(a.reports_dir) if a.reports_dir else None,
+                        exception=exception_from_env())
             msg = f"trusted-ci evidence: jobs {sorted(jobs)}"
     except (OSError, ValueError) as e:
         print(f"trusted_ci {a.cmd}: {e}", file=sys.stderr)

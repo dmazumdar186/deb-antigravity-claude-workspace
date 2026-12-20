@@ -54,6 +54,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -2033,10 +2034,90 @@ def undeclared_skips(names: object, skip: int, allowed: list) -> list[str]:
     return out
 
 
+KNOWN_GAP_ENV = "GJ_RELEASE_KNOWN_GAP_EXCEPTION"
+KNOWN_GAP_MIN_REASON = 20
+
+
+def known_gap_exception(doc: object) -> dict | None:
+    """The operator's known-gap exception bound into the trusted-CI evidence at merge (workflow input
+    known_gap_exception), or None. Only a non-empty reason counts; without one every check is exactly as before."""
+    x = doc.get("known_gap_exception") if isinstance(doc, dict) else None
+    if not isinstance(x, dict) or not str(x.get("reason") or "").strip():
+        return None
+    return x
+
+
+def known_gap_refusals(job: str, r: dict, n: dict, sha: str, exc: dict, tpol: dict,
+                       payload_repo: Path | None) -> list[str]:
+    """Why a failing job may NOT be excepted ([] = excepted). Every condition must hold: reason >= 20 chars, the
+    presentation lane, the job listed in trusted_ci.known_gaps, a clean run apart from failures (no error, at least
+    one pass, every skip declared), each failing test named and listed, fail count == named failures (no unnamed
+    failure, no crash), and every known_gaps_require_unchanged path byte-identical between the baseline and the
+    candidate sha in the payload checkout (unknown baseline or no checkout = refused)."""
+    out: list[str] = []
+    reason = str(exc.get("reason") or "").strip()
+    if len(reason) < KNOWN_GAP_MIN_REASON:
+        out.append(f"reason shorter than {KNOWN_GAP_MIN_REASON} characters")
+    if exc.get("lane") != "presentation":
+        out.append(f"lane {exc.get('lane')!r} is not presentation")
+    env_reason = os.environ.get(KNOWN_GAP_ENV)
+    if env_reason is not None and env_reason.strip() and env_reason.strip() != reason:
+        out.append(f"evidence reason differs from {KNOWN_GAP_ENV}")
+    env_lane = os.environ.get("GJ_RELEASE_LANE")
+    if env_lane and env_lane != "presentation":
+        out.append(f"GJ_RELEASE_LANE {env_lane!r} is not presentation")
+    listed = (tpol.get("known_gaps") or {}).get(job)
+    if not isinstance(listed, list) or not listed:
+        return out + [f"job {job} has no trusted_ci.known_gaps entry"]
+    if r.get("error"):
+        out.append(f"recorded error: {str(r.get('error'))[:120]}")
+    if n["pass"] < 1:
+        out.append("no passing test")
+    und = undeclared_skips(r.get("skipped"), n["skip"], (tpol.get("allowed_skips") or {}).get(job) or [])
+    if und:
+        out.append(f"undeclared skip(s): {und}")
+    names = r.get("failed_tests")
+    if not isinstance(names, list) or not all(isinstance(x, str) for x in names):
+        out.append("failing tests are not named in the evidence")
+        names = []
+    if len(names) != n["fail"]:
+        out.append(f"fail {n['fail']} != {len(names)} named failing test(s): an unnamed failure or a crash")
+    left = [str(e.get("name")) for e in listed
+            if isinstance(e, dict) and e.get("name") and str(e.get("reason") or "").strip()]
+    unlisted = []
+    for x in names:
+        if x in left:
+            left.remove(x)
+        else:
+            unlisted.append(x)
+    if unlisted:
+        out.append(f"failing test(s) not in known_gaps: {unlisted[:5]}")
+    guard = tpol.get("known_gaps_require_unchanged") or []
+    base = str(exc.get("baseline_sha") or "")
+    if not isinstance(guard, list) or not guard:
+        out.append("known_gaps_require_unchanged is empty")
+    elif not SHA40.match(base):
+        out.append(f"baseline_sha {base[:12]!r} unknown: guarded paths cannot be compared")
+    elif payload_repo is None:
+        out.append("no payload checkout: guarded paths cannot be compared")
+    else:
+        for g in guard:
+            rb, ob = _git(Path(payload_repo), "rev-parse", f"{base}:{g}")
+            rs, osha = _git(Path(payload_repo), "rev-parse", f"{sha}:{g}")
+            if rb != 0 or rs != 0:
+                out.append(f"guarded path {g} not resolvable at baseline {base[:12]} or candidate {sha[:12]}")
+            elif ob.strip() != osha.strip():
+                out.append(f"guarded path {g} changed between baseline {base[:12]} and candidate {sha[:12]}")
+    return out
+
+
 def verify_trusted_ci(doc: object, sha: str, tooling_sha: str | None, cases_sha: str, policy: dict, max_age_h: float,
-                      now: dt.datetime, tooling_repo: Path | None) -> tuple[dict[str, list[str]], list[str]]:
+                      now: dt.datetime, tooling_repo: Path | None, payload_repo: Path | None = None,
+                      excepted: dict | None = None) -> tuple[dict[str, list[str]], list[str]]:
     """({job: test files} of the trusted-CI jobs whose evidence is bound and clean, problems). A binding problem
-    (kind, app_sha, tooling_sha, cases sha, age, overlay) rejects the whole document; a job problem drops that job."""
+    (kind, app_sha, tooling_sha, cases sha, age, overlay) rejects the whole document; a job problem drops that job.
+    excepted (a dict the caller passes) receives {job: {"fail", "names", "reason"}} for each job accepted only under
+    the operator's known-gap exception (known_gap_refusals); such a job vouches for no test files."""
     tpol = policy.get("trusted_ci") or {}
     if not isinstance(doc, dict) or doc.get("kind") != TRUSTED_CI_KIND or doc.get("schema") != 1:
         return {}, ["evidence unreadable or not a greenjobs_trusted_ci schema 1 document"]
@@ -2088,6 +2169,7 @@ def verify_trusted_ci(doc: object, sha: str, tooling_sha: str | None, cases_sha:
     jobs = doc.get("jobs") if isinstance(doc.get("jobs"), dict) else {}
     globs = policy.get("ci_job_test_globs") or {}
     ok: dict[str, list[str]] = {}
+    exc_hit: dict[str, dict] = {}
     for j in tpol.get("jobs") or []:
         r = jobs.get(j)
         if not isinstance(r, dict):
@@ -2097,7 +2179,16 @@ def verify_trusted_ci(doc: object, sha: str, tooling_sha: str | None, cases_sha:
         if not all(isinstance(v, int) and not isinstance(v, bool) for v in n.values()):
             jp.append(f"counts not integers: {n}")
         elif n["fail"] != 0 or n["exit_code"] != 0 or n["pass"] < 1:
-            jp.append(f"not clean: pass {n['pass']} fail {n['fail']} skip {n['skip']} exit {n['exit_code']}")
+            exc = known_gap_exception(doc) if n["fail"] > 0 else None
+            why = known_gap_refusals(j, r, n, sha, exc, tpol, payload_repo) if exc is not None else None
+            if why == []:
+                exc_hit[j] = {"fail": n["fail"], "names": sorted(r.get("failed_tests") or []),
+                              "reason": str(exc.get("reason")).strip()}
+            elif why:
+                jp.append(f"not clean: pass {n['pass']} fail {n['fail']} skip {n['skip']} exit {n['exit_code']}; "
+                          f"known-gap exception refused: {why}")
+            else:
+                jp.append(f"not clean: pass {n['pass']} fail {n['fail']} skip {n['skip']} exit {n['exit_code']}")
         else:
             und = undeclared_skips(r.get("skipped"), n["skip"], (tpol.get("allowed_skips") or {}).get(j) or [])
             if und:
@@ -2126,8 +2217,13 @@ def verify_trusted_ci(doc: object, sha: str, tooling_sha: str | None, cases_sha:
             jp.append(f"unknown test_source {src!r}")
         if jp:
             probs.append(f"job {j}: {jp}")
+            exc_hit.pop(j, None)
+        elif j in exc_hit:
+            ok[j] = []  # excepted: it vouches for no absent test file
         else:
             ok[j] = sorted(files) if src == "overlay" else []
+    if excepted is not None:
+        excepted.update(exc_hit)
     return ok, probs
 
 
@@ -2148,6 +2244,7 @@ def check_maintenance(
     trusted: object = None,
     tooling_sha: str | None = None,
     tooling_repo: Path | None = None,
+    payload_repo: Path | None = None,
 ) -> dict:
     """The maintenance promote gate. Provenance as strict mode, then baseline, staging smoke, impact, CI, the required
     cases and the production_only protections. Reports every one of the registry's cases."""
@@ -2178,10 +2275,15 @@ def check_maintenance(
             probs.append(("smoke", x))
     # trusted CI (Option A): absent evidence changes nothing; supplied evidence must bind or it is a problem
     trusted_jobs: dict[str, list[str]] = {}
+    trusted_excepted: dict[str, dict] = {}
     if trusted is not None:
         trusted_jobs, tprobs = verify_trusted_ci(trusted, sha, tooling_sha, cases_sha, policy, strict["max_age_h"], now,
-                                                 tooling_repo)
+                                                 tooling_repo, payload_repo, trusted_excepted)
         probs += [("ci", f"trusted-ci: {x}") for x in tprobs]
+        kge = known_gap_exception(trusted)
+        if trusted_excepted and kge is not None and ev_ok and kge.get("baseline_sha") != bsha:
+            probs.append(("baseline", f"known-gap exception baseline {str(kge.get('baseline_sha'))[:12]!r} != evidence "
+                                      f"baseline_sha {str(bsha)[:12]!r}"))
         if ev_ok and e.get("tooling_sha") is not None and e.get("tooling_sha") != tooling_sha:
             probs.append(("provenance", f"evidence tooling_sha {str(e.get('tooling_sha'))[:12]!r} != pinned tooling "
                                         f"{str(tooling_sha)[:12]!r}"))
@@ -2353,6 +2455,8 @@ def check_maintenance(
             "jobs_accepted": sorted(trusted_jobs),
             "ci_from_trusted": ci_from_trusted,
             "blocking_satisfied": waived,
+            **({"jobs_excepted": {j: {**v, "status": f"EXCEPTED ({v['fail']} known gaps: operator: {v['reason']})"}
+                                  for j, v in sorted(trusted_excepted.items())}} if trusted_excepted else {}),
         },
         "cases": res,
     }
@@ -2410,7 +2514,7 @@ def run_check_maintenance(
         except (OSError, ValueError):
             trusted = {}
     rep = check_maintenance(ev, sha, env, cases, cases_sha, art, impact, ci, policy, max_age_h, now, baseline, run_prefix,
-                            trusted, tooling_sha, tooling_repo)
+                            trusted, tooling_sha, tooling_repo, payload_repo=Path(repo))
     d = Path(evidence_dir)
     d.mkdir(parents=True, exist_ok=True)
     tag = sha[:12] if SHA40.match(sha or "") else "nosha"
@@ -2572,6 +2676,8 @@ def _cli(argv: list[str]) -> int:
                                     trusted_path=a.trusted_ci, tooling_sha=a.tooling_sha)
         print(f"staging evidence maintenance gate {rep['verdict']} {rep['classes']}: {rep['cases_total']} cases "
               f"{rep['counts']} trend {rep['trend_by_status']}")
+        for j, v in sorted(((rep.get("trusted_ci") or {}).get("jobs_excepted") or {}).items()):
+            print(f"  trusted-ci {j}: {v['status']}; fail {v['fail']}; excepted {v['names']}")
         for x in rep["problems"]:
             print(f"  - {x}", file=sys.stderr)
         return 0 if rep["verdict"] == "PASS" else 1
