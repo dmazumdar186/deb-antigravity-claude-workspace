@@ -104,14 +104,26 @@
     });
     if (f.only) f.only.checked = !!st.only;
   }
+  /* The page heading names the active sector. Text only (textContent), and the name comes from the page's own sector
+     list, never from the query. A Worker sector page writes its own heading, so only the plain one is touched. */
+  var H1 = 'Search live roles', h1 = $('.pagehead h1');
+  if (h1 && h1.textContent.trim() !== H1) h1 = null;
+  function heading() {
+    if (!h1) return;
+    var w = G.norm(st.sector || ''), o = w && f.sector ? $$('option', f.sector).filter(function (x) { return x.value && G.norm(x.value) === w; })[0] : null;
+    h1.textContent = o ? H1 + ' in ' + o.value : H1;
+  }
   function sync() {
     var path = window.location.pathname, q = st;
     if (BASE_SECTOR) {
       if (st.sector === BASE_SECTOR) { path = BASE_PATH; q = Object.assign({}, st, { sector: '' }); }
       else path = String(data.jobsHref || path).replace(/index\.html$/, '');
     }
-    history.replaceState(null, '', path + G.toQuery(q) + window.location.hash);
     if (G.boardFromSector) G.boardFromSector(st.sector);
+    /* board= stays in the address while its board is active: main.js hands back a BOARDS key or '' (never input) */
+    var qs = G.toQuery(q), bk = G.boardKey && !(BASE_SECTOR && path === BASE_PATH) ? G.boardKey(st.sector) : '';
+    history.replaceState(null, '', path + qs + (bk ? (qs ? '&' : '?') + 'board=' + bk : '') + window.location.hash);
+    heading();
   }
   function paintChips() {
     chips.innerHTML = CHIP_KEYS.filter(function (k) { return st[k]; }).map(function (k) {

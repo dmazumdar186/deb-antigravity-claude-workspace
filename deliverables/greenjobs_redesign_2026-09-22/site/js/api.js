@@ -23,7 +23,7 @@ return v && typeof v.t === 'number' && now - v.t >= 0 && now - v.t <= TTL_MS ? v
 } catch (e) { return null; }
 }
 function cachePut(store, key, now, d) {
-try { store.setItem(key, JSON.stringify({ t: now, d: d })); } catch (e) {  }
+try { store.setItem(key, JSON.stringify({ t: now, d: d })); } catch (e) {   }
 }
 function loadJobs(fetchFn, base, site, opts) {
 opts = opts || {};
@@ -148,6 +148,7 @@ email: 'Please enter a valid email address, like name@example.com.',
 phone: 'Please enter a phone number using digits, spaces, brackets or +.',
 cover_note: 'Please keep the cover note under 5,000 characters.',
 consent: 'Please tick the box so we can send your application to the advertiser.',
+cv: 'Please attach your CV (PDF or Word, up to 5 MB).',
 };
 function applyUrl(body, ed, action) {
 var base = apiBase(body);
@@ -164,6 +165,8 @@ body.fields.forEach(function (k) { f[k] = APPLY_FIELD[k] || 'Please check this f
 return { ok: false, text: 'Please correct the highlighted fields.', fields: f };
 }
 if (e === 'delivery_failed') return { ok: false, text: 'We could not send your application just now. Please try again in a few minutes.' };
+if (e === 'mail_not_ready') return { ok: false, text: 'We\'re finishing an update. Please try again in a minute.' };
+if (e === 'cv_required') return { ok: false, text: 'Please attach your CV.', fields: { cv: APPLY_FIELD.cv } };
 if (e === 'cv_too_large') return { ok: false, text: 'The CV is too large.', fields: { cv: 'Please choose a file under 5 MB.' } };
 if (e === 'cv_type' || e === 'cv_empty') return { ok: false, text: 'The CV could not be read.', fields: { cv: 'Please choose a PDF or Word file.' } };
 if (e === 'apply_externally') return { ok: false, text: 'This role takes applications on the employer\'s own site.' };
@@ -175,10 +178,11 @@ return { ok: false, text: 'Not sent (' + (e || 'error ' + status) + '). Please t
 }
 function applyCheck(f) {
 var out = {}, v = function (n) { var el = f.querySelector('[name="' + n + '"]'); return el ? el : null; };
-var name = v('name'), email = v('email'), consent = v('consent');
+var name = v('name'), email = v('email'), consent = v('consent'), cv = v('cv');
 if (name && !String(name.value || '').trim()) out.name = APPLY_FIELD.name;
 if (email && (!String(email.value || '').trim() || (email.checkValidity && !email.checkValidity()))) out.email = APPLY_FIELD.email;
 if (consent && !consent.checked) out.consent = APPLY_FIELD.consent;
+if (cv && !(cv.files && cv.files.length)) out.cv = APPLY_FIELD.cv;
 return out;
 }
 function initApply(doc, fetchFn, FD) {
@@ -210,7 +214,7 @@ function reveal(el) {
 try {
 var calm = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
-} catch (err) {  }
+} catch (err) {   }
 }
 function applied() {
 var ts = f.querySelector('[data-apply-ts]'), keep = ts ? ts.value : '';

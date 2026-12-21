@@ -4362,7 +4362,7 @@ def dataset_ref(data_dir: Path) -> str:
 
 def demo_note() -> str:
     """The footer's demo disclaimer: on the redesign demo only, never on a client board (eye review r2 m1)."""
-    return "" if BOARD_BUILD else " Demo redesign, not the live site."
+    return "" if BOARD_BUILD else ". Demo redesign, not the live site."
 
 
 def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = None, site_base: str = "", today: date | None = None,
@@ -4521,7 +4521,7 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
                      + f'</span><h2>GreenJobs {ed["short"]}</h2><p>{esc(ed["domain"])} — green roles across {esc(ed["name"])}, in {ed["sym"]}.</p><span class="n num">{n} live roles →</span></a>')
     # GAP O3: Google verifies the root homepage, so the chooser carries both editions' tags (deduped)
     root_verification = "".join(dict.fromkeys(re.findall(r"<meta [^>]*>", "".join(site_verification(d) for d in data_by_ed.values()))))
-    chooser = render(tpl["chooser"], {"tiles": "".join(tiles), "year": str(today.year), "site_verification": root_verification, "demo_note": demo_note().replace(" Demo", " · Demo").rstrip(".")})
+    chooser = render(tpl["chooser"], {"tiles": "".join(tiles), "year": str(today.year), "site_verification": root_verification, "demo_note": demo_note().replace(". Demo", " · Demo").rstrip(".")})
     (out / "index.html").write_text(chooser, encoding="utf-8")
     (out / "404.html").write_text(render(tpl["404root"], {"demo_note": demo_note()}), encoding="utf-8")
     manifest = {"name": "GreenJobs", "short_name": "GreenJobs", "start_url": "./index.html", "display": "standalone",
