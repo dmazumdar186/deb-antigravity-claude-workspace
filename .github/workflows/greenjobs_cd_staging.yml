@@ -187,7 +187,9 @@ jobs:
             base=""
             if [[ "$BASELINE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
               git cat-file -e "$BASELINE_SHA^{commit}" 2>/dev/null || git fetch -q origin "$BASELINE_SHA" 2>/dev/null || true
-              git merge-base --is-ancestor "$BASELINE_SHA" HEAD 2>/dev/null && base="$BASELINE_SHA"
+              # Production is often a release-branch commit, not an ancestor of main: a tree diff still gives every
+              # file that differs from what is live, which is exactly what this release changes.
+              git cat-file -e "$BASELINE_SHA^{commit}" 2>/dev/null && base="$BASELINE_SHA"
             fi
             [ -n "$base" ] || base="$(git rev-list --max-parents=0 HEAD | tail -1)"
           fi
