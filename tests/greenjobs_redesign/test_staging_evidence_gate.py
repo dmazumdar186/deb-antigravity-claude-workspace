@@ -280,7 +280,7 @@ def test_release_calls_promote_when_evidence_passes(promote_spy, tmp_path, monke
 def test_runner_needs_match_the_runners():
     src = (CODE / "matrix_signin.py").read_text(encoding="utf-8")
     assert 'SIGNIN_NEEDS = ("live_signin", "ci", "live_write")' in src
-    assert set(gate.RUNNER_NEEDS) == {"live_ro", "live_signin", "ci", "live_write"}
+    assert set(gate.RUNNER_NEEDS) == {"live_ro", "live_signin", "ci", "live_write", "staging_write"}
 
 
 # --- every site the case lists needs its own PASS (PR 63 review) -------------------------------------------
