@@ -2,10 +2,10 @@
 id: 2026-11-19-close-loop-reporting-run-check-until
 triggers: not verified, honest gaps, verify, ci, deploy, done, report back, waiting on, blocked on, blocked, nothing to do, just wait, what's left, what's next, remaining work, next steps, open items, handoff, wait
 scope: all
-strength: 3
+strength: 4
 status: active
 created: 2026-11-19
-confirmed: 2026-11-19
+confirmed: 2026-12-21
 source: a261302300f6 operator 'no not verified ever again' 2026-11-19 (lesson-add commit)
 supersedes: 2026-09-16-no-done-claims-list-honest-gaps, 2026-11-23-reporting-remaining-work-waits-others-sweep
 ---
