@@ -24,6 +24,9 @@
     ],
     "release/2026-12-19-presentation-fixes": [
       "f9481d66dbe1044708fe2beff1cf86f6eea90ca6"
+    ],
+    "release/2026-12-21-gre11-erase": [
+      "3b3e52c804ffdd3f3ed58b53d40f0b4c916f128b"
     ]
   }
 }
