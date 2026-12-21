@@ -8,7 +8,7 @@ var money = function (v) { return G.money(Math.round(v), cur); };
 var added = [];
 function put(parent, node) { parent.appendChild(node); added.push(node); return node; }
 function draw(data) {
-var jobs = data.jobs;
+var jobs = data.jobs = G.liveJobs(data.jobs);
 added.splice(0).forEach(function (n) { if (n.parentNode) n.parentNode.removeChild(n); });
 var SHORT = { 'Sustainable infrastructure & transport': 'Infrastructure', 'Ecology, nature recovery & biodiversity': 'Ecology', 'Environmental science & consulting': 'Env. science', 'Built environment & energy efficiency': 'Built environment', 'Health, safety & environment': 'HSE', 'Energy networks & utilities': 'Energy networks', 'Policy, planning & advisory': 'Policy', 'Waste & circular economy': 'Waste', 'Renewable energy & storage': 'Renewables', 'Sustainability & ESG': 'ESG', 'Climate & carbon': 'Climate', 'Environmental engineering': 'Env. engineering', 'Water & flood': 'Water', 'Wind energy': 'Wind', 'Solar energy': 'Solar' };
 var tm = $('[data-treemap]');

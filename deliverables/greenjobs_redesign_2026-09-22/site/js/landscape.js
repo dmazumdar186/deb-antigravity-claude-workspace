@@ -155,7 +155,7 @@ var failed = false;
 var takeOver = function () { if (failed) return; host.classList.add('is-playing'); stop(); };
 video.addEventListener('error', function () { failed = true; host.classList.remove('is-playing'); start(); }, { once: true });
 if (video.readyState >= 3) takeOver(); else video.addEventListener('canplay', takeOver, { once: true });
-video.play().catch(function () {  });
+video.play().catch(function () {   });
 }
 }
 tone(); size();
