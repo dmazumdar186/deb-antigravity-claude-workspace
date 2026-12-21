@@ -337,6 +337,8 @@ def validate(site: Path, jobs_by_edition: dict[str, list[dict[str, Any]]], data_
         doc.feed(raw)
         if re.search(r"\{\{[a-zA-Z0-9_:]+\}\}", raw):
             fails.append(f"{rel}: unrendered template key {re.search(r'{{[a-zA-Z0-9_:]+}}', raw).group(0)}")
+        if re.search(r'<a class="hdr__bcorp-link"[^>]*>(?!<span class="hdr__bcorp")', raw):
+            fails.append(f"{rel}: header B Corp link is empty (brief has no b_corp mark): an empty link must not ship")
         if not doc.lang:
             fails.append(f"{rel}: <html> has no lang attribute")
         if doc.titles != 1 or not doc.title_text.strip():

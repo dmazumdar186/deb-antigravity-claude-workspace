@@ -2554,7 +2554,7 @@ def employers_strip(data: dict[str, Any], root: str, cap: int | None = 12) -> di
         # A short strip (the IE board has three live employers) is a static row: no duplicated
         # logos, no scrolling, no Pause button.
         return {"html": f'<div class="marq marq--static" data-strip="{mode}"><div class="marq__track">{track}</div></div>', "title": title, "sub": sub, "mode": mode}
-    html_out = (f'<div class="marq" data-marq data-strip="{mode}"><div class="marq__track">{track}<span class="marq__dup" aria-hidden="true" style="display:contents">{track}</span></div></div>'
+    html_out = (f'<div class="marq" data-marq data-strip="{mode}"><div class="marq__track">{track}<span class="marq__dup" aria-hidden="true" inert style="display:contents">{track}</span></div></div>'
                 f'<p style="text-align:right;margin-top:8px"><button class="btn btn--sm btn--ghost" type="button" data-marq-pause aria-pressed="false">Pause</button></p>')
     return {"html": html_out, "title": title, "sub": sub, "mode": mode}
 
@@ -2590,7 +2590,7 @@ def client_wall(data: dict[str, Any], root: str) -> dict[str, str]:
     for idx, chunk in enumerate((cells[:half], cells[half:])):
         track = "".join(chunk)
         rows.append(f'<span class="marq{" marq--rev" if idx else ""}" data-marq><span class="marq__track">{track}'
-                    f'<span class="marq__dup" aria-hidden="true" style="display:contents">{track}</span></span></span>')
+                    f'<span class="marq__dup" aria-hidden="true" inert style="display:contents">{track}</span></span></span>')
     html_out = (f'<div class="cwall" data-strip="clients" data-tiles="{len(clients)}" data-live="{n_live}">{"".join(rows)}</div>'
                 f'<p class="cwall__ctl"><button class="btn btn--sm btn--ghost" type="button" data-marq-pause aria-pressed="false">Pause</button></p>')
     return {"html": html_out, "title": CLIENT_WALL_TITLE, "sub": sub, "mode": "clients"}
