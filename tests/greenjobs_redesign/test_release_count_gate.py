@@ -216,3 +216,29 @@ def test_override_refuses_wrong_kind(tmp_path, monkeypatch):
     f.write_text(json.dumps({"kind": "other"}), encoding="utf-8")
     with pytest.raises(release.GateError, match="kind"):
         release.apply_gate_override(_ovr_args(tmp_path, BASE, override=f), now=BEFORE_EXPIRY)
+
+
+# staging_write (J3-PROFILE-002 self-delete) is a runner kind: a PASS row counts, no row stays blocking.
+def _sw_check(rows):
+    case = {"id": "J3-PROFILE-002", "phase": "pre_deploy", "needs": "staging_write", "sites": ["ie", "uk"]}
+    ev = {"kind": gate.EVIDENCE_KIND, "run_id": "r1", "cases": rows, "environment": "staging-gj"}
+    return gate.check_evidence(ev, "a" * 40, "staging-gj", [case], "x", None)
+
+
+def test_staging_write_is_a_runner_kind():
+    assert "staging_write" in gate.RUNNER_NEEDS
+    assert "staging_write" not in gate.POST_DEPLOY_RUNNER_NEEDS
+
+
+def test_staging_write_pass_row_counts_as_passed():
+    rep = _sw_check({"J3-PROFILE-002": {"status": "PASS", "sites": {"ie": "PASS", "uk": "PASS"}}})
+    assert rep["pre_deploy_without_runner"] == []
+    assert rep["pre_deploy_pass"] == 1
+    assert not any("J3-PROFILE-002" in p for p in rep["problems"] if p.startswith(("[failed]", "[incomplete]")))
+
+
+def test_staging_write_without_row_stays_blocking():
+    rep = _sw_check({})
+    assert rep["verdict"] == "FAIL"
+    assert rep["pre_deploy_pass"] == 0
+    assert any("[incomplete]" in p and "J3-PROFILE-002" in p for p in rep["problems"])

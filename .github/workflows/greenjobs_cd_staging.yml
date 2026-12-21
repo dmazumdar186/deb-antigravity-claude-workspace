@@ -569,6 +569,29 @@ jobs:
         id: deploy
         run: python "$GJ/release.py" stage --env "$STAGE_ENV" --execute --sha "$SHA" --ledger-dir "$LEDGER" --payload-dir .
 
+      # J3-PROFILE-002 (staging_write) erases a synthetic candidate; re-seed it after the migrations so each run starts
+      # from an active row. Idempotent upsert (main's static file from _gate/). Hard guard: only greenjobs-staging, only
+      # when environments.json maps staging-gj to it and the target is staging-gj; never a production D1 name.
+      - name: Seed the J3-PROFILE-002 synthetic candidate (greenjobs-staging only, idempotent upsert)
+        env:
+          SEED_DB: greenjobs-staging
+          CLOUDFLARE_API_TOKEN: ${{ env.GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          envs = json.load(open(os.path.join(os.environ["GJ"], "environments.json"), encoding="utf-8"))["envs"]
+          db, tgt = os.environ["SEED_DB"], os.environ.get("GREENJOBS_RELEASE_TARGET", "")
+          prod = {e.get("d1") for e in envs.values() if e.get("kind") == "production"}
+          ok = tgt == "staging-gj" == os.environ.get("STAGE_ENV") and envs.get(tgt, {}).get("d1") == db and db not in prod
+          if not ok:
+              sys.exit(f"::error::seed refused: target {tgt!r} / db {db!r} is not the staging-gj D1")
+          PY
+          SQL="$GITHUB_WORKSPACE/$GJ/staging_write_seed.sql"
+          grep -qiE '^\s*(drop|delete|update|alter)\b' "$SQL" && { echo "::error::seed file must only upsert"; exit 1; }
+          cd execution/gtm_client_workflows/greenjobs_redesign/platform_worker
+          npx wrangler d1 execute "$SEED_DB" --remote --file "$SQL" </dev/null
+
       # smoke.py's browser checks run main's browser_smoke.mjs from _gate/, which resolves the playwright npm package
       # from its own ancestors; install it there, pinned as CI (15 Dec staging run 49534887086: playwright not installed).
       - name: Install Playwright for the browser smoke (npm, pinned, where _gate's browser_smoke.mjs resolves it)
