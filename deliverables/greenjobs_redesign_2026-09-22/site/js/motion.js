@@ -77,7 +77,7 @@ if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.button) return;
 var card = a.closest('.role,.row,.hit'), save = card && card.querySelector('[data-save]');
 var id = save ? save.getAttribute('data-save') : a.getAttribute('data-vt');
 if (!id) return;
-try { sessionStorage.setItem(KEY, id); } catch (err) {  }
+try { sessionStorage.setItem(KEY, id); } catch (err) {   }
 $$('.role .vt-title,.row .vt-title,.hit.vt-title').forEach(vtOff);
 vtOn(a.closest('.hit') ? a : a.closest('h3'), id);
 });
@@ -85,7 +85,7 @@ var pending = null;
 try { pending = sessionStorage.getItem(KEY); } catch (err) { pending = null; }
 if (pending && !doc.querySelector('.job__head')) {
 if (nameCard(pending)) setTimeout(function () { $$('.role .vt-title,.row .vt-title').forEach(vtOff); }, 700);
-try { sessionStorage.removeItem(KEY); } catch (err) {  }
+try { sessionStorage.removeItem(KEY); } catch (err) {   }
 }
 window.GJMotion = { refresh: function (scope) { watch(scope || doc); } };
 })();

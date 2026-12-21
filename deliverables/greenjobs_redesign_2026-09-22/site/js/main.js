@@ -81,20 +81,54 @@ e.preventDefault();
 var id = b.getAttribute('data-save'), ids = saved(), i = ids.indexOf(id);
 if (i >= 0) ids.splice(i, 1); else ids.push(id);
 store(SKEY, JSON.stringify(ids));
+acctSave(id, i >= 0 ? 'remove' : 'save');
 paintSaves();
 say(i >= 0 ? 'Removed from saved roles' : 'Saved — find it under Saved on the jobs page');
 if (i < 0) track('save_role', { job_id: id, src_page: window.location.pathname });
 doc.dispatchEvent(new CustomEvent('gj:saved', { detail: ids }));
 });
+var acct, AU = '/' + ED + '/account/', H = { Accept: 'application/json' }, YKEY = 'gj-synced-' + ED;
+function synced() { try { var v = JSON.parse(store(YKEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function mergeSaves(mine, acctJobs, ed, was) {
+var have = acctJobs.map(function (j) { return j.job_id; }), prev = was || [], local = [], push = [], now = [];
+mine.forEach(function (id) {
+if (local.indexOf(id) >= 0) return;
+if (have.indexOf(id) >= 0) local.push(id);
+else if (prev.indexOf(id) < 0) { local.push(id); push.push(id); }
+});
+acctJobs.forEach(function (j) {
+if (j.site != ed || now.indexOf(j.job_id) >= 0) return;
+now.push(j.job_id);
+if (local.indexOf(j.job_id) < 0) local.push(j.job_id);
+});
+return { push: push, local: local, synced: now };
+}
+function acctSave(id, a) {
+acct && fetch(AU + 'saved-jobs', { method: 'POST', credentials: 'same-origin', headers: H, body: new URLSearchParams({ csrf: acct, action: a, job_id: id }) }).then(function (r) {
+if (!r.ok) return;
+var y = synced().filter(function (x) { return x !== id; });
+if (a == 'save') y.push(id);
+store(YKEY, JSON.stringify(y));
+}).catch(Object);
+}
+if (body.getAttribute('data-live-api') == '1') fetch(AU, { credentials: 'same-origin', headers: H }).then(function (r) { return r.json(); }).then(function (a) {
+if (!a.signed_in) return;
+acct = a.csrf;
+var m = mergeSaves(saved(), a.saved_jobs || [], ED, synced());
+store(SKEY, JSON.stringify(m.local)); store(YKEY, JSON.stringify(m.synced));
+m.push.forEach(function (id) { acctSave(id, 'save'); });
+paintSaves();
+}).catch(Object);
 paintSaves();
 window.GJSaved = { list: saved, paint: paintSaves };
 var dataP = null;
 window.GJData = function () {
 if (dataP) return dataP;
 var inline = $('#gj-data');
-if (inline) { try { dataP = Promise.resolve(JSON.parse(inline.textContent)); return dataP; } catch (e) {  } }
+if (inline) { try { var d0 = JSON.parse(inline.textContent); if (d0 && d0.jobs) d0.jobs = G.liveJobs(d0.jobs); dataP = Promise.resolve(d0); return dataP; } catch (e) {   } }
 var url = body.getAttribute('data-data');
 dataP = url ? fetch(url).then(function (r) { if (!r.ok) throw new Error('data ' + r.status); return r.json(); }) : Promise.resolve({ jobs: [] });
+dataP = dataP.then(function (d) { if (d && d.jobs) d.jobs = G.liveJobs(d.jobs); return d; });
 return dataP;
 };
 var sform = $('[data-search]');
@@ -142,7 +176,7 @@ try { var c = JSON.parse(localStorage.getItem('gj-consent') || 'null'); return !
 }
 function track(name, props) {
 if (!name || !consentOn() || typeof window.GJAnalytics !== 'function') return false;
-try { window.GJAnalytics(name, props || {}); } catch (e) {  }
+try { window.GJAnalytics(name, props || {}); } catch (e) {   }
 return true;
 }
 function evProps(el) {
@@ -218,15 +252,22 @@ if (img.complete) blank(); else img.addEventListener('load', blank);
 $$('[data-share]').forEach(function (b) {
 b.addEventListener('click', function () {
 var data = { title: doc.title, url: window.location.href };
-if (navigator.share) navigator.share(data).catch(function () {  });
+if (navigator.share) navigator.share(data).catch(function () {   });
 else if (navigator.clipboard) navigator.clipboard.writeText(data.url).then(function () { say('Link copied'); }, function () { say('Copy failed — use the address bar'); });
 else say(data.url);
 });
 });
-var tip = doc.createElement('div'); tip.className = 'tip'; tip.setAttribute('role', 'tooltip'); body.appendChild(tip);
+$$('[data-copy]').forEach(function (b) {
+b.addEventListener('click', function () {
+var t = b.getAttribute('data-copy');
+if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { say('Copied ' + t); }, function () { say(t); });
+else say(t);
+});
+});
+var tip = doc.createElement('div'); tip.className = 'tip'; tip.setAttribute('role', 'tooltip'); tip.setAttribute('aria-hidden', 'true'); body.appendChild(tip);
 window.GJTip = {
-show: function (x, y, html) { tip.innerHTML = html; tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.classList.add('is-on'); },
-hide: function () { tip.classList.remove('is-on'); }
+show: function (x, y, html) { tip.innerHTML = html; tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.classList.add('is-on'); tip.removeAttribute('aria-hidden'); },
+hide: function () { tip.classList.remove('is-on'); tip.setAttribute('aria-hidden', 'true'); }
 };
 window.GJMap = function (svg, counts, onPick, labelFn) {
 if (!svg) return;
@@ -293,5 +334,49 @@ $$('.ftr__social').forEach(function (w) { if (!w.children.length) w.remove(); })
 $$('.ftr a[href^="tel:0"]').forEach(function (a) {
 var li = a.closest('li'); if (li && /ireland/i.test(li.textContent)) a.setAttribute('href', a.getAttribute('href').replace(/^tel:0/, 'tel:+353'));
 });
+var BOARDS = {
+conservationjobs: ['ConservationJobs', '86540b66', 'ecology, nature recovery & biodiversity', 1302, 237],
+ecologyjobs: ['EcologyJobs', '5a61c0a8', 'ecology, nature recovery & biodiversity', 891, 242],
+environmentaljobs: ['EnvironmentalJobs', '5f8bdbde', 'environmental science & consulting', 1223, 237],
+renewableenergyjobs: ['RenewableEnergyJobs', 'd60c01a9', 'renewable energy & storage', 1407, 242],
+solarjobs: ['SolarJobs', '5f170829', 'solar energy', 749, 237],
+wastejobs: ['WasteJobs', '3f21a39b', 'waste & circular economy', 833, 237],
+waterjobs: ['WaterJobs', '5775fb1a', 'water & flood', 822, 237],
+windjobs: ['WindJobs', '4b4dc08e', 'wind energy', 780, 237]
+};
+function sget(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+function sset(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {   } }
+function boardOfSector(sec) {
+var s = String(sec || '').toLowerCase().replace(/\s+/g, ' ').trim(), cur = sget('gj-board'), hit = '';
+if (!s) return '';
+if (s.indexOf('conservation') === 0) return 'conservationjobs';
+var hits = Object.keys(BOARDS).filter(function (k) { return BOARDS[k][2] === s; });
+if (hits.length === 1) hit = hits[0];
+else if (hits.indexOf(cur) >= 0) hit = cur;
+return hit;
+}
+function paintBoard(k) {
+var b = BOARDS[k], a = $('.hdr .logo'), img = a && $('img', a);
+if (!b || !img || img.getAttribute('data-board') === k) return;
+img.removeAttribute('srcset');
+img.src = (body.getAttribute('data-root') || '') + 'assets/boards/' + k + '-' + b[1] + '.jpg';
+img.width = b[3]; img.height = b[4];
+img.alt = b[0] + ', part of GreenJobs';
+img.className = 'logo__board'; img.setAttribute('data-board', k);
+a.setAttribute('aria-label', b[0] + ', part of GreenJobs UK, home');
+}
+var act = '';
+function setBoard(k) { if (ED === 'uk' && BOARDS.hasOwnProperty(k)) { act = k; sset('gj-board', k); paintBoard(k); } }
+G.boardFromSector = function (sec) { setBoard(boardOfSector(sec)); };
+G.boardKey = function (sec) {
+var s = String(sec || '').toLowerCase().replace(/\s+/g, ' ').trim(), b = act && BOARDS[act];
+return b && (!s || b[2] === s || (act === 'conservationjobs' && s.indexOf('conservation') === 0)) ? act : '';
+};
+if (ED === 'uk') {
+var bq = /[?&]board=([a-z]+)/.exec(window.location.search), sq = /[?&]sector=([^&]*)/.exec(window.location.search), sec = '';
+try { sec = sq ? decodeURIComponent(sq[1].replace(/\+/g, ' ')) : ''; } catch (e) { sec = ''; }
+var bk = bq && BOARDS.hasOwnProperty(bq[1]) ? bq[1] : boardOfSector(sec) || sget('gj-board');
+if (BOARDS[bk]) setBoard(bk);
+}
 window.GJsay = say;
 })();

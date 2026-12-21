@@ -2,7 +2,7 @@
 (function () {
 var G = window.GJ, doc = document, host = doc.querySelector('[data-compass]');
 if (!host) return;
-var data = JSON.parse(doc.querySelector('#gj-data').textContent), jobs = data.jobs;
+var data = JSON.parse(doc.querySelector('#gj-data').textContent), jobs = data.jobs = G.liveJobs(data.jobs);
 var SEC = data.sectors.map(function (s) { return s.name; });
 var S = function () { var o = {}; for (var i = 0; i < arguments.length; i += 2) o[arguments[i]] = arguments[i + 1]; return o; };
 var W = 'Wind energy', SO = 'Solar energy', RE = 'Renewable energy & storage', WA = 'Water & flood', WS = 'Waste & circular economy', EC = 'Ecology, nature recovery & biodiversity', EN = 'Environmental science & consulting', SU = 'Sustainability & ESG', BE = 'Built environment & energy efficiency', NE = 'Energy networks & utilities', PO = 'Policy, planning & advisory';
@@ -76,7 +76,7 @@ return '<section class="res__sec"><h3><span><i class="tag" style="padding:0;bord
 '<div class="res__actions"><button type="button" class="btn btn--fill" data-share>Share this result</button><button type="button" class="btn btn--ghost" data-restart>Start again</button></div><p class="muted" style="font-size:.85rem">Share this result to send someone the same three sectors; the link opens straight to them.</p></div>';
 var h = host.querySelector('h2'); h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true });
 host.querySelector('[data-share]').addEventListener('click', function () {
-if (navigator.share) navigator.share({ title: 'My Green Career Compass', url: url }).catch(function () {  });
+if (navigator.share) navigator.share({ title: 'My Green Career Compass', url: url }).catch(function () {   });
 else if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { window.GJsay('Link copied'); }, function () { window.GJsay('Copy failed'); });
 });
 }

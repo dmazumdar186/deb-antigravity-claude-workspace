@@ -441,12 +441,19 @@
     img.className = 'logo__board'; img.setAttribute('data-board', k);
     a.setAttribute('aria-label', b[0] + ', part of GreenJobs UK, home');
   }
-  function setBoard(k) { if (ED === 'uk' && BOARDS[k]) { sset('gj-board', k); paintBoard(k); } }
+  var act = '';
+  function setBoard(k) { if (ED === 'uk' && BOARDS.hasOwnProperty(k)) { act = k; sset('gj-board', k); paintBoard(k); } }
   G.boardFromSector = function (sec) { setBoard(boardOfSector(sec)); };
+  /* The board= key the address bar may carry: only a BOARDS key, only while that board is the active one, and never
+     under a sector that is not the board's own (no sector at all keeps the board the visitor arrived on). */
+  G.boardKey = function (sec) {
+    var s = String(sec || '').toLowerCase().replace(/\s+/g, ' ').trim(), b = act && BOARDS[act];
+    return b && (!s || b[2] === s || (act === 'conservationjobs' && s.indexOf('conservation') === 0)) ? act : '';
+  };
   if (ED === 'uk') {
     var bq = /[?&]board=([a-z]+)/.exec(window.location.search), sq = /[?&]sector=([^&]*)/.exec(window.location.search), sec = '';
     try { sec = sq ? decodeURIComponent(sq[1].replace(/\+/g, ' ')) : ''; } catch (e) { sec = ''; }
-    var bk = bq && BOARDS[bq[1]] ? bq[1] : boardOfSector(sec) || sget('gj-board');
+    var bk = bq && BOARDS.hasOwnProperty(bq[1]) ? bq[1] : boardOfSector(sec) || sget('gj-board');
     if (BOARDS[bk]) setBoard(bk);
   }
   window.GJsay = say;
