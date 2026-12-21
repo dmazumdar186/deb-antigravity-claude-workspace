@@ -947,6 +947,120 @@ def test_release_maintenance_requires_lkg_baseline(tmp_path, lkg):
         release.enforce_release_gate(a)
 
 
+WV = "e8e2b26b-2d84-4bdc-a49e-dd7b2de6009d"
+
+
+def _health(release_sha="b" * 40, wv=WV, ok=True, status=200):
+    body = json.dumps(
+        {"ok": ok, "version": {"release": release_sha, "worker_version": wv}}
+    ).encode()
+    return lambda url: (status, body)
+
+
+def _boot_args(tmp_path, http_get, lkg=None, ev_base="b" * 40):
+    a = _args(tmp_path, ev_base)
+    a.ledger_dir.mkdir()
+    rec = (
+        {"sha": None, "release_id": "bootstrap", "worker_version_id": WV}
+        if lkg is None
+        else lkg
+    )
+    (a.ledger_dir / "lkg.json").write_text(json.dumps(rec), encoding="utf-8")
+    a.http_get = http_get
+    return a
+
+
+def test_bootstrap_lkg_takes_baseline_from_live(tmp_path, monkeypatch):
+    calls, seen = [], {}
+
+    def get(url):
+        calls.append(url)
+        return _health()(url)
+
+    class Gate:
+        __file__ = str(CODE / "deploy" / "release_count_gate.py")
+
+        @staticmethod
+        def run_check_maintenance(*a, **k):
+            seen.update(k)
+            return {"verdict": "FAIL", "classes": ["stub"], "problems": ["stub stop"]}
+
+    monkeypatch.setitem(sys.modules, "release_count_gate", Gate)
+    a = _boot_args(tmp_path, get)
+    try:
+        release.enforce_release_gate(a)
+    except (
+        release.GateError
+    ) as e:  # the stub report ends the gate; only the baseline hand-off is under test
+        assert "[baseline]" not in str(e)
+    assert seen.get("baseline") == "b" * 40
+    assert sorted(calls) == [
+        "https://www.greenjobs.co.uk/api/health",
+        "https://www.greenjobs.ie/api/health",
+    ]
+
+
+def _raise_step(url):
+    raise release.StepError("GET failed: URLError")
+
+
+def _split(url):
+    return _health("b" * 40 if ".ie" in url else "d" * 40)(url)
+
+
+@pytest.mark.parametrize(
+    ("http_get", "lkg", "ev_base"),
+    [
+        (
+            _health(wv="other-version"),
+            None,
+            "b" * 40,
+        ),  # live Worker is not the stored one
+        (_health(release_sha="unknown"), None, "b" * 40),  # live reports no sha
+        (_health(ok=False), None, "b" * 40),
+        (_health(status=503), None, "b" * 40),
+        (lambda url: (200, b"<html>"), None, "b" * 40),
+        (lambda url: (200, b"[]"), None, "b" * 40),
+        (_raise_step, None, "b" * 40),
+        (_split, None, "b" * 40),  # the two origins disagree
+        (
+            _health(),
+            None,
+            "c" * 40,
+        ),  # live is fine but the evidence was measured from another baseline
+        (
+            _health(),
+            {"sha": None, "release_id": "bootstrap"},
+            "b" * 40,
+        ),  # record names no Worker version
+        (
+            _health(),
+            {"sha": None, "release_id": "bootstrap", "worker_version_id": ""},
+            "b" * 40,
+        ),
+        (
+            _health(),
+            {"sha": None, "worker_version_id": WV},
+            "b" * 40,
+        ),  # not a bootstrap record: no live read
+        (
+            _health(),
+            {"sha": "c" * 40, "release_id": "bootstrap", "worker_version_id": WV},
+            "b" * 40,
+        ),
+        (
+            _health(),
+            {"sha": "", "release_id": "bootstrap", "worker_version_id": WV},
+            "b" * 40,
+        ),
+    ],
+)
+def test_bootstrap_lkg_live_baseline_fails_closed(tmp_path, http_get, lkg, ev_base):
+    a = _boot_args(tmp_path, http_get, lkg, ev_base)
+    with pytest.raises(release.GateError, match=r"\[baseline\]"):
+        release.enforce_release_gate(a)
+
+
 def test_release_promote_parser_has_gate_mode():
     src = (CODE / "deploy" / "release.py").read_text(encoding="utf-8")
     assert '"--gate-mode", choices=("strict", "maintenance"), default="strict"' in src
@@ -1615,7 +1729,6 @@ def test_real_pages_js_every_use_is_in_a_safe_context():
     assert holders == {"bcorp", "hdrBcorp", "bcorpFooter"} and keys == {"bcorp", "hdr_bcorp", "bcorp_footer"}
 
 
-
 # ── text constants: the holding variable is followed (round-3 audit HIGH 1) and no lookup by name (HIGH 2) ─────────
 # Every IDENT assigned a template that interpolates a listed constant (a "holder") is declared once with let/const,
 # assigned only templates or '', and otherwise appears only as a property value of the object literal a `return`
@@ -1810,8 +1923,6 @@ def test_text_constant_key_sink_real_shape_stays_exempt(sa_repo):
     assert "{{bcorp}}" in imp["content_only"][PG]["evidence"] or "placeholder" in imp["content_only"][PG]["evidence"]
 
 
-
-
 def test_listed_test_never_on_release_line_does_not_block(repo):
     pol = _policy()
     pol["capabilities"]["tool"]["tests"] = list(pol["capabilities"]["tool"]["tests"]) + ["t/main_only.test.mjs"]
@@ -1836,3 +1947,93 @@ def test_all_listed_tests_off_release_line_blocks(repo):
     *_, imp = _setup(repo, tool, policy=pol)
     assert imp["verdict"] == "FAIL"
     assert any("no vouching test on this release line" in b for b in imp["blocking"])
+
+
+# ── release.py promote: same inputs and same blocking verdict as the workflow's evidence step ─────────────────────
+
+
+def _scope_mod():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("rsg_for_test", CODE / "release_scope_gate.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["rsg_for_test"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _judge_args(tmp_path, monkeypatch, problems, sha=None, report="ok", classes=("failed",)):
+    import datetime as _dt
+
+    mod = _scope_mod()
+    sha = sha or mod.DEFERRED_SHA
+    seen = {}
+
+    class Gate:
+        __file__ = str(CODE / "deploy" / "release_count_gate.py")
+
+        @staticmethod
+        def run_check_maintenance(*a, **k):
+            seen.update(k)
+            return {
+                "gate": "staging_evidence_maintenance", "sha": sha, "verdict": "FAIL", "classes": list(classes),
+                "problems": list(problems), "run_id": "cd-staging-1-1", "counts": {}, "cases_total": 97,
+                "evaluated_at": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+            }
+
+    monkeypatch.setitem(sys.modules, "release_count_gate", Gate)
+    a = _boot_args(tmp_path, _health(), lkg={"sha": "b" * 40})
+    a.sha = sha
+    if report:
+        a.release_scope_report = tmp_path / "rel.json"
+        body = json.dumps({"gate": "greenjobs_release_scope", "sha": sha, "verdict": "PASS"}) if report == "ok" else report
+        a.release_scope_report.write_text(body, encoding="utf-8")
+    return a, seen, mod
+
+
+DEFERRED_LINE = "[failed] J1-SIGNIN-007 required: FAIL"
+
+
+def test_promote_gate_forwards_the_workflow_inputs(tmp_path, monkeypatch):
+    a, seen, _ = _judge_args(tmp_path, monkeypatch, ["[impact] x"], report=None)
+    a.trusted_ci, a.tooling_sha, a.tooling_repo, a.run_prefix = tmp_path / "t.json", "d" * 40, tmp_path, "cd-staging-1-"
+    with pytest.raises(release.GateError):
+        release.enforce_release_gate(a)
+    assert seen["trusted_path"] == tmp_path / "t.json" and seen["tooling_sha"] == "d" * 40
+    assert seen["tooling_repo"] == tmp_path and seen["run_prefix"] == "cd-staging-1-"
+
+
+def test_promote_gate_deferred_only_is_excepted_not_passed(tmp_path, monkeypatch, capsys):
+    a, _, mod = _judge_args(tmp_path, monkeypatch, [DEFERRED_LINE])
+    assert mod.deferred_case(DEFERRED_LINE, mod.DEFERRED_SHA)
+    release.enforce_release_gate(a)
+    out = capsys.readouterr().out
+    assert "EXCEPTED" in out and "not passed" in out and "maintenance gate PASS" not in out
+
+
+@pytest.mark.parametrize("extra", ["[impact] capability ci_config changed", "[ci] required CI job(s) not success",
+                                   "[failed] J1-SIGNIN-001 NOT_AUTOMATED and not COVERED_BY_TEST", "[stale] old"])
+def test_promote_gate_any_other_problem_still_blocks(tmp_path, monkeypatch, extra):
+    a, _, _ = _judge_args(tmp_path, monkeypatch, [DEFERRED_LINE, extra])
+    with pytest.raises(release.GateError):
+        release.enforce_release_gate(a)
+
+
+def test_promote_gate_without_report_blocks_as_before(tmp_path, monkeypatch):
+    a, _, _ = _judge_args(tmp_path, monkeypatch, [DEFERRED_LINE], report=None)
+    with pytest.raises(release.GateError):
+        release.enforce_release_gate(a)
+
+
+@pytest.mark.parametrize("report", ["not json", "[]", json.dumps({"gate": "greenjobs_release_scope", "sha": "f" * 40, "verdict": "PASS"}),
+                                    json.dumps({"gate": "greenjobs_release_scope", "sha": "0257fcc43531ca6bdfcdde117d567376c73e78c5", "verdict": "FAIL"})])
+def test_promote_gate_bad_release_report_blocks(tmp_path, monkeypatch, report):
+    a, _, _ = _judge_args(tmp_path, monkeypatch, [DEFERRED_LINE], report=report)
+    with pytest.raises(release.GateError):
+        release.enforce_release_gate(a)
+
+
+def test_promote_gate_deferral_is_bound_to_the_one_sha(tmp_path, monkeypatch):
+    a, _, _ = _judge_args(tmp_path, monkeypatch, [DEFERRED_LINE], sha="e" * 40)
+    with pytest.raises(release.GateError):
+        release.enforce_release_gate(a)

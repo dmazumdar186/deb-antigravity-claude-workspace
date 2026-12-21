@@ -41,8 +41,24 @@ on:
         required: false
         default: false
         type: boolean
+      lane:
+        description: "full (default) or presentation (operator 19 Dec 2026): re-checks the presentation scope before deploy; production smoke and rollback are unchanged"
+        required: false
+        default: "full"
+        type: choice
+        options: [full, presentation]
+      baseline_sha:
+        description: "Presentation lane only: full 40-char sha of production's last-known-good release (the scope is measured from it)"
+        required: false
+        default: ""
+        type: string
       tooling_sha:
         description: "Full 40-char sha on main: the tooling_sha the greenjobs-cd-staging run of this sha recorded (empty = refused; only bootstrap_lkg may leave it empty, then main's tip)"
+        required: false
+        default: ""
+        type: string
+      evidence_tooling_sha:
+        description: "One-time exception (operator 20 Dec, candidate 0257fcc43531 only): the older main tooling sha its staging evidence was recorded under. Empty = the staging evidence must carry tooling_sha itself."
         required: false
         default: ""
         type: string
@@ -65,6 +81,7 @@ jobs:
       BOOTSTRAP_LKG: ${{ inputs.bootstrap_lkg }}
     outputs:
       tooling_sha: ${{ steps.tooling.outputs.sha }}
+      evidence_tooling_sha: ${{ steps.evidence_tooling.outputs.sha }}
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -85,6 +102,48 @@ jobs:
           git merge-base --is-ancestor "$T" origin/main || { echo "::error::tooling_sha $T is not on main"; exit 1; }
           echo "sha=$T" >> "$GITHUB_OUTPUT"
           echo "pinned tooling sha: $T"
+
+      # One-time exception (operator 20 Dec: no further staging run). The staging evidence of exactly one candidate may
+      # have been recorded under an older main tooling sha than the one promote runs. It is accepted only for the sha
+      # pair below, only when the older sha is an ancestor of the pinned one, and only when nothing between them
+      # changed outside the listed files. The evidence is then verified against the tooling it was recorded under;
+      # the gate code that runs is still the pinned tooling. Reported as EXCEPTED, never as passed. Remove after the
+      # release of that candidate.
+      - name: Evidence tooling sha (the pinned tooling, or the one-time recorded exception)
+        id: evidence_tooling
+        env:
+          T: ${{ steps.tooling.outputs.sha }}
+          EV_INPUT: ${{ inputs.evidence_tooling_sha }}
+          EXC_SHA: 0257fcc43531ca6bdfcdde117d567376c73e78c5
+          EXC_EVIDENCE_TOOLING: 6dab07e9624a926ff619da012361d60723a18252
+          EXC_SCOPE: execution/gtm_client_workflows/greenjobs_redesign tests/greenjobs_redesign .github/workflows
+          EXC_ALLOWED: |
+            execution/gtm_client_workflows/greenjobs_redesign/deploy/release.py
+            tests/greenjobs_redesign/test_maintenance_gate.py
+            tests/greenjobs_redesign/test_promote_evidence_tooling_exception.py
+            .github/workflows/greenjobs_promote.yml
+        run: |
+          EV="$EV_INPUT"
+          if [ -z "$EV" ]; then
+            echo "sha=$T" >> "$GITHUB_OUTPUT"
+            echo "evidence tooling sha: $T (the pinned tooling, no exception)"
+            exit 0
+          fi
+          [ "$BOOTSTRAP_LKG" != "true" ] || { echo "::error::evidence_tooling_sha cannot be combined with bootstrap_lkg"; exit 1; }
+          [ "$SHA" = "$EXC_SHA" ] || { echo "::error::evidence_tooling_sha is a one-time exception for $EXC_SHA only, not for $SHA"; exit 1; }
+          [ "$EV" = "$EXC_EVIDENCE_TOOLING" ] || { echo "::error::evidence_tooling_sha $EV is not the recorded exception $EXC_EVIDENCE_TOOLING"; exit 1; }
+          [ "$EV" != "$T" ] || { echo "::error::evidence_tooling_sha equals tooling_sha: leave it empty"; exit 1; }
+          git merge-base --is-ancestor "$EV" "$T" || { echo "::error::evidence_tooling_sha $EV is not an ancestor of the pinned tooling $T"; exit 1; }
+          # shellcheck disable=SC2086
+          changed="$(git diff --name-only "$EV" "$T" -- $EXC_SCOPE)" || { echo "::error::cannot diff $EV..$T"; exit 1; }
+          bad=0
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            grep -qxF -- "$f" <<<"$EXC_ALLOWED" || { echo "::error::tooling file $f changed between $EV and $T and is not in the exception list"; bad=1; }
+          done <<<"$changed"
+          [ "$bad" = 0 ] || exit 1
+          echo "sha=$EV" >> "$GITHUB_OUTPUT"
+          echo "::warning::[EXCEPTED, operator 20 Dec, for ${SHA:0:12} only, not passed] staging evidence was recorded under tooling ${EV:0:12}; promote runs tooling ${T:0:12}. Files changed between them: $(echo $changed)"
 
       - name: The sha is a full sha on main, or on an allowlisted release branch with main's release tooling
         run: |
@@ -143,6 +202,23 @@ jobs:
         with:
           ref: ${{ needs.verify.outputs.tooling_sha }}
           path: _gate
+          fetch-depth: 0  # the evidence check reads tooling files at the evidence tooling sha (an ancestor in the exception)
+
+      - name: Presentation lane scope re-check (refuses on a migration or platform_worker/src beyond the presentation files)
+        if: ${{ inputs.lane == 'presentation' }}
+        env:
+          BASE: ${{ inputs.baseline_sha }}
+          CAND: ${{ inputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy/presentation_lane_guard.py check --repo . --baseline "$BASE" --sha "$CAND"
+          # the newest successful cd-staging run of this sha must have run job presentation-tests to success
+          rid="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/greenjobs_cd_staging.yml/runs?head_sha=$CAND&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')"
+          [ -n "$rid" ] || { echo "::error::presentation lane: no successful cd-staging run for $CAND"; exit 1; }
+          c="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$rid/jobs?per_page=100" --jq '[.jobs[] | select(.name == "presentation-tests") | .conclusion][0] // "absent"')"
+          [ "$c" = success ] || { echo "::error::presentation lane: presentation-tests in cd-staging run $rid is $c"; exit 1; }
+          echo "presentation lane: scope ok; presentation-tests success in run $rid"
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -217,7 +293,14 @@ jobs:
         if: ${{ !inputs.bootstrap_lkg }}
         env:
           GH_TOKEN: ${{ github.token }}
+          # In this step only, the tooling sha is the one the evidence is verified against: the pinned tooling, or
+          # the one-time recorded exception the verify job accepted (it printed EXCEPTED there). Every later step
+          # keeps the pinned tooling.
+          TOOLING_SHA: ${{ needs.verify.outputs.evidence_tooling_sha }}
+          RUN_TOOLING_SHA: ${{ needs.verify.outputs.tooling_sha }}
         run: |
+          [[ "$TOOLING_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::[provenance] no evidence tooling sha from the verify job: promote stopped"; exit 1; }
+          [ "$TOOLING_SHA" = "$RUN_TOOLING_SHA" ] || echo "::warning::[EXCEPTED, not passed] staging evidence is verified against tooling ${TOOLING_SHA:0:12}, the sha it was recorded under; promote runs tooling ${RUN_TOOLING_SHA:0:12}"
           rm -rf staging_evidence
           # by artifact name greenjobs-staging-evidence-<sha> (paginated), then provenance: cd-staging workflow path,
           # success, this repo, workflow_run on release/** at this sha or workflow_dispatch from main
@@ -238,16 +321,36 @@ jobs:
               --tooling-sha "$TOOLING_SHA" --tooling-repo _gate --out "$LEDGER/trusted_ci_verify.json" \
               || { echo "::error::[ci] trusted-CI evidence of run $run_id failed trusted_ci.py verify: promote stopped"; exit 1; }
             tci=(--trusted-ci trusted_ci_art/trusted_ci.json)
+            echo "TRUSTED_CI_PATH=trusted_ci_art/trusted_ci.json" >> "$GITHUB_ENV"
           fi
           python "$GJ/release_count_gate.py" check-evidence --mode maintenance --evidence staging_evidence/staging_evidence.json \
             --sha "$SHA" --env "$STAGING_ENV" --evidence-dir "$LEDGER/gate" --payload-dir . \
-            --repo "$GITHUB_REPOSITORY" --run-prefix "cd-staging-$run_id-" --tooling-sha "$TOOLING_SHA" "${tci[@]}"
+            --repo "$GITHUB_REPOSITORY" --run-prefix "cd-staging-$run_id-" --tooling-sha "$TOOLING_SHA" "${tci[@]}" \
+            || maint_rc=$?
+          [ "${maint_rc:-0}" = 0 ] || echo "::warning::maintenance gate rc $maint_rc: judged by class with the release-scope gate below (rc != 0 with no problems blocks)"
+          # release-scoped gate (operator 19 Dec) is the blocking verdict: the staging run's release-scope report must be
+          # PASS for this sha, and every provenance / integrity class of the maintenance report above still blocks
+          rel="staging_evidence/gate/release_scope_gate_${SHA:0:12}.json"
+          if [ ! -f "$rel" ]; then
+            mapfile -t rels < <(compgen -G "staging_evidence/*/gate/release_scope_gate_${SHA:0:12}.json" || true)
+            [ "${#rels[@]}" = 1 ] || { echo "::error::[release-scope] ${#rels[@]} release-scope reports match $SHA (need exactly 1): promote stopped"; exit 1; }
+            rel="${rels[0]}"
+          fi
+          jq -e --arg s "$SHA" '.sha == $s' "$rel" >/dev/null \
+            || { echo "::error::[sha] release-scope report $rel is not for $SHA: promote stopped"; exit 1; }
+          python _gate/execution/gtm_client_workflows/greenjobs_redesign/release_scope_gate.py judge --sha "$SHA" \
+            --release "$rel" --maintenance "$LEDGER/gate/staging_evidence_maintenance_gate_${SHA:0:12}.json" --maintenance-rc "${maint_rc:-0}" \
+            || { echo "::error::[release-scope] release-scoped gate not passed for $SHA: promote stopped"; exit 1; }
           # the staging run's pinned tooling is the tooling promoted with (evidence without one predates pinning: re-run staging)
           jq -e --arg t "$TOOLING_SHA" '.tooling_sha == $t' staging_evidence/staging_evidence.json >/dev/null \
             || { echo "::error::[provenance] staging evidence tooling_sha is not the pinned $TOOLING_SHA: promote stopped"; exit 1; }
           # the evidence names the run that built it: it must be the trusted run whose artifact was downloaded
           jq -e --arg p "cd-staging-$run_id-" '(.run_id // "") | startswith($p)' staging_evidence/staging_evidence.json >/dev/null \
             || { echo "::error::[unverifiable] staging evidence run_id is not from run $run_id: promote stopped"; exit 1; }
+          # release.py promote re-runs this gate: hand it the same verified inputs, so both reach one verdict.
+          echo "STAGING_RUN_PREFIX=cd-staging-$run_id-" >> "$GITHUB_ENV"
+          echo "REL_SCOPE_REPORT=$rel" >> "$GITHUB_ENV"
+          echo "EVIDENCE_TOOLING_SHA=$TOOLING_SHA" >> "$GITHUB_ENV"
 
       # The production smoke's browser checks run main's browser_smoke.mjs from _gate/, which resolves the playwright
       # npm package from its own ancestors (15 Dec staging run 49534887086: playwright not installed -> FAIL -> rollback).
@@ -347,9 +450,13 @@ jobs:
         run: |
           extra=()
           [ "$ALLOW_DESTRUCTIVE" = "true" ] && extra+=(--allow-destructive)
+          # same condition as the evidence step: the trusted-CI file is passed only when that step verified one
+          [ -n "${TRUSTED_CI_PATH:-}" ] && extra+=(--trusted-ci "$TRUSTED_CI_PATH")
           python "$GJ/release.py" promote --execute --sha "$SHA" \
             --ledger-dir "$LEDGER" --staging-record staging_ledger/deploy_record.json \
             --staging-evidence staging_evidence/staging_evidence.json --staging-env "$STAGING_ENV" --gate-mode maintenance \
+            --tooling-sha "$EVIDENCE_TOOLING_SHA" --tooling-repo _gate \
+            --run-prefix "$STAGING_RUN_PREFIX" --release-scope-report "$REL_SCOPE_REPORT" \
             --authorised-by "$GITHUB_ACTOR run $GITHUB_RUN_ID" --payload-dir . "${extra[@]}"
 
       - name: Smoke tests against production (read-only; hidden canary only if asked)
