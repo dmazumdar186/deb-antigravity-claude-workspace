@@ -230,6 +230,40 @@ def resolved(cfg):
     return c
 
 
+def seed_stored_lkg(rel, fake):
+    """R4 precondition: lkg.json naming the live production state, as bootstrap or a verified commit would write it.
+    Reads live through the same helpers promote uses (Worker version, Pages deployments, extra Workers), so the seed
+    matches the fake. The mismatch refusal is covered in drill/test_release_hardening.py. The fake's call log is
+    cleared so that the test's own call assertions see only what promote does."""
+    worker, _ = rel.previous_version("seed LKG Worker version")
+    extra = {}
+    for xw in rel.ec.get("extra_workers") or []:
+        extra[xw["worker"]], _ = rel.previous_version(
+            f"seed LKG {xw['worker']} version", wrangler_env=xw["wrangler_env"]
+        )
+    pages = {
+        site: rel.serving_pages_deployment(project)
+        for site, project in sorted(rel.ec["pages"].items())
+    }
+    path = rel.ledger_dir / release.LKG_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            {
+                "env": rel.env,
+                "sha": None,
+                "run_id": "seed",
+                "release_id": "seed",
+                "worker_version_id": worker,
+                "pages_deployments": pages,
+                "extra_worker_versions": extra,
+            }
+        ),
+        encoding="utf-8",
+    )
+    fake.calls.clear()
+
+
 @pytest.fixture()
 def no_toml_placeholders(monkeypatch):
     real = release.tomllib.loads
@@ -518,6 +552,7 @@ def test_promote_bookmark_precedes_migrations_and_no_d1_export_on_the_runner(
     cfg, tmp_path, no_toml_placeholders
 ):
     rel, fake = mk(resolved(cfg), "production", tmp_path)
+    seed_stored_lkg(rel, fake)
     rec = rel.promote(staging_pass(), allow_destructive=True)
     lines = [" ".join(c) for c in fake.calls]
     i_bm = next(i for i, c in enumerate(lines) if "time-travel info greenjobs" in c)
@@ -550,6 +585,7 @@ def test_promote_bookmark_precedes_migrations_and_no_d1_export_on_the_runner(
 
 def test_promote_refuses_destructive_without_flag(cfg, tmp_path, no_toml_placeholders):
     rel, fake = mk(resolved(cfg), "production", tmp_path)
+    seed_stored_lkg(rel, fake)
     with pytest.raises(release.GateError, match="destructive"):
         rel.promote(staging_pass(), allow_destructive=False)
     assert not any("migrations apply" in " ".join(c) for c in fake.calls)
@@ -559,12 +595,14 @@ def test_promote_refuses_destructive_without_flag(cfg, tmp_path, no_toml_placeho
 
 
 def test_promote_no_pending_needs_no_flag(cfg, tmp_path, no_toml_placeholders):
-    rel, _ = mk(resolved(cfg), "production", tmp_path, FakeCF(pending=""))
+    rel, fake = mk(resolved(cfg), "production", tmp_path, FakeCF(pending=""))
+    seed_stored_lkg(rel, fake)
     assert rel.promote(staging_pass(), allow_destructive=False)["status"] == "deployed"
 
 
 def test_promote_without_bookmark_blocks_migration(cfg, tmp_path, no_toml_placeholders):
     rel, fake = mk(resolved(cfg), "production", tmp_path, FakeCF(backup_ok=False))
+    seed_stored_lkg(rel, fake)
     with pytest.raises(release.GateError, match="bookmark"):
         rel.promote(staging_pass(), allow_destructive=True)
     assert not any("migrations apply" in " ".join(c) for c in fake.calls)
@@ -611,6 +649,7 @@ def test_rollback_restores_previous_worker_and_pages(
         "/pages/projects/greenjobs-uk/deployments/dep-uk-old/rollback",
     ) in fake.api_calls
     assert rec["rollback"]["status"] == "done" and rec["status"] == "rolled_back"
+    assert rec["rolled_back"] is True  # 15 Dec: the durable record says whether production was restored
     assert (
         "time-travel restore greenjobs --bookmark bm-1"
         in rec["rollback"]["d1_manual_restore"]
@@ -628,6 +667,7 @@ def test_rollback_without_previous_is_loud(cfg, tmp_path, no_toml_placeholders):
     with pytest.raises(release.GateError, match="rollback target missing"):
         rel.rollback(rec)
     assert fake.calls == []
+    assert rec["rolled_back"] is False
     assert (
         release.read_ledger(tmp_path / "ledger")[-1]["status"] == "rollback_impossible"
     )
@@ -1020,6 +1060,40 @@ def test_recipient_guard_production_must_be_empty_and_staging_live_must_set_it()
     assert p({"LIST_MAIL_PROVIDER": "resend"}, "staging", "staging-gj")
     assert p({"MAIL_PROVIDER": "resend", "MAIL_RECIPIENT_ALLOWLIST": "a@example.org, b@example.org"}, "staging", "staging-gj") == []
     assert p({"MAIL_PROVIDER": "resend", "MAIL_RECIPIENT_ALLOWLIST": "a@example.org,*"}, "staging", "staging-gj")
+
+
+def test_staging_allowlist_lane_is_exactly_two_addresses_and_never_on_production():
+    # operator 19 Dec 2026: lane on staging = exactly debanjan + the non-staff test identity, who is never staff
+    p = release.recipient_guard_problems
+    two = "debanjan@prodcraft.fyi,debolshop@gmail.com"
+    ok = {
+        "MAIL_ALLOWLIST_LIVE": "1",
+        "MAIL_RECIPIENT_ALLOWLIST": two,
+        "STAFF_EMAILS": "debanjan@prodcraft.fyi",
+    }
+    assert p(ok, "staging", "staging-gj") == []
+    assert p(
+        {**ok, "MAIL_RECIPIENT_ALLOWLIST": two + ",x@example.org"},
+        "staging",
+        "staging-gj",
+    )
+    assert p(
+        {**ok, "MAIL_RECIPIENT_ALLOWLIST": "debanjan@prodcraft.fyi"},
+        "staging",
+        "staging-gj",
+    )
+    assert p({**ok, "MAIL_RECIPIENT_ALLOWLIST": ""}, "staging", "staging-gj")
+    assert p(
+        {**ok, "STAFF_EMAILS": "debanjan@prodcraft.fyi,debolshop@gmail.com"},
+        "staging",
+        "staging-gj",
+    )
+    assert p({"MAIL_ALLOWLIST_LIVE": "1"}, "production", "production")
+    assert p(
+        {"STAFF_IDP_MAIL_PROVIDER": "resend", "MAIL_RECIPIENT_ALLOWLIST": ""},
+        "staging",
+        "staging-gj",
+    )
 
 
 def test_production_toml_with_a_recipient_allowlist_fails_check_config(cfg, tmp_path):

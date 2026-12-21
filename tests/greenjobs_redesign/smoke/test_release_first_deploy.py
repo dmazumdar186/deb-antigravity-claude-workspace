@@ -28,6 +28,7 @@ from test_release import (
     mk,
     no_toml_placeholders,
     resolved,
+    seed_stored_lkg,
     staging_pass,
 )  # noqa: E402,F401
 
@@ -102,6 +103,7 @@ def test_first_promote_records_first_deploy_and_deploys(
     cfg, tmp_path, no_toml_placeholders
 ):
     rel, fake = mk(resolved(cfg), "production", tmp_path, FirstDeployCF(pending=""))
+    seed_stored_lkg(rel, fake)
     rec = rel.promote(staging_pass(), allow_destructive=False)
     assert rec["status"] == "deployed" and rec["worker_version_id"] == V_NEW
     assert rec["previous"]["worker_version_id"] is None
@@ -112,7 +114,8 @@ def test_first_promote_records_first_deploy_and_deploys(
 def test_promote_with_an_existing_worker_is_not_first_deploy(
     cfg, tmp_path, no_toml_placeholders
 ):
-    rel, _ = mk(resolved(cfg), "production", tmp_path, FakeCF(pending=""))
+    rel, fake = mk(resolved(cfg), "production", tmp_path, FakeCF(pending=""))
+    seed_stored_lkg(rel, fake)
     rec = rel.promote(staging_pass(), allow_destructive=False)
     assert (
         rec["previous"]["first_deploy"] is False
@@ -209,8 +212,9 @@ def test_unroute_removes_only_our_routes_on_both_zones_and_is_idempotent(
     # 62 = 38 + 20 (P0 9 Dec: /{ed}/employers/* and the 4 landing routes per edition, www + apex)
     #      + 4 (10 Dec logo upload: /assets/logos/r2/* per edition, www + apex)
     # 66 = 62 + 4 (11 Dec live job counter: /{ed}/* per edition, www + apex)
+    # 68 = 66 + 2 (14 Dec P0 sign-in 405 containment: www.greenjobs.ie/uk/* and www.greenjobs.co.uk/ie/*, www only)
     assert (
-        out["status"] == "unrouted" and len(out["unroute"]["removed"]) == n_ours == 66
+        out["status"] == "unrouted" and len(out["unroute"]["removed"]) == n_ours == 68
     )
     assert out["unroute"]["zones"] == ["greenjobs.co.uk", "greenjobs.ie"]
     assert all(
