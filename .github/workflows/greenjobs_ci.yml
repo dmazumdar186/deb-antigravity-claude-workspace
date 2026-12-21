@@ -271,7 +271,9 @@ jobs:
       - name: Tenant-isolation and security route tests
         run: |
           set -o pipefail
-          node --no-warnings --test --test-reporter=tap \
+          # Files share one D1 and each prepareRun() deletes and re-seeds login tokens and sessions,
+          # so they must run one file at a time (parallel files invalidate each other's sign-ins).
+          node --no-warnings --test --test-concurrency=1 --test-reporter=tap \
             tests/greenjobs_redesign/security/security_routes*.test.mjs | tee "$RUNNER_TEMP/security.tap"
           if grep -Eq '^# (skipped|todo) [1-9]|# SKIP' "$RUNNER_TEMP/security.tap"; then
             echo "::error::security test skipped"; exit 1
