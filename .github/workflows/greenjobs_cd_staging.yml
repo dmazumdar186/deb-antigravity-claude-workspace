@@ -174,12 +174,24 @@ jobs:
 
       - name: sast
         working-directory: payload
+        env:
+          BASELINE_SHA: ${{ inputs.baseline_sha }}
         run: |
           exec > >(tee -a "$OUT/raw/sast.log") 2>&1
           set +e
           D="$T/execution/gtm_client_workflows/greenjobs_redesign/deploy"
           base="$(git merge-base HEAD origin/main 2>/dev/null || true)"
-          if [ -z "$base" ] || [ "$base" = "$(git rev-parse HEAD)" ]; then base="$(git rev-list --max-parents=0 HEAD | tail -1)"; fi
+          # A sha already on main has merge-base == HEAD: diff from the production baseline (the change set being
+          # released, as CI does with the push base) before falling back to the root commit (full history).
+          if [ -z "$base" ] || [ "$base" = "$(git rev-parse HEAD)" ]; then
+            base=""
+            if [[ "$BASELINE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              git cat-file -e "$BASELINE_SHA^{commit}" 2>/dev/null || git fetch -q origin "$BASELINE_SHA" 2>/dev/null || true
+              git merge-base --is-ancestor "$BASELINE_SHA" HEAD 2>/dev/null && base="$BASELINE_SHA"
+            fi
+            [ -n "$base" ] || base="$(git rev-list --max-parents=0 HEAD | tail -1)"
+          fi
+          echo "sast diff base: $base"
           git diff --name-only --diff-filter=ACMR "$base" HEAD -- \
             execution/gtm_client_workflows/greenjobs_redesign deliverables/greenjobs_migration_2026-11-06 \
             tests/greenjobs_redesign .github/workflows | grep -E '(greenjobs|^\.github/workflows/greenjobs_)' > "$OUT/gj.txt"
