@@ -164,7 +164,7 @@ def real_suite(wt: Path, python: str, timeout_s: int) -> tuple[int | None, list[
     tmp = Path(tempfile.gettempdir()) / "greenjobs_ci_tmp"
     tmp.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, PYTHON=python, TMPDIR=str(tmp), TEMP=str(tmp), TMP=str(tmp))
-    p = subprocess.Popen(
+    p = subprocess.Popen(  # nosemgrep: python.lang.compatibility.python36.python36-compatibility-Popen1, python.lang.compatibility.python36.python36-compatibility-Popen2 -- workspace requires Python 3.11+, encoding/errors exist since 3.6
         ["bash", SUITE],
         cwd=str(wt),
         env=env,

@@ -214,6 +214,42 @@ def test_record_smoke_exits_nonzero_on_fail_and_on_full_mode_skip(tmp_path):
     assert release.main(["record-smoke", "--ledger-dir", str(tmp_path), "--smoke", str(p)]) == 0
 
 
+def _record(tmp_path, gate=None, write=True):
+    p = _ledger(tmp_path, "pass", [{"name": "x", "status": "pass"}], mode="read_only")
+    g = tmp_path / "post_deploy_gate.json"
+    if write:
+        g.write_text(json.dumps(gate) if isinstance(gate, dict) else str(gate), encoding="utf-8")
+    rc = release.main(["record-smoke", "--ledger-dir", str(tmp_path), "--smoke", str(p), "--post-deploy-gate", str(g)])
+    return rc, json.loads((tmp_path / "deploy_record.json").read_text())
+
+
+def test_record_smoke_reads_post_deploy_gate(tmp_path):
+    """PR 63 review: a passing smoke.json is never recorded as pass when the production_only post-deploy check failed
+    (that failure rolls the release back): fail + rollback_pending for that sha. Missing / unreadable / other-sha fail closed."""
+    rc, rec = _record(tmp_path, {"gate": "post_deploy_production_only", "verdict": "PASS", "sha": SHA})
+    assert rc == 0 and rec["smoke"]["status"] == "pass" and rec["smoke"]["post_deploy_gate"] == "pass"
+    assert "rolled_back" not in rec
+    for bad, write in (({"verdict": "FAIL", "sha": SHA, "problems": ["[failed] J1-SIGNIN-006: EXPECTED-FAIL"]}, True),
+                       ({"verdict": "PASS", "sha": "b" * 40}, True),
+                       ({"sha": SHA}, True),
+                       ("not json", True),
+                       (None, False)):
+        rc, rec = _record(tmp_path, bad, write)
+        assert rc == 1, bad
+        assert rec["smoke"]["status"] == "fail" and rec["smoke"]["post_deploy_gate"] == "fail", bad
+        # D3 (15 Dec): the rollback step has not run yet, so the record never claims a restore; rollback() sets it
+        assert rec["rolled_back"] is None and rec["rollback_pending"] is True, bad
+        assert rec["sha"] == SHA and rec["smoke"]["post_deploy_problem"], bad
+    rows = [json.loads(x) for x in (tmp_path / "ledger.jsonl").read_text().splitlines()]
+    assert [r["smoke"]["status"] for r in rows if r["event"] == "smoke"] == ["pass"] + ["fail"] * 5
+
+
+def test_promote_workflow_record_step_passes_the_post_deploy_gate():
+    wf = (ROOT / ".github/workflows/greenjobs_promote.yml").read_text(encoding="utf-8")
+    rec = next(s for s in yaml.safe_load(wf)["jobs"]["promote"]["steps"] if s.get("id") == "record")
+    assert '--post-deploy-gate "$LEDGER/post_deploy_gate.json"' in rec["run"]
+
+
 def test_verify_promotable_refuses_any_skip_or_fail(cfg):
     rec = {"env": "staging-gj", "sha": SHA, "executed": True,
            "smoke": {"status": "pass", "mode": "full", "failed": [], "skipped": ["write_flow"]}}
@@ -346,9 +382,12 @@ def test_workflows_parse(name):
 def test_deploy_workflows_lock_per_env_and_never_cancel_a_running_deploy():
     cd = yaml.safe_load((WF / "greenjobs_cd_staging.yml").read_text(encoding="utf-8"))
     pr = yaml.safe_load((WF / "greenjobs_promote.yml").read_text(encoding="utf-8"))
-    assert cd["concurrency"]["group"].startswith("greenjobs-deploy-${{ vars.GREENJOBS_STAGING_ENV")
-    assert pr["concurrency"]["group"] == "greenjobs-deploy-production"
-    assert cd["concurrency"]["cancel-in-progress"] is False and pr["concurrency"]["cancel-in-progress"] is False
+    # cd-staging holds the group on the deploy job, after the secret-less authorize job (release/* audit 14 Dec)
+    cdc = cd["jobs"]["deploy-staging"]["concurrency"]
+    assert cdc["group"] == "greenjobs-deploy-staging-gj"
+    prc = pr["jobs"]["promote"]["concurrency"]  # job-level, after verify (PR 62 review, finding 5)
+    assert prc["group"] == "greenjobs-deploy-production"
+    assert cdc["cancel-in-progress"] is False and prc["cancel-in-progress"] is False
     assert pr["jobs"]["promote"]["environment"] == "production"
     assert "refs/heads/main" in pr["jobs"]["verify"]["if"]
     # the R2 ledger token lives only in the staging*/production environments: never use it in the env-less verify job
@@ -408,3 +447,199 @@ def test_cloud_session_cannot_spoof_github_actions_route():
     env = {"CLAUDE_CODE_REMOTE": "true", "GITHUB_ACTIONS": "true", "GITHUB_REF": "refs/heads/main"}
     assert r.ci_deploy_problem(env, sha="a" * 40, main_sha="b" * 40, head_sha="a" * 40, clean=True)
     assert r.ci_deploy_problem(env, sha="a" * 40, main_sha="a" * 40, head_sha="a" * 40, clean=True) is None
+
+
+# ── PR 62 review: workflow secret mapping hardening (findings 1-5) ──────────
+
+import re  # noqa: E402
+import subprocess  # noqa: E402
+
+GJ_DIR = "execution/gtm_client_workflows/greenjobs_redesign/deploy"
+PROD_SECRET_RE = re.compile(r"secrets\.(GREENJOBS_PROD_\w+)")
+
+
+def _wfd(name: str) -> dict:
+    d = yaml.safe_load((WF / name).read_text(encoding="utf-8"))
+    d["on"] = d.get("on", d.get(True))
+    return d
+
+
+def _secret_refs(obj) -> list[str]:
+    return re.findall(r"secrets\.(\w+)", json.dumps(obj))
+
+
+def test_pr62_f1_access_pair_is_one_source_and_fails_closed():
+    dep = _wfd("greenjobs_cd_staging.yml")["jobs"]["deploy-staging"]
+    env = dep["env"]
+    assert env["GREENJOBS_SMOKE_ACCESS_CLIENT_ID"] == "${{ secrets.GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID }}"
+    assert env["GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET"] == "${{ secrets.GREENJOBS_STAGING_GJ_ACCESS_CLIENT_SECRET }}"
+    # never a fallback to (or a mix with) the GREENJOBS_SMOKE_ACCESS_* pair, anywhere in the workflow
+    raw = (WF / "greenjobs_cd_staging.yml").read_text(encoding="utf-8")
+    assert "secrets.GREENJOBS_SMOKE_ACCESS_" not in raw
+    for k in ("GREENJOBS_SMOKE_ACCESS_CLIENT_ID", "GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET"):
+        assert "||" not in env[k] and "&&" not in env[k]
+    steps = dep["steps"]
+    i_pair = next(i for i, s in enumerate(steps) if "GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET" in s.get("run", ""))
+    i_pre = next(i for i, s in enumerate(steps) if 'release.py" preflight' in s.get("run", ""))
+    i_dep = next(i for i, s in enumerate(steps) if 'release.py" stage' in s.get("run", ""))
+    assert i_pair < i_pre < i_dep
+    run = steps[i_pair]["run"]
+    cid_v, sec_v = "SENTINELCLIENTID.access", "SENTINELSECRETVALUE"
+    for cid, sec, want in ((cid_v, "", 1), ("", sec_v, 1), ("", "", 1), (cid_v, sec_v, 0)):
+        r = subprocess.run(
+            ["bash", "-c", run],
+            env={"PATH": "/usr/bin:/bin", "GREENJOBS_SMOKE_ACCESS_CLIENT_ID": cid, "GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET": sec},
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        assert r.returncode == want
+        if want:
+            assert "Configuration failure" in r.stdout and "GREENJOBS_STAGING_GJ_ACCESS_CLIENT_SECRET" in r.stdout
+        assert "SENTINEL" not in r.stdout + r.stderr, "no credential value is ever printed"
+
+
+@pytest.mark.parametrize("name,job,env_name", [
+    ("greenjobs_cd_staging.yml", "deploy-staging", "staging-gj"),
+    ("greenjobs_promote.yml", "promote", "production"),
+])
+def test_pr62_f2_secrets_scoped_to_one_environment_job(name, job, env_name):
+    d = _wfd(name)
+    assert "env" not in d, "no workflow-level env"
+    assert not _secret_refs({k: v for k, v in d.items() if k != "jobs"})
+    for jn, j in d["jobs"].items():
+        if _secret_refs(j):
+            assert jn == job and j.get("environment") == env_name, f"{name}:{jn} reads secrets outside {env_name}"
+    assert d["jobs"][job]["environment"] == env_name
+    if env_name != "production":
+        assert not PROD_SECRET_RE.findall(json.dumps(d)), "staging never reads a production secret"
+    raw = (WF / name).read_text(encoding="utf-8")
+    assert "secrets.GREENJOBS_CF_TOKEN" in raw  # token mapping kept ...
+    assert "KNOWN LIMITATION" in raw and "6b0991735e0b119bf486ac8a99291402" in raw  # ... with the shared-account note
+
+
+def _target_step(name: str, job: str) -> dict:
+    steps = _wfd(name)["jobs"][job]["steps"]
+    return next(s for s in steps if s.get("name", "").startswith("Fail closed - target"))
+
+
+@pytest.mark.parametrize("name,job,deploy_marker", [
+    ("greenjobs_cd_staging.yml", "deploy-staging", 'release.py" stage'),
+    ("greenjobs_promote.yml", "promote", 'release.py" promote'),
+])
+def test_pr62_f3_target_assertion_runs_before_lock_and_deploy(name, job, deploy_marker):
+    steps = _wfd(name)["jobs"][job]["steps"]
+    runs = [s.get("run", "") for s in steps]
+    i_pre = next(i for i, r in enumerate(runs) if 'release.py" preflight' in r)
+    i_tgt = next(i for i, s in enumerate(steps) if s.get("name", "").startswith("Fail closed - target"))
+    i_lock = next(i for i, r in enumerate(runs) if '" lock --env' in r)
+    i_dep = next(i for i, r in enumerate(runs) if deploy_marker in r)
+    assert i_pre < i_tgt < i_lock < i_dep
+    assert "${{" not in runs[i_tgt]
+
+
+def _run_target(name, job, **env):
+    st = _target_step(name, job)
+    full = {"PATH": "/usr/bin:/bin", "GJ": str(ROOT / GJ_DIR), "EXPECT_ENV": st["env"]["EXPECT_ENV"], **env}
+    return subprocess.run(["bash", "-c", st["run"]], env=full, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", cwd=ROOT)
+
+
+def test_pr62_f3_target_assertion_accepts_the_real_targets():
+    r = _run_target("greenjobs_cd_staging.yml", "deploy-staging", GREENJOBS_RELEASE_TARGET="staging-gj",
+                    GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID=ACCT)
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = _run_target("greenjobs_promote.yml", "promote", GREENJOBS_RELEASE_TARGET="production",
+                    GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID=ACCT)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("name,job,env", [
+    # wrong target selected for the staging job
+    ("greenjobs_cd_staging.yml", "deploy-staging", {"GREENJOBS_RELEASE_TARGET": "production", "GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID": ACCT}),
+    ("greenjobs_cd_staging.yml", "deploy-staging", {"GREENJOBS_RELEASE_TARGET": "staging", "CLOUDFLARE_ACCOUNT_ID": ACCT}),
+    # staging-gj account id is not the pinned account
+    ("greenjobs_cd_staging.yml", "deploy-staging", {"GREENJOBS_RELEASE_TARGET": "staging-gj", "GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID": "f" * 32}),
+    ("greenjobs_cd_staging.yml", "deploy-staging", {"GREENJOBS_RELEASE_TARGET": "staging-gj"}),
+    # production job pointed at staging, or with an empty / malformed account id
+    ("greenjobs_promote.yml", "promote", {"GREENJOBS_RELEASE_TARGET": "staging-gj", "GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID": ACCT}),
+    ("greenjobs_promote.yml", "promote", {"GREENJOBS_RELEASE_TARGET": "production", "GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID": ""}),
+    ("greenjobs_promote.yml", "promote", {"GREENJOBS_RELEASE_TARGET": "production", "GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID": "not-an-id"}),
+])
+def test_pr62_f3_target_assertion_fails_closed(name, job, env):
+    r = _run_target(name, job, **env)
+    assert r.returncode == 1 and "Configuration failure" in r.stdout
+    for v in env.values():
+        if len(v) == 32:
+            assert v not in r.stdout, "an account id value is never printed"
+
+
+def test_pr62_f3_target_assertion_refuses_a_staging_name_equal_to_production(tmp_path):
+    cfg = json.loads((ROOT / GJ_DIR / "environments.json").read_text(encoding="utf-8"))
+    cfg["envs"]["staging-gj"]["d1"] = cfg["envs"]["production"]["d1"]
+    (tmp_path / "environments.json").write_text(json.dumps(cfg), encoding="utf-8")
+    st = _target_step("greenjobs_cd_staging.yml", "deploy-staging")
+    r = subprocess.run(["bash", "-c", st["run"]], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       env={"PATH": "/usr/bin:/bin", "GJ": str(tmp_path), "EXPECT_ENV": "staging-gj",
+                            "GREENJOBS_RELEASE_TARGET": "staging-gj", "GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID": ACCT})
+    assert r.returncode == 1 and "shares resource names with production" in r.stdout
+
+
+def test_pr62_f4_main_push_never_stages_main():
+    d = _wfd("greenjobs_cd_staging.yml")
+    assert d["on"]["workflow_run"]["branches"] == ["release/**"]
+    assert "push" not in d["on"]
+    disp = d["on"]["workflow_dispatch"]["inputs"]
+    assert disp["sha"]["required"] is True
+    cond = " ".join(d["jobs"]["authorize"]["if"].split())
+    assert "head_branch == 'main'" not in cond
+    assert "github.event_name == 'workflow_run'" in cond
+    assert "startsWith(github.event.workflow_run.head_branch, 'release/')" in cond
+    assert "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'" in cond
+    for job in ("authorize", "deploy-staging"):
+        j = d["jobs"][job]
+        assert j["env"]["SHA"] == "${{ github.event.workflow_run.head_sha || inputs.sha }}"
+        gate = next(s["run"] for s in j["steps"] if "release_branch_gate.py" in s.get("run", ""))
+        # the release sha must be pinned in release_branches.json (gate run from main's checkout)
+        assert "_gate/" in gate and '--sha "$SHA"' in gate and '--branch "$BR"' in gate
+        assert 'if [ -z "$HEAD_BRANCH" ]' in gate and '"$HEAD_BRANCH" = "main"' not in gate
+        co = next(s for s in j["steps"] if s.get("uses", "").startswith("actions/checkout") and "path" not in s.get("with", {}))
+        assert co["with"]["ref"] == "${{ github.event.workflow_run.head_sha || inputs.sha }}"
+    assert d["jobs"]["deploy-staging"]["needs"] == ["authorize", "trusted-ci"]
+    assert "needs.authorize.result == 'success'" in d["jobs"]["deploy-staging"]["if"]
+
+
+def test_pr62_f5_one_non_cancelling_group_per_environment_on_the_deploy_job():
+    cd, pr = _wfd("greenjobs_cd_staging.yml"), _wfd("greenjobs_promote.yml")
+    assert "concurrency" not in cd and "concurrency" not in pr
+    groups = {}
+    for d, job in ((cd, "deploy-staging"), (pr, "promote")):
+        c = d["jobs"][job]["concurrency"]
+        assert c["cancel-in-progress"] is False
+        assert "${{" not in c["group"], "a fixed group per environment, never a variable one"
+        groups[d["jobs"][job]["environment"]] = c["group"]
+        for other, oj in d["jobs"].items():
+            if other != job:
+                assert "concurrency" not in oj
+    assert groups == {"staging-gj": "greenjobs-deploy-staging-gj", "production": "greenjobs-deploy-production"}
+
+
+def test_staging_evidence_runs_in_the_scoped_staging_gj_job_with_the_staging_gj_pair():
+    # The matrix runners and the evidence build need the Access pair; they must run in the one job that holds it,
+    # under environment staging-gj, after the pair check, with no step-level override of the pair.
+    jobs = _wfd("greenjobs_cd_staging.yml")["jobs"]
+    holders = [n for n, j in jobs.items() if any("matrix_run.py" in s.get("run", "") for s in j.get("steps", []))]
+    assert holders == ["deploy-staging"]
+    dep = jobs["deploy-staging"]
+    assert dep["environment"] == "staging-gj"
+    steps = dep["steps"]
+    i_pair = next(i for i, s in enumerate(steps) if "GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET" in s.get("run", ""))
+    i_ev = next(i for i, s in enumerate(steps) if s.get("id") == "evidence")
+    run = steps[i_ev]["run"]
+    assert i_pair < i_ev
+    assert "matrix_run.py" in run and "build-evidence" in run and "check-evidence" in run
+    for needs in ("live_ro", "live_signin", "ci", "live_write"):
+        assert needs in run
+    for s in steps:
+        assert not any(k.startswith("GREENJOBS_SMOKE_ACCESS_") for k in (s.get("env") or {}))
+    up = next(s for s in steps if "greenjobs-staging-evidence-" in str((s.get("with") or {}).get("name", "")))
+    # dispatches carry the sha in inputs.sha; the artifact promote downloads must be named for it either way
+    assert up["with"]["name"] == "greenjobs-staging-evidence-${{ github.event.workflow_run.head_sha || inputs.sha }}"

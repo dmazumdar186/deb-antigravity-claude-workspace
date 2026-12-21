@@ -60,3 +60,53 @@ test('guard: resendTransport itself refuses (list stream / expiry path) without 
   assert.equal((await t({ to: ['ops-a@example.org'] }, env, 'k2')).ok, true);
   assert.equal(fetched, 1);
 });
+
+// ---------- staging allow-list lane (operator 19 Dec 2026) ----------
+const STG = { DRY_RUN: '1', LIVE_CONFIRM: '', MAIL_PROVIDER: 'none', RESEND_API_KEY: 'test-key', MAIL_FROM: 'GreenJobs <no-reply@send.greenjobs.ie>',
+  MAIL_DAILY_CAP: '0', MAIL_ALLOWLIST_LIVE: '1', MAIL_ALLOWLIST_DAILY_CAP: '20',
+  MAIL_RECIPIENT_ALLOWLIST: 'debanjan@prodcraft.fyi,debolshop@gmail.com',
+  STAFF_EMAILS: 'accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie' };
+
+test('lane: member mail goes ONLY to the non-staff test identity; staff and strangers stay dry_run', async () => {
+  const w = await makeWorld(STG);
+  const { createMailer } = await workerModule('mail.js');
+  const calls = [];
+  const mailer = createMailer({ transport: async (p) => { calls.push(p); return { ok: true, status: 200 }; } });
+  const send = (to, k) => mailer.deliver(w.env, w.db, { to: [to], subject: 'Sign in' }, { idempotencyKey: `acct-signin:${k}`, now: NOW });
+  assert.equal((await send('DebolShop@gmail.com', 'a')).status, 'sent');
+  for (const [i, to] of ['debanjan@prodcraft.fyi', 'keith@gaiatalent.com', 'stranger@example.com', 'debolshop+gj@gmail.com'].entries()) {
+    assert.equal((await send(to, `b${i}`)).status, 'dry_run', to);
+  }
+  const mixed = await mailer.deliver(w.env, w.db, { to: ['debolshop@gmail.com'], cc: ['x@example.com'], subject: 's' }, { idempotencyKey: 'acct-signin:c', now: NOW });
+  assert.equal(mixed.status, 'dry_run');
+  const app = await mailer.deliver(w.env, w.db, { to: ['debolshop@gmail.com'], subject: 's' }, { idempotencyKey: 'ie:apply:1', now: NOW, kind: 'application' });
+  assert.equal(app.status, 'dry_run', 'applications never use the lane');
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].to, ['DebolShop@gmail.com']);
+});
+
+test('lane: off unless every pin holds (flag, DRY_RUN=1, empty LIVE_CONFIRM, key, list), capped by its own line', async () => {
+  const { allowlistLaneOn } = await workerModule('mail.js');
+  const p = { to: ['debolshop@gmail.com'] };
+  assert.equal(allowlistLaneOn(STG, p), true);
+  for (const over of [{ MAIL_ALLOWLIST_LIVE: '0' }, { DRY_RUN: '0' }, { LIVE_CONFIRM: 'send-applications' }, { RESEND_API_KEY: '' },
+    { MAIL_RECIPIENT_ALLOWLIST: '' }, { STAFF_EMAILS: STG.STAFF_EMAILS + ',debolshop@gmail.com' }]) {
+    assert.equal(allowlistLaneOn({ ...STG, ...over }, p), false, JSON.stringify(over));
+  }
+  const w = await makeWorld({ ...STG, MAIL_ALLOWLIST_DAILY_CAP: '1' });
+  const { createMailer } = await workerModule('mail.js');
+  const mailer = createMailer({ transport: async () => ({ ok: true, status: 200 }) });
+  assert.equal((await mailer.deliver(w.env, w.db, { ...p, subject: 's' }, { idempotencyKey: 'acct-signin:1', now: NOW })).status, 'sent');
+  assert.equal((await mailer.deliver(w.env, w.db, { ...p, subject: 's' }, { idempotencyKey: 'acct-signin:2', now: NOW })).status, 'failed');
+});
+
+test('lane: staff IdP codes on staging-gj reach debanjan only; the other five staff are refused before fetch', async () => {
+  const { resendTransport } = await workerModule('mail.js');
+  let fetched = 0;
+  const t = resendTransport(async () => { fetched++; return { ok: true, status: 200 }; });
+  assert.equal((await t({ to: ['debanjan@prodcraft.fyi'] }, STG, 'k0')).ok, true);
+  for (const s of STG.STAFF_EMAILS.split(',').filter((x) => x !== 'debanjan@prodcraft.fyi')) {
+    assert.equal((await t({ to: [s] }, STG, `k-${s}`)).refused, true, s);
+  }
+  assert.equal(fetched, 1);
+});

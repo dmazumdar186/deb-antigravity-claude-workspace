@@ -29,7 +29,8 @@ import { shellCtx, shellPage } from '../render/pages.js';
 import { esc } from '../render/lib.js';
 import { SQL_AUDIT } from '../routes/admin.js';
 import { cvStorage, dedupeKey, deliverApplication, isLinkMode, mailNotReady, mailNotReadyResponse, MAIL_NOT_READY_MESSAGE, routeApplication, SQL_APP_INSERT, SQL_APPLY_JOB } from '../routes/apply.js';
-import { idOfSlug, slugOf } from '../routes/board.js';
+import { edOrigins, idOfSlug, slugOf } from '../routes/board.js';
+import { isLive } from '../live.js';
 import { describeQuery } from '../listmail/alerts.js';
 import { suppress } from '../listmail/core.js';
 import * as Q from '../sql_0003.js';
@@ -113,7 +114,7 @@ export const ACCOUNT_REFERRER_POLICY = 'same-origin';
 // D3 6 Dec: account pages carry sign-in tokens in the URL (?t=), so they render the no-tracking shell (reqHost '').
 export function htmlPage(env, site, url, now, title, content, status = 200, extra = {}) {
   const root = `${accountOrigin(env, site, url)}/`;
-  const ctx = shellCtx(site, { page: 'account', title: `${title} | GreenJobs`, desc: title, nJobs: 0, today: todayUtc(now), indexable: false, reqHost: '', root });
+  const ctx = shellCtx(site, { page: 'account', title: `${title} | GreenJobs`, desc: title, nJobs: 0, today: todayUtc(now), indexable: false, reqHost: '', root, edOrigins: edOrigins(env) });
   return new Response(shellPage(ctx, `<div class="wrap pagehead account">${content}</div>`, []), {
     status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...SECURITY_HEADERS, 'Referrer-Policy': ACCOUNT_REFERRER_POLICY, ...extra },
   });
@@ -350,7 +351,6 @@ async function summary(env, account, site, now) {
   const db = env.DB;
   const saved = (await db.prepare(`SELECT s.job_id, s.saved_at, j.title, j.site, j.status, j.closing_at FROM account_saved_jobs s LEFT JOIN jobs j ON j.id = s.job_id
     WHERE s.account_id = ?1 ORDER BY s.saved_at DESC LIMIT 200`).bind(account.id).all()).results;
-  const today = todayUtc(now);
   const alerts = (await db.prepare(`SELECT id, site, query_json, frequency, status FROM alert_subscriptions WHERE email_norm = ?1 AND status <> 'unsubscribed'
     ORDER BY site, created_at LIMIT 100`).bind(account.email_norm).all()).results;
   // Every live CV with its source edition (account_cv_sites; no row = unknown). This edition's CVs first, then unknown, then the
@@ -385,7 +385,7 @@ async function summary(env, account, site, now) {
       location: account.location, headline: account.headline },
     profile,
     saved_jobs: saved.map((r) => ({ job_id: r.job_id, title: r.title || null, site: r.site || null,
-      live: r.status === 'live' && (!r.closing_at || r.closing_at.slice(0, 10) >= today), saved_at: r.saved_at })),
+      live: isLive({ status: r.status, closing_at: r.closing_at }, nowIso(now)), saved_at: r.saved_at })),
     alerts: alerts.map((r) => ({ id: r.id, site: r.site, label: describeQuery(parse(r.query_json)), frequency: r.frequency, status: r.status })),
     cv: cv ? { version: cv.version, bytes: cv.bytes, ext: cv.ext, uploaded_at: cv.uploaded_at, origin: cv.origin, site: cv.site } : null,
     cvs,
@@ -398,10 +398,13 @@ async function summary(env, account, site, now) {
 
 function dashboardHtml(c, s, csrf, msg) {
   const { site } = c;
+  const eds = edOrigins(c.env);
+  // P0 14 Dec: a saved job from the OTHER edition links to that edition's own host (no Worker route for it here).
+  const jobRoot = (js) => (js !== site && /^https:\/\//.test(String(eds[js] || '')) ? String(eds[js]).replace(/\/+$/, '') : '');
   const hid = `<input type="hidden" name="csrf" value="${esc(csrf)}">`;
   const a = s.account;
   const f = (name, label, val, max, type = 'text') => `<div class="field"><label for="ac-${name}">${label}</label><input class="in" id="ac-${name}" name="${name}" type="${type}" maxlength="${max}" value="${esc(val || '')}"></div>`;
-  const savedRows = s.saved_jobs.length ? s.saved_jobs.map((j) => `<li>${j.live && j.site ? `<a href="/${esc(j.site)}/jobs/${esc(slugOf(j.job_id))}/">${esc(j.title || j.job_id)}</a>` : `${esc(j.title || 'A job')} <span class="note">(closed)</span>`}
+  const savedRows = s.saved_jobs.length ? s.saved_jobs.map((j) => `<li>${j.live && j.site ? `<a href="${jobRoot(j.site)}/${esc(j.site)}/jobs/${esc(slugOf(j.job_id))}/">${esc(j.title || j.job_id)}</a>` : `${esc(j.title || 'A job')} <span class="note">(closed)</span>`}
 <form method="post" action="/${site}/account/saved-jobs" class="inline">${hid}<input type="hidden" name="job_id" value="${esc(j.job_id)}"><input type="hidden" name="action" value="remove"><button class="btn btn--small" type="submit">Remove</button></form>
 ${j.live && j.site === site ? `<form method="post" action="/${site}/account/apply" class="inline">${hid}<input type="hidden" name="job_id" value="${esc(j.job_id)}"><input type="hidden" name="consent" value="yes">${s.cv ? '<button class="btn btn--small btn--lime" type="submit">Apply with my CV</button>' : ''}</form>${s.cv ? '' : ` <a class="btn btn--small" href="/${site}/account/#cv">Upload your CV to apply</a>`}` : ''}</li>`).join('') : '<li>No saved jobs yet.</li>';
   const alertRows = s.alerts.length ? s.alerts.map((al) => `<li>${esc(al.label)} (${al.site.toUpperCase()}, ${esc(al.frequency)}, ${al.status === 'pending' ? 'waiting for your confirmation' : 'on'})

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import shutil
 import subprocess
 import sys
 from collections import OrderedDict
@@ -144,14 +145,17 @@ def collect() -> list[dict]:
         if p.suffix == ".py" and p.name.startswith("test_"):
             names = PY_DEF.findall(p.read_text(encoding="utf-8"))
             kind, cmd = "py", f"python3 -m pytest -q tests/greenjobs_redesign/{rel}"
+            argv = ["python3", "-m", "pytest", "-q", f"tests/greenjobs_redesign/{rel}"]
             if rel == "test_build.py":
                 cmd = "python3 tests/greenjobs_redesign/test_build.py"
+                argv = ["python3", "tests/greenjobs_redesign/test_build.py"]
         elif p.name.endswith(".test.mjs"):
             names = [m[1] for m in JS_TEST.findall(p.read_text(encoding="utf-8"))]
             kind, cmd = (
                 "node",
                 f"node --no-warnings --test tests/greenjobs_redesign/{rel}",
             )
+            argv = ["node", "--no-warnings", "--test", f"tests/greenjobs_redesign/{rel}"]
         else:
             continue  # helpers, browser scripts (phone_layout, r4_layout, verify_browser), bdd steps
         if rel == "platform/bdd_runner.test.mjs":
@@ -165,6 +169,7 @@ def collect() -> list[dict]:
                 key=rel,
                 kind=kind,
                 cmd=cmd,
+                argv=argv,
                 names=names,
                 path=p,
                 covered=covered_by_run_tests(rel, text),
@@ -179,6 +184,7 @@ def collect() -> list[dict]:
                 key=rel,
                 kind="nodejs",
                 cmd=f"cd deliverables/greenjobs_redesign_2026-09-22/src/js && node --test {f.name}",
+                argv=["node", "--test", f.name],
                 names=names,
                 path=f,
                 covered=covered,
@@ -188,10 +194,22 @@ def collect() -> list[dict]:
     return items
 
 
-def run(cmd: str, cwd: Path) -> tuple[int, str]:
-    r = subprocess.run(
-        cmd, shell=True, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800
-    )
+def run(argv: list[str], cwd: Path) -> tuple[int, str]:
+    """Run argv WITHOUT a shell; each element reaches the program as one literal argument.
+
+    `cmd` in an item is display text for the register only; `argv` is what runs. argv[0] is
+    resolved with shutil.which so Windows finds .exe/.cmd shims. A missing executable returns 127
+    (what a shell returns) instead of crashing the register.
+    """
+    argv = [str(a) for a in argv]
+    exe = shutil.which(argv[0]) or argv[0]
+    try:
+        r = subprocess.run(
+            [exe, *argv[1:]], shell=False, cwd=cwd, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=1800, check=False,
+        )
+    except FileNotFoundError as exc:
+        return 127, f"{argv[0]}: command not found ({exc})"
     return r.returncode, (r.stdout + "\n" + r.stderr)
 
 
@@ -199,11 +217,11 @@ def result_of(item: dict) -> str:
     if not item["covered"]:
         return "not in run_tests.sh (not run)"
     cwd = ROOT
-    cmd = item["cmd"]
+    argv = item["argv"]
     if item["kind"] == "nodejs":
         cwd = JS_SRC
-        cmd = f"node --test {item['path'].name}"
-    code, out = run(cmd, cwd)
+        argv = ["node", "--test", item["path"].name]
+    code, out = run(argv, cwd)
     if item["kind"] == "py" and item["key"] != "test_build.py":
         m = re.findall(r"(\d+) (passed|failed|error|skipped)", out)
         summary = ", ".join(f"{n} {w}" for n, w in m) or "no summary"
@@ -306,7 +324,7 @@ def main() -> int:
     items = collect()
     results, suite = {}, "not run (list only)"
     if a.run:
-        code, out = run(f"bash {RUN_TESTS.relative_to(ROOT).as_posix()}", ROOT)
+        code, out = run(["bash", RUN_TESTS.relative_to(ROOT).as_posix()], ROOT)
         tail = [l for l in out.strip().splitlines() if l.strip()][-1:] or [""]
         suite = f"{'PASS' if code == 0 else 'FAIL'} (exit {code}, last line: {tail[0]})"
         for it in items:

@@ -346,7 +346,7 @@ def fastapi_app():
     async def health(request: Request):
         secret = request.headers.get("X-Voice-Agent-Secret", "")
         expected = os.environ.get("WORKER_SECRET", "")
-        authed = bool(secret) and secret == expected
+        authed = bool(secret) and secret == expected  # nosemgrep: python.django.security.nan-injection.nan-injection -- bool() of a header str is an emptiness test; no float/complex cast, NaN impossible
         body: dict[str, Any] = {
             "ok": True,
             "build": APP_NAME,

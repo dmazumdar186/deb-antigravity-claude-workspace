@@ -6,7 +6,7 @@
 |---|---|
 | `build_site.py` (static build and the import/feed classifier) | `sectors` (name, colour, keywords) for `assign_sectors`; `job_types.canon` for `canon_type`; `contract`, `workplace`, `levels`, `agency` |
 | Worker pages (`src/render/*`) and `/api/stats` | sector colours and slugs (`/{site}/sectors/<slug>/`), labels, per-site `regions` / buckets / currency |
-| Staff console (`src/routes/console.js`, `src/facets.js`) | dropdowns: sectors (1 to 3), region per site, `job_types.console`, `workplace`; the API rejects anything else |
+| Staff console (`src/routes/console.js`, `src/facets.js`) | dropdowns: sectors (1 to 3), region per site plus optional "More regions" ticks, `job_types.console`, `workplace`; the API rejects anything else |
 | D1 `job_facets` (migration 0002) | stores the picked/classified values plus `taxonomy_version` |
 
 ## Keys
@@ -31,3 +31,22 @@
    the file against `build_site.py` and the region tables; `parity.test.mjs` re-checks pages and figures.
 4. Template edits in the redesign (`_shell`, `job`, `jobs`, `_fit`) need `python3 tools/export_site_assets.py`
    so the Worker renders the same markup (`--check` fails the test run until you do).
+
+## Multiple regions per job (H21, 13 Dec 2026)
+
+Stored in `job_facets.regions_json` (a list, 1 to 10 names, schema-capped since migration 0002); `jobs.region` stays one
+value, the first region. No migration. Regions are per site: a job shows on a site only when posted to it.
+
+| Input (admin and employer job APIs) | Meaning |
+|---|---|
+| `region` (edit) / `region_by_site: {ie: "Cork"}` (create) | unchanged single-region inputs; old clients keep working |
+| `regions: ["Cork", "Kerry"]` (edit, or create for every site posted to) | 1 to 10 distinct names from that site's `regions` + buckets; first is the main region |
+| `regions_by_site: {ie: [...], uk: [...]}` (create) | a list per site; keys must be sites being posted to (employer: own site only) |
+
+Rejected with 400 `invalid_input` (`fields: ["regions"]` or `["regions_by_site"]`): empty list, duplicates, unknown or
+other-site names, non-strings, more than 10, a non-list. `regions: null` counts as not sent.
+Edit without `regions`: an unchanged `region` keeps the stored list; a changed `region` replaces it with that one region.
+Read-back: admin and employer job lists carry `regions`. Board search (`?region=` / `?loc=`), the browser filter, landing
+pages and job alerts match any region; the job page shows a "Regions" row when there is more than one. `GET /api/jobs`
+default view keeps `region` (first region only); `view=board` rows carry the full `regions` list. `loc_class` follows the
+first region.

@@ -419,6 +419,19 @@ def extra_review_reasons(job: dict[str, Any]) -> list[str]:
     return out
 
 
+MAX_REGIONS = 10  # job_facets.regions_json CHECK (json_array_length <= 10); the Worker import refuses more (import.js)
+
+
+def facet_regions(regions: Any, site: str) -> list[str]:
+    """Request 4: the regions for job_facets, distinct and in order. A job matched to more than MAX_REGIONS regions
+    covers most of the country, so it is filed under the edition's nationwide bucket ("Nationwide / remote" /
+    "UK-wide / remote") instead of being cut to its first ten regions (which hid it from the others)."""
+    out = list(dict.fromkeys(x for x in (regions or []) if isinstance(x, str) and x))
+    if len(out) > MAX_REGIONS:
+        return [bs.EDITIONS[site]["none"]]
+    return out
+
+
 def facet_row(job: dict[str, Any], site: str, c: dict[str, Any], set_by: str) -> dict[str, Any]:
     """The job_facets row (migration 0002) for one classified job: the classifier's taxonomy fields plus the
     display fields build_site.normalise() derives (level, agency, salary label, unverified-currency flag,
@@ -444,7 +457,7 @@ def facet_row(job: dict[str, Any], site: str, c: dict[str, Any], set_by: str) ->
     sectors = (c.get("sectors") or c.get("suggested_sectors") or [])[:MAX_SECTORS]
     return {
         "sectors": sectors,
-        "regions": list(c.get("regions") or [])[:10],
+        "regions": facet_regions(c.get("regions"), site),
         "job_type": c.get("job_type"),
         "workplace": c.get("workplace") or "unspecified",
         "contract": list(c.get("contract") or []),

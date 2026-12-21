@@ -26,6 +26,7 @@ import { safeParam } from '../validate.js';
 import { SQL_AUDIT } from '../routes/admin.js';
 import { cvStore } from './core.js';
 import { truthy } from './profile.js';
+import { liveWhere } from '../live.js';
 
 const HEADERS = { ...SECURITY_HEADERS, 'Content-Security-Policy': CONSOLE_CSP, 'Cache-Control': 'no-store' };
 const POOL = { featured: 'featured_allowance', premium: 'premium_allowance', job_credit: 'job_credits', cv_view: 'cv_credits' };
@@ -98,10 +99,12 @@ async function balances(ctx, who) {
   const out = [];
   for (const e of emps) {
     const ent = await entitlementRow(env.DB, e.employer_id);
+    // Live means the same thing as on every public reader (live.js liveWhere): status live AND the closing date has not
+    // passed at `now`. A status-only count would show an expired featured or premium advert as live.
     const used = await env.DB.prepare(`SELECT
-        (SELECT COUNT(*) FROM jobs j JOIN job_flags f ON f.job_id = j.id WHERE j.employer_id = ?1 AND j.site = ?2 AND j.status = 'live' AND f.featured = 1) AS featured_live,
-        (SELECT COUNT(*) FROM jobs j JOIN job_promotions p ON p.job_id = j.id WHERE j.employer_id = ?1 AND j.site = ?2 AND j.status = 'live' AND p.premium = 1) AS premium_live`)
-      .bind(e.employer_id, site).first();
+        (SELECT COUNT(*) FROM jobs j JOIN job_flags f ON f.job_id = j.id WHERE j.employer_id = ?1 AND j.site = ?2 AND ${liveWhere('j', '?3')} AND f.featured = 1) AS featured_live,
+        (SELECT COUNT(*) FROM jobs j JOIN job_promotions p ON p.job_id = j.id WHERE j.employer_id = ?1 AND j.site = ?2 AND ${liveWhere('j', '?3')} AND p.premium = 1) AS premium_live`)
+      .bind(e.employer_id, site, nowIso(now)).first();
     out.push({ employer_id: e.employer_id, name: e.name, entitlements: view(ent, now), featured_live: used?.featured_live || 0, premium_live: used?.premium_live || 0 });
   }
   return json({ site, employers: out, staff: who.staff });

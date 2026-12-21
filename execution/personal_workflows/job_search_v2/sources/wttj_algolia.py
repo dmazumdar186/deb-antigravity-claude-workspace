@@ -58,7 +58,7 @@ TMP_DIR = PROJECT_ROOT / ".tmp" / "job_search_v2"
 
 # --- Public Algolia credentials (referer-gated, NOT secrets) -------------
 ALGOLIA_APP_ID = "CSEKHVMS53"
-ALGOLIA_API_KEY = "4bd8f6215d0cc52b26430765769e65a0"
+ALGOLIA_API_KEY = "4bd8f6215d0cc52b26430765769e65a0"  # nosemgrep: generic.secrets.security.detected-generic-api-key.detected-generic-api-key -- WTTJ public referer-restricted search-only key served to every browser (see docstring)
 ALGOLIA_INDEX = "wk_cms_jobs_production_published_at_desc"  # sorted by recency desc
 ALGOLIA_QUERY_URL = f"https://{ALGOLIA_APP_ID.lower()}-dsn.algolia.net/1/indexes/{ALGOLIA_INDEX}/query"
 

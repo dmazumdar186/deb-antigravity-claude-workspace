@@ -66,7 +66,7 @@ export async function formResultResponse({ env, site, url, today, kind, res }) {
   const back = kind === 'apply' ? `${root}${site}/jobs/index.html` : `${root}${site}/index.html`;
   const content = `<div class="wrap pagehead"><h1>${esc(m.h)}</h1><p class="lede" role="${m.ok ? 'status' : 'alert'}">${esc(m.text)}</p>`
     + `<p><a class="btn btn--lime" href="${esc(back)}">${kind === 'apply' ? 'Back to all roles' : 'Back to the home page'}<span class="arw" aria-hidden="true">→</span></a></p></div>`;
-  const ctx = shellCtx(site, { page: 'jobs', title: `${m.h} | GreenJobs`, desc: m.text, nJobs: 0, today, indexable: false, reqHost: url.hostname, root });
+  const ctx = shellCtx(site, { page: 'jobs', title: `${m.h} | GreenJobs`, desc: m.text, nJobs: 0, today, indexable: false, reqHost: url.hostname, root, edOrigins: { ie: boardOrigin(env, 'ie'), uk: boardOrigin(env, 'uk') } });
   return new Response(shellPage(ctx, content, []), {
     status: res.status,
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...SECURITY_HEADERS },

@@ -174,10 +174,10 @@ export function saveErrorText(status, data, staff) {
   const fields = data && Array.isArray(data.fields) ? data.fields : [];
   if (code === 'invalid_input' && fields.length) {
     const FIELD = { title: 'enter a job title of 3 to 160 characters', employer: 'choose a company', location: 'enter a location',
-      region: 'choose a region', region_by_site: 'choose a region for each site', job_type: 'choose a job type', description: 'write a description of at least 20 characters',
+      region: 'choose a region', region_by_site: 'choose a region for each site', regions: 'choose 1 to 10 regions (for a job in more regions, choose the nationwide option)', regions_by_site: 'choose 1 to 10 regions for each site (for a job in more regions, choose the nationwide option)', job_type: 'choose a job type', description: 'write a description of at least 20 characters',
       summary: 'keep the summary to 300 characters', sal_text: 'keep the salary text to 120 characters', sal_min: 'enter the minimum salary as a whole number, with no commas or symbols',
       sal_max: 'the maximum salary must be a whole number that is not lower than the minimum salary', currency: 'choose a salary currency', period: 'choose a salary period',
-      sectors: 'choose 1 to 10 sectors', apply_mode: 'choose how candidates apply', apply_email: 'enter a valid email address for applications',
+      sectors: 'choose 1 to 3 sectors', apply_mode: 'choose how candidates apply', apply_email: 'enter a valid email address for applications',
       apply_url: 'enter the full web address for applications, starting with https://', closing: 'choose a closing date that is today or later and within the allowed period',
       status: 'choose a status', sites: 'choose at least one site', featured: 'featured can only be set by GreenJobs staff', version: 'reload the page and try again' };
     return 'Not saved. Please check: ' + fields.map((k) => FIELD[k] || FIELD[String(k).replace(/_id$/, '')] || String(k).replace(/_/g, ' ')).join('; ') + '.';
@@ -201,6 +201,8 @@ function currencyOpts(site) {
 export function consoleHtml(site, email) {
   const sectorOpts = TAXONOMY.sectors.map((s) => opt(s.name)).join('');
   const regionSelect = (s) => `<label data-region-for="${s}">Region (${s.toUpperCase()}) <select name="region_${s}">${regionChoices(s).map((r) => opt(r)).join('')}</select></label>`;
+  // H21: further regions of the same job. Unnamed checkboxes (read by data attribute), so the form's field loops skip them.
+  const moreRegions = (s) => `<fieldset class="more-regions" data-more-regions-for="${s}"><legend>More regions (${s.toUpperCase()}), optional, up to 10 in total</legend>${regionChoices(s).map((r) => `<label class="inline"><input type="checkbox" data-more-region="${s}" value="${escapeHtml(r)}"> ${escapeHtml(r)}</label>`).join('')}</fieldset>`;
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GreenJobs posting console (${escapeHtml(site)})</title>
@@ -219,7 +221,9 @@ export function consoleHtml(site, email) {
 <label>Employer <input name="employer" required maxlength="200" list="employers"></label><datalist id="employers"></datalist>
 <label>Location (as shown) <input name="location" required maxlength="120" placeholder="e.g. Cork"></label>
 ${regionSelect('ie')}
+${moreRegions('ie')}
 ${regionSelect('uk')}
+${moreRegions('uk')}
 <label>Sector <select name="sector1" required><option value="">Choose a sector</option>${sectorOpts}</select></label>
 <label>Second sector (optional) <select name="sector2"><option value="">None</option>${sectorOpts}</select></label>
 <label>Third sector (optional) <select name="sector3"><option value="">None</option>${sectorOpts}</select></label>
@@ -267,7 +271,7 @@ dialog{border:1px solid #c9d6cf;border-radius:10px;padding:1.25rem 1.5rem;max-wi
 dialog::backdrop{background:rgba(16,40,30,.45)}
 dialog h2{margin-top:0}
 dialog p:last-child{margin-bottom:0;display:flex;gap:.5rem;justify-content:flex-end}label{display:block;margin:.4rem 0}input,select,textarea{display:block;width:100%;max-width:42rem;padding:.35rem;font:inherit}
-label.inline{display:inline-block;margin-right:1.2rem}label.inline input{display:inline;width:auto}
+label.inline{display:inline-block;margin-right:1.2rem}label.inline input{display:inline;width:auto}.more-regions label.inline{padding:.3rem 0;min-height:24px}
 fieldset{border:1px solid #d5e3d9;max-width:42rem}
 table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #d5e3d9;padding:.35rem;text-align:left}
 button{padding:.4rem .9rem;font:inherit;cursor:pointer}#msg{min-height:1.5em}
@@ -464,8 +468,19 @@ const CONSOLE_JS = `'use strict';
     for (const s of ['ie', 'uk']) {
       const on = editing ? form.elements.job_id.value.indexOf(s + ':') === 0 : form.elements['site_' + s].checked;
       form.querySelector('[data-region-for="' + s + '"]').hidden = !on;
+      form.querySelector('[data-more-regions-for="' + s + '"]').hidden = !on;
     }
     document.getElementById('sites').hidden = editing;
+  }
+  // H21: the job's regions = the Region select first, then every ticked "More regions" box (no repeats).
+  function moreBoxes(s) { return Array.from(form.querySelectorAll('[data-more-region="' + s + '"]')); }
+  function regionList(s) {
+    const first = form.elements['region_' + s].value;
+    return [first].concat(moreBoxes(s).filter((b) => b.checked && b.value !== first).map((b) => b.value));
+  }
+  function setMore(s, regions) {
+    const extra = (regions || []).slice(1);
+    for (const b of moreBoxes(s)) b.checked = extra.indexOf(b.value) >= 0;
   }
   form.elements.apply_mode.addEventListener('change', syncMode);
   form.elements.site_ie.addEventListener('change', syncSites);
@@ -484,6 +499,7 @@ const CONSOLE_JS = `'use strict';
     // F29: a job saved before the currency choice existed has none stored; the server reads that as the row's site currency
     if (!form.elements.currency.value) form.elements.currency.value = site === 'uk' ? 'GBP' : 'EUR';
     if (j.region) form.elements['region_' + site].value = j.region;
+    setMore('ie', []); setMore('uk', []); setMore(site, j.regions);
     form.elements.status.value = j.status === 'closed' ? 'live' : j.status;
     form.elements.featured.checked = Boolean(j.featured);
     storedDesc = j.description == null ? null : String(j.description);
@@ -507,6 +523,7 @@ const CONSOLE_JS = `'use strict';
     const sites = j.sites && j.sites.length ? j.sites : [own];
     for (const s of ['ie', 'uk']) form.elements['site_' + s].checked = sites.indexOf(s) >= 0;
     if (j.region && form.elements['region_' + own]) form.elements['region_' + own].value = j.region;
+    if (form.elements['region_' + own]) setMore(own, j.regions);
     form.elements.status.value = 'live';
     form.elements.closing.value = ''; form.elements.closing.required = true;
     form.elements.featured.checked = !form.elements.featured.disabled && Boolean(j.featured); // employer page: bought, never copied
@@ -547,9 +564,11 @@ const CONSOLE_JS = `'use strict';
     body.apply_url = f.apply_url.value;
     body.featured = f.featured.checked;
     let r;
+    for (const s of ['ie', 'uk']) if (regionList(s).length > 10) { say('Not saved: choose at most 10 regions (' + s.toUpperCase() + ').'); return; }
     if (f.job_id.value) {
       const site = f.job_id.value.split(':')[0];
       body.region = f['region_' + site].value;
+      body.regions = regionList(site); // always sent on an edit, so unticking a box removes that region
       for (const k of ['summary', 'job_type', 'sal_text', 'period']) if (!(k in body)) body[k] = '';
       body.version = Number(f.version.value);
       r = await api('PUT', '/api/admin/jobs/' + encodeURIComponent(f.job_id.value), body);
@@ -558,6 +577,9 @@ const CONSOLE_JS = `'use strict';
       if (!body.sites.length) { say('Choose at least one site to post to.'); return; }
       body.region_by_site = {};
       for (const s of body.sites) body.region_by_site[s] = f['region_' + s].value;
+      // H21: sent only when a further region is ticked; otherwise the request is the same as before
+      const more = body.sites.filter((s) => regionList(s).length > 1);
+      if (more.length) { body.regions_by_site = {}; for (const s of more) body.regions_by_site[s] = regionList(s); }
       r = await api('POST', '/api/admin/jobs', body);
     }
     if (r.status >= 400) say(saveErrorText(r.status, r.data, STAFF));

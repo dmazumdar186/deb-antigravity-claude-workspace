@@ -11,7 +11,8 @@
 // Exit 0 = every step PASS; 1 = a step FAILED; 2 = missing env / Playwright; 3 = a cloud_release.sh run is live
 // (rotating its token mid-release breaks that release's smoke); 5 = token rotate/acceptance failed.
 //
-// Auth (same as cloud_release.sh + smoke.py): rotates the STAGING-ONLY Access service token 89e14512-... and keeps the
+// Auth (same as cloud_release.sh + smoke.py): uses GREENJOBS_SMOKE_ACCESS_CLIENT_ID/_SECRET; only with the opt-in
+// GREENJOBS_ALLOW_STAGING_TOKEN_ROTATE=<id> (15 Dec) does it rotate the STAGING-ONLY Access service token 89e14512-... and keeps the
 // new pair in this process's memory only (never printed, logged, written or exported). The pair is attached ONLY to
 // requests for /api/admin/* on the two staging-gj board hosts (where staging Access sits; access=board_service_token).
 // The Worker serves the console HTML (/admin/) to STAFF identities only (index.js SERVICE_SCOPES: a service token may
@@ -74,7 +75,14 @@ async function rotate() {
   }
   return { error: 'rotate kept failing (971/network)' };
 }
-const tok = await rotate();
+// 15 Dec (operator): a per-run rotate also invalidated the pair stored in the GitHub staging-gj environment (about 50
+// rotations in 7 days). Use the pair from the environment; rotate only on an explicit opt-in naming this token id.
+const envPair = process.env.GREENJOBS_SMOKE_ACCESS_CLIENT_ID && process.env.GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET;
+if (!envPair && process.env.GREENJOBS_ALLOW_STAGING_TOKEN_ROTATE !== STG_TOKEN_ID) {
+  console.error('refusing: set GREENJOBS_SMOKE_ACCESS_CLIENT_ID/_SECRET (no rotation by default; opt in with GREENJOBS_ALLOW_STAGING_TOKEN_ROTATE=<token id>)');
+  process.exit(2);
+}
+const tok = envPair ? { id: process.env.GREENJOBS_SMOKE_ACCESS_CLIENT_ID, secret: process.env.GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET } : await rotate();
 if (tok.error) { console.error('refusing: staging-gj service token ' + tok.error); process.exit(5); }
 const accessHeaders = () => ({ 'CF-Access-Client-Id': tok.id, 'CF-Access-Client-Secret': tok.secret });
 async function adminFetch(site, method, path, body) {
@@ -92,7 +100,7 @@ async function adminFetch(site, method, path, body) {
     a = (await adminFetch('ie', 'GET', '/api/admin/jobs?limit=1')).status; b = (await adminFetch('uk', 'GET', '/api/admin/jobs?limit=1')).status;
     if (a === 200 && b === 200) break; await sleep(8000);
   }
-  if (!rec('0 token rotated + accepted (IE/UK admin 200)', a === 200 && b === 200, `IE ${a}, UK ${b}`)) { report(); process.exit(5); }
+  if (!rec('0 token accepted (IE/UK admin 200)', a === 200 && b === 200, `IE ${a}, UK ${b}`)) { report(); process.exit(5); }
 }
 
 const created = new Set(); // job ids this run created (one per board)

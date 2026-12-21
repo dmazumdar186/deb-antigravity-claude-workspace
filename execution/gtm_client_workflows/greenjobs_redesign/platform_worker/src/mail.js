@@ -17,7 +17,7 @@
 // sign-in mail. Provider and plan are config (Resend by default for both); the choice is the client's.
 
 import { intVar, nowIso, todayUtc } from './util.js';
-import { isValidEmail } from './validate.js';
+import { escapeHtml, isValidEmail } from './validate.js';
 import { blockedFor } from './listmail/suppression.js';
 
 export const SEND_TIMEOUT_MS = 10000;
@@ -88,6 +88,22 @@ export function refusedRecipients(env, payload) {
 
 const PROVIDER_URL = 'https://api.resend.com/emails';
 
+/** Staging allow-list lane (operator 19 Dec 2026): with DRY_RUN = "1" still pinned and MAIL_PROVIDER "none", a staging
+ *  env may set MAIL_ALLOWLIST_LIVE = "1" so mail whose EVERY recipient is on MAIL_RECIPIENT_ALLOWLIST and NOT in
+ *  STAFF_EMAILS goes out (the designated non-staff test member's sign-in links). Everything else stays dry_run. Own
+ *  daily line MAIL_ALLOWLIST_DAILY_CAP (default 0 = off). release.py pins the lane off on production and the list to
+ *  exactly the two approved addresses on staging. Staff codes never use this lane (staff_idp.js, STAFF_EMAILS only). */
+export function allowlistLaneOn(env, payload) {
+  if (!env || env.MAIL_ALLOWLIST_LIVE !== '1' || env.DRY_RUN !== '1' || String(env.LIVE_CONFIRM || '')) return false;
+  if (!streamKey(env)) return false;
+  const allow = recipientAllowlist(env);
+  if (!allow || refusedRecipients(env, payload).length) return false;
+  const staff = new Set(String(env.STAFF_EMAILS || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
+  const all = ['to', 'cc', 'bcc'].flatMap((k) => { const v = payload && payload[k]; return v == null ? [] : Array.isArray(v) ? v : [v]; })
+    .map((a) => { const s = String(a ?? '').trim().toLowerCase(); const m = s.match(/<([^>]*)>\s*$/); return m ? m[1].trim() : s; });
+  return all.length > 0 && all.every((a) => allow.has(a) && !staff.has(a));
+}
+
 /** timeoutMs is injectable for tests; a hung provider aborts (TimeoutError) instead of leaving the row 'pending'. */
 export function resendTransport(fetchImpl = (...a) => fetch(...a), { timeoutMs = SEND_TIMEOUT_MS, stream = 'transactional' } = {}) {
   return async (payload, env, idempotencyKey) => {
@@ -114,26 +130,78 @@ function bytesToB64(bytes) {
   return btoa(bin);
 }
 
+/** "Monday 30th November 2026" (UTC) from an ISO timestamp; '' when absent or unparseable. */
+export function longDate(iso) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  const n = d.getUTCDate();
+  const suffix = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th';
+  const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getUTCDay()];
+  const month = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getUTCMonth()];
+  return `${day} ${n}${suffix} ${month} ${d.getUTCFullYear()}`;
+}
+
+const SITE_HOME = { ie: 'https://www.greenjobs.ie', uk: 'https://www.greenjobs.co.uk' };
+// No recipient contact name is stored for the routed inbox, so the greeting is a neutral team salutation.
+export const APPLICATION_GREETING = 'Dear Recruitment Team,';
+
 export function buildApplicationEmail(env, { app, job, cv }) {
+  // Wording, fields and layout follow the previous platform's employer notification (client ticket 176, "Old"
+  // screenshot): heading, greeting, two intro sentences, a bold-label table, then the covering note.
+  const sent = longDate(app.submitted_at);
+  const intro2 = cv ? "Please find the member's CV attached and details of their application below." : 'Please find details of their application below.';
+  const rows = [
+    ['Job', job.title],
+    ...(app.job_ref ? [['Job Reference', app.job_ref]] : []),
+    ...(sent ? [['Date Sent', sent]] : []),
+    ["Member's Name", app.applicant_name],
+    ['Email', app.applicant_email],
+    ['Tel', app.phone || 'NA'],
+  ];
   const lines = [
-    `New application for: ${job.title} (${job.id})`,
+    'Job Application',
     '',
-    `Name: ${app.applicant_name}`,
-    `Email: ${app.applicant_email}`,
-    `Phone: ${app.phone || '-'}`,
+    APPLICATION_GREETING,
     '',
-    'Cover note:',
-    app.cover_note || '-',
+    'You have received an application for a job posted on GreenJobs.',
+    intro2,
     '',
+    ...rows.map(([k, v]) => `${k}: ${v}`),
+    '',
+    ...(app.cover_note ? ['The member left the following covering note:', app.cover_note, ''] : []),
     cv ? 'CV attached.' : 'No CV uploaded.',
     `Application id: ${app.id}`,
   ];
+  const site = job.site || String(app.id || '').split(':')[0];
+  const home = SITE_HOME[site] || SITE_HOME.ie;
+  const e = escapeHtml;
+  const cell = 'padding:4px 16px 4px 0;vertical-align:top;';
+  const tr = ([k, v]) => {
+    const val = k === 'Email' && isValidEmail(String(v)) ? `<a href="mailto:${e(v)}">${e(v)}</a>` : e(v);
+    return `<tr><td style="${cell}font-weight:bold;white-space:nowrap;">${e(k)}:</td><td style="${cell}">${val}</td></tr>`;
+  };
+  const html = [
+    '<!doctype html><html><body style="margin:0;padding:16px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222;">',
+    '<h1 style="font-size:22px;margin:0 0 16px;">Job Application</h1>',
+    `<p style="margin:0 0 12px;">${e(APPLICATION_GREETING)}</p>`,
+    `<p style="margin:0 0 4px;">You have received an application for a job posted on <a href="${home}">GreenJobs</a>.</p>`,
+    `<p style="margin:0 0 16px;">${e(intro2)}</p>`,
+    `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px;">${rows.map(tr).join('')}</table>`,
+    ...(app.cover_note
+      ? ['<p style="margin:0 0 4px;font-weight:bold;">The member left the following covering note:</p>',
+        `<p style="margin:0 0 16px;white-space:pre-wrap;">${e(app.cover_note)}</p>`]
+      : []),
+    `<p style="margin:0 0 4px;">${cv ? 'CV attached.' : 'No CV uploaded.'}</p>`,
+    `<p style="margin:0;color:#666;font-size:12px;">Application id: ${e(app.id)}</p>`,
+    '</body></html>',
+  ].join('');
   const payload = {
     from: headerSafe(env.MAIL_FROM),
     to: [headerSafe(app.routed_to, 254)],
     reply_to: headerSafe(app.applicant_email, 254),
     subject: headerSafe(`Application: ${job.title} - ${app.applicant_name}`),
     text: lines.join('\n'),
+    html,
   };
   if (cv) payload.attachments = [{ filename: `cv.${cv.ext}`, content: bytesToB64(cv.bytes) }];
   return payload;
@@ -190,19 +258,34 @@ function ledgerRow(db, now, entity, key, requestId) {
   return db.prepare(SQL_AUDIT_ROW).bind(nowIso(now), 'system', 'mail.send', entity, key, requestId, JSON.stringify({ provider: 'resend', units: 1 })).run();
 }
 
-export function buildAlertEmail(env, appId, reason) {
+/** Only job applications ('ie:apply:'/'uk:apply:' keys) sit in the applications table that the cron retries;
+ *  account and other mails are sent once, so their alert must not promise a retry (H20, 12 Dec 2026). */
+export function isApplicationKey(key) {
+  return /^(ie|uk):apply:/.test(String(key || ''));
+}
+
+export function buildAlertEmail(env, appId, reason, status) {
+  const app = isApplicationKey(appId);
+  const what = app ? 'application' : String(appId || '').startsWith('acct-') ? 'account email' : 'email';
   return {
     from: headerSafe(env.MAIL_FROM),
     to: [headerSafe(env.OPS_ALERT_EMAIL, 254)],
-    subject: headerSafe(`GreenJobs: application delivery failed (${reason})`),
-    text: [`Application id: ${appId}`, `Reason: ${reason}`, 'The cron retries every 10 minutes for 48 h. Check the inbox and Resend status.'].join('\n'),
+    subject: headerSafe(`GreenJobs: ${what} delivery failed (${reason})`),
+    text: [
+      `${app ? 'Application id' : 'Mail key'}: ${appId}`,
+      `Reason: ${reason}${status ? ` (provider HTTP ${status})` : ''}`,
+      app
+        ? 'The cron retries every 10 minutes for 48 h. Check the inbox and Resend status.'
+        : 'This email is not retried automatically. Check Resend status.',
+    ].join('\n'),
   };
 }
 
 export function createMailer({ transport } = {}) {
   /** One 'delivery.failed' row per application (stable request_id); the alert goes only on the first. Never throws. */
-  async function onFailure(env, db, send, key, reason, now) {
+  async function onFailure(env, db, send, key, reason, now, status) {
     try {
+      // The row shape {reason} is a pinned contract (audit_fixes #21, go_live_monitor); the HTTP status goes in the alert only.
       const res = await db.prepare(SQL_AUDIT_ROW)
         .bind(nowIso(now), 'system', 'delivery.failed', 'application', key, `delivery.failed:${key}`, JSON.stringify({ reason }))
         .run();
@@ -210,7 +293,7 @@ export function createMailer({ transport } = {}) {
       const to = env.OPS_ALERT_EMAIL || '';
       if (!first || !to || !isValidEmail(to) || !isLive(env)) return;
       if (!(await underCap(env, db, now, 'alert'))) return;
-      const r = await send(buildAlertEmail(env, key, reason), env, `alert:${key}`);
+      const r = await send(buildAlertEmail(env, key, reason, status), env, `alert:${key}`);
       if (r && r.ok) await ledgerRow(db, now, 'alert', key, `mail:alert:${key}`);
     } catch {
       console.error('mail: alert_failed', key);
@@ -221,7 +304,11 @@ export function createMailer({ transport } = {}) {
     /** Returns {status: 'dry_run'|'sent'|'failed', reason?}. kind: 'application' (deliverApplication) | 'other'
      *  (sign-in links and every other transactional mail): picks the budget line (mailLimit). */
     async deliver(env, db, payload, { idempotencyKey, now, kind = 'other' }) {
-      if (!isLive(env)) return { status: 'dry_run' };
+      // Applications never take the allow-list lane: their dry-run guard stays exactly as the requeue assumes.
+      if (kind === 'application' || !allowlistLaneOn(env, payload)) {
+        if (!isLive(env)) return { status: 'dry_run' };
+      }
+      const lane = !isLive(env);
       const refused = refusedRecipients(env, payload);
       if (refused.length) {
         try {
@@ -235,12 +322,14 @@ export function createMailer({ transport } = {}) {
         return { status: 'refused', reason: 'recipient_not_allowlisted' };
       }
       const send = transport || resendTransport();
-      const fail = async (reason) => {
-        await onFailure(env, db, send, idempotencyKey, reason, now);
+      const fail = async (reason, status) => {
+        await onFailure(env, db, send, idempotencyKey, reason, now, status);
         return { status: 'failed', reason };
       };
       if (db && (await blockedFor(db, null, payload && payload.to, 'transactional'))) return fail('suppressed');
-      if (!(await underCap(env, db, now, kind === 'application' ? 'application' : 'other'))) return fail('daily_cap');
+      if (lane) {
+        if ((await transactionalSentToday(db, now)) >= intVar(env, 'MAIL_ALLOWLIST_DAILY_CAP', 0)) return fail('daily_cap');
+      } else if (!(await underCap(env, db, now, kind === 'application' ? 'application' : 'other'))) return fail('daily_cap');
       if (kind === 'account') {
         const cap = intVar(env, 'ACCOUNT_MAIL_DAILY_CAP', ACCOUNT_MAIL_DAILY_CAP_DEFAULT);
         if ((await accountMailSentToday(db, now)) >= cap) {
@@ -260,7 +349,7 @@ export function createMailer({ transport } = {}) {
         const name = e && e.name;
         return fail(name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'transport');
       }
-      if (!r || !r.ok) return fail('provider');
+      if (!r || !r.ok) return fail('provider', r && Number.isInteger(r.status) && r.status > 0 ? r.status : undefined);
       await ledgerRow(db, now, 'application', idempotencyKey, `mail:${idempotencyKey}`);
       return { status: 'sent' };
     },

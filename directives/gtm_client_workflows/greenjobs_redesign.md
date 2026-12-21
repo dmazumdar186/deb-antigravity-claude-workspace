@@ -309,11 +309,32 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
   live_duplicates, expired_still_showing, staff_minutes_month}}`. `GET /api/stats?site=ie|uk` serves the object
   unchanged (another engineer adds the endpoint); the board dashboard's "Measures to come" tiles read it and render
   null as "coming". Adding a key bumps schema_version and the schema file in the same commit.
-- **Backups (P8)** `d1_backup.py --live`, daily outside 09:00-17:00 UTC: counts every schema table, `wrangler d1
-  export --remote`, uploads `d1/<date>.sql` to GreenJobs' R2 bucket (`GJ_BACKUP_BUCKET`, default
-  `greenjobs-backups`); once per day (skip if done). `d1_restore_drill.py --live`, quarterly: restores the newest
-  backup into a fresh `greenjobs-drill-<date>` database, checks restored counts ≥ recorded, deletes only that
-  scratch database. `--sqlite DUMP` runs the same check offline (replays with `PRAGMA foreign_keys=ON`, as D1 does).
+- **Backups (P8)** `d1_backup.py --live`, daily outside 09:00-17:00 UTC (the export blocks D1 queries while it runs,
+  about 1-2 min at 2 GB): lists the LIVE tables (`sqlite_master`, minus `_cf_*`, `sqlite_*`, `d1_migrations`) and
+  counts each, `wrangler d1 export --remote`, gzips the dump and uploads `d1/<date>.sql.gz` to GreenJobs' R2 bucket
+  (`GJ_BACKUP_BUCKET`, default `greenjobs-backups`); the row records `bytes` + `sha256` of the uploaded .gz,
+  `raw_bytes`, `counts` and `schema_tables_absent`; once per day (skip if done, a legacy `d1/<date>.sql` counts).
+  Capacity (16 Dec): `wrangler r2 object put` refuses a file over 300 MiB. Under 85% of that the dump is one object;
+  from 85% it goes up as fixed 100 MiB parts `d1/<date>.sql.gz.<sha12>.part-NNNN-of-MMMM` in the same bucket, each
+  read back and compared (size + sha256), then `d1/<date>.sql.gz.manifest.json` last (whole-file sha256, part list,
+  counts); a backup without a manifest is not a backup. `GJ_BACKUP_PART_BYTES`, `GJ_BACKUP_LIMIT_MARGIN` (0.15);
+  40 parts max (4,000 MiB). Exit 1 + alert: a failed part or manifest (falls back to the single object while it
+  still fits, row `degraded`), size within the margin of the parts capacity, or over it (nothing uploaded). The run
+  prints `bytes= sha256= upload= manifest_sha256=` (the runner's backup_log does not persist). Nothing is deleted.
+  Restore: `d1_restore_drill.py` tries the single object first, the manifest only when that key does not exist;
+  `--key K --expect-sha256 HEX` anchors a drill to the job-log checksum. Tests: `ops/test_backup_parts.py`.
+  Fail loud: table list empty/unparseable, under 50% of schema.sql's tables or over 3x their count (wrong
+  database; the error quotes the counts and up to 5 non-schema names), an OSError while gzipping or deleting the raw
+  dump (failure row, email-scrubbed via `dpa_guard.scrub`, exit 1), or the .gz over wrangler's 300 MiB
+  `r2 object put` limit (never truncated). Early warning: a .gz at >= 85% of that limit still uploads and exits 0, but
+  the row gets `size_warning` {bytes, percent, limit_bytes} and one `WARNING:` line prints (a `::warning::`
+  annotation under GitHub Actions); it pages no one, because `greenjobs_backup.yml` alerts Telegram only on failure. `d1_restore_drill.py --live`, quarterly: restores the
+  newest backup (gunzips a .gz) into a fresh `greenjobs-drill-<date>` database, counts the tables the backup recorded,
+  checks restored ≥ recorded, deletes only that scratch database. `--sqlite DUMP[.gz]` runs the same check offline
+  (replays with `PRAGMA foreign_keys=ON`, as D1 does). Edge case (2-13 Dec, no good backup for 12 days): counts came
+  from schema.sql, which gained `job_auto_closures` before prod had it ("no such table" every night), and the raw
+  export (2.03 GB) is over the 300 MiB put limit; gzip gives 288 MB (about 8% headroom: past 300 MiB the next step is
+  a multipart upload over R2's S3 API).
   Needs `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`. Edge case (28 Nov): `wrangler d1 export` writes tables in
   sqlite_master order, so `jobs` (rebuilt by a migration) comes after its child tables and a raw dump fails in an empty
   D1 with `no such table: main.jobs` (even under `defer_foreign_keys`). `ops/d1_dump_order.py --in DUMP --out OUT
@@ -339,6 +360,8 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
 
 - 2026-11-20 (ops): redirects (bulk list + Worker table + M2 coverage), DNS watcher, uptime/posting probe with incidents and service levels, metrics runner + status page + client measures object, daily D1 backup + restore drill, 10-day acceptance checks, weekly and monthly report renderers; network domains marked optional.
 - 2026-12-09 (monitor): `ops/go_live_monitor.py` gains the `employer_scope_gap` check (cross-site employer login with no scope on the sign-in site; state key `employer_scope_to`); a dead clause removed.
+- 2026-12-16 (backup capacity): the .gz reached 288,315,603 bytes, 91.7% of wrangler's 300 MiB put limit; `d1_backup.py` now uploads verified parts + a manifest from 85%, `d1_restore_drill.py` reassembles and checks them; single-object backups restore unchanged. No new provider, credential or delete.
+- 2026-12-14 (backup): `d1_backup.py` counts the live tables (not schema.sql's list) and uploads a gzipped dump `d1/<date>.sql.gz` with a 300 MiB guard; `d1_restore_drill.py` reads .gz and counts the recorded tables. First good backup since 1 Dec: `d1/2026-12-14.sql.gz`, 288,266,373 bytes, sha256 re-checked from R2.
 - 2026-11-28 (backup/restore, f4a5c32): new `ops/d1_dump_order.py` (parents-first reorder of a D1 export); `d1_restore_drill.py` reorders before replay and its `--sqlite` check runs with foreign keys ON; `import_rehearsal.py --remote-d1` reorders before its restore and records `load_error_shape`.
 ## Classifier, D1 import, review queue, employer posting (migration, 2026-11-20)
 
@@ -406,15 +429,6 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
      staging artifact; `release.py promote --execute` (previous versions, D1 export to the client's R2,
      migration gate, migrate, Worker, boards); `smoke.py --mode read_only` (canary off by default); on failure
      `release.py rollback --execute` and smoke again.
-  3a. Release count gate (operator 10 Dec: "ALL TEST CASES SHOULD BE RUN, NOTHING CAN BE SKIPPED"): before any
-     promote, run `matrix_run.py --run-id <id>` (writes meta.run_id, cases_sha256) and `smoke.py --out smoke.json`,
-     then `release.py promote ... --matrix-results <matrix.json> --smoke-result smoke.json --run-id <id>
-     [--max-age-min 120]`. promote calls `deploy/release_count_gate.py` (also runnable alone) and refuses (exit 3)
-     unless all 97 case ids of `tests/greenjobs_matrix/cases.json` are PASS (no NOT_AUTOMATED, BLOCKED, SKIP, FAIL,
-     missing or duplicate rows), the results carry this run id, are under 120 min old, cases.json sha matches, and
-     the smoke has 0 SKIP. `--execute` without the three flags is refused; dry-run prints "would refuse". Report:
-     `deliverables/greenjobs_migration_2026-11-06/qa/evidence/release_gate_<run_id>.json`. Tests:
-     `tests/greenjobs_redesign/test_release_count_gate.py`.
   3b. Erase-route negative probes (`smoke.py check_erase_route_guarded`, release 4b26384; body names nobody,
      preview only, never a confirm_token, so it can never reach apply):
      - `erase_refused_unauthenticated[<site>]` (every mode, prod read_only included): anonymous POST
@@ -423,20 +437,55 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
      - `erase_refused_service_token[<site>]` (mode `full` only): smoke service token on the admin host, with
        same-origin Origin + fresh uuid4 Idempotency-Key, must get 403 `{"error":"forbidden"}` (staff gate) or 404
        absent; 403 with another code = "staff check not reached" FAIL; anything else, or a missing token, FAILs.
+  3a. Staging-evidence gate (operator 15 Dec, replacing the 10 Dec 97/97 count gate; nothing skipped, no override
+     added): every case in `tests/greenjobs_matrix/cases.json` carries `phase` + `phase_reason`: `pre_deploy` (92;
+     must PASS on staging before promote) or `production_only` (5; verified right after deploy). cd-staging runs
+     every matrix runner (`matrix_run.py --needs` live_ro / live_signin / ci / live_write) and
+     `deploy/release_count_gate.py build-evidence` -> artifact `greenjobs-staging-evidence-<sha>`. Promote downloads it
+     and `release.py promote --staging-evidence <json> [--staging-env] [--evidence-max-age-h 24]` refuses (exit 3)
+     with a named class: missing / failed / incomplete / stale / sha / env / artifact / unverifiable. A pre_deploy case
+     without a runner is FAIL; NOT-BUILT and EXPECTED-FAIL never count as PASS. After deploy the smoke step runs
+     `matrix_run.py --env live` on the production_only ids and `release_count_gate.py post-deploy`; FAIL -> rollback.
+     Release integration (15 Dec): (i) tooling/payload separation: both workflows run trusted tooling from a main
+     checkout in `_gate/` and pass the release sha's checkout as `--payload-dir .` (`GREENJOBS_PAYLOAD_DIR`);
+     artifact identity, git_sha, builds, migrations and seed read the payload; protected tooling on a release branch
+     must be byte-identical to a main-committed version (`release_branch_gate.py` rule 3). (ii) Evidence discovery:
+     `release_count_gate.py find-staging-run --sha --artifact --repo` lists artifacts by exact name (paginated
+     per_page=100), then trusts only a successful `greenjobs_cd_staging.yml` run in this repo that is a
+     workflow_run on `release/**` at the sha or a workflow_dispatch from main (never `gh run list --commit`: a
+     dispatched run has main's head_sha); promote also checks the evidence run_id matches. (iii) `cloud_release.sh
+     promote` is unsupported (exit 3); `greenjobs_promote.yml` is the only production path; `cloud_release.sh
+     recover` replaces the old intent-recovery branch. (iv) Every promote attempt is recorded: `release.py
+     record-smoke --promote-outcome failure|cancelled --sha --env` (status fail, `promote_failed`, `partial`,
+     `rolled_back`; a refused promote gets a `status: refused` record), then rollback if anything deployed, R2 push,
+     and a final alert step that fails loud. (v) Promote failure paths (15 Dec, D1-D5 fixed;
+     `tests/greenjobs_redesign/drill/PROMOTE_FAILURE_PATHS.md`): the job first pulls `lkg.json` and
+     `promotion_intent.json` from R2 into `$LEDGER` (no lkg.json = stop, run once with `bootstrap_lkg: true`: a
+     protected bootstrap that writes the first LKG from live production, refuses if one exists, never deploys);
+     record-smoke never claims a rollback before one ran (smoke/post-deploy-gate fail after a deploy = `rolled_back:
+     null`, `rollback_pending: true`); a successful `rollback` reverts lkg.json to the intent's previous LKG (only if
+     lkg.json names this run) and marks the intent `rolled_back`, persisted to R2 (a failed persist fails loud), so the
+     next promote is not refused; a failed rollback leaves both untouched (`recover` is the path); the rollback step
+     also runs on cancel / job timeout once promote started, and a failing post-rollback smoke fails the step.
+     Contract and recoveries: CUTOVER_RUNBOOK.md section 7. Tests:
+     `tests/greenjobs_redesign/test_staging_evidence_gate.py` (+ legacy `test_release_count_gate.py`),
+     `tests/greenjobs_redesign/test_release_integration.py`.
   3b. Cloud route (operator 8 Dec, option 2; GitHub Actions has no Cloudflare secrets and the proxy blocks
-     writing them): `deploy/cloud_release.sh stage` then `deploy/cloud_release.sh promote` from a Claude cloud
-     session. Same steps as 2 and 3; release.py allows it only when `CLAUDE_CODE_REMOTE=true`, `--sha` = live
+     writing them): `deploy/cloud_release.sh stage` from a Claude cloud session (15 Dec: `cloud_release.sh promote` is
+     refused, exit 3; promote only through `greenjobs-promote`; `cloud_release.sh recover` finishes an interrupted
+     promotion's R2 intent). Same steps as 2 and 3; release.py allows it only when `CLAUDE_CODE_REMOTE=true`, `--sha` = live
      origin/main = local HEAD and the tracked tree is clean (hook-written brain observations are stashed for the
      run). Stage targets `staging-gj` (standing order); promote pulls that env's R2 record. Token map:
      staging-gj `CLOUDFLARE_*` (mapped to `GREENJOBS_STAGING_GJ_CLOUDFLARE_*`); production and the R2 ledger
      `GREENJOBS_CF_TOKEN`, account 6b0991735e0b119bf486ac8a99291402. greenjobs-ci must be green on that sha first.
      Stage pushes whatever record exists to R2 even on failure (workflow `if: always()` parity). In a cloud
      session a spoofed `GITHUB_ACTIONS=true` is ignored: the origin/main checks always apply.
-     Smoke credential (8 Dec, MISTAKES_LEDGER 14): the staging-gj Access secret is stored nowhere, so `stage`
-     rotates the staging-only service token 89e14512-... before the lock, keeps the pair in process memory
-     and probes both staging admin hosts until they return 200 (else exit 5). Setting
-     `GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET_STAGING_GJ` skips the rotation. Cloudflare error 971 (account
-     throttle) is transient: rotate, R2 push and R2 pull retry at 60/120/240/480 s, never wait for a human
+     Smoke credential (15 Dec, MISTAKES_LEDGER 22): `stage` needs `GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET_STAGING_GJ`
+     and refuses (exit 2) without them. It never rotates by default: the 8 Dec per-run rotate of token
+     89e14512-... (MISTAKES_LEDGER 14) invalidated the GitHub staging-gj pair, about 50 times in 7 days. A
+     deliberate rotate needs `GREENJOBS_ALLOW_STAGING_TOKEN_ROTATE=89e14512-6005-4bfa-8f6e-3b243db08595` (exact
+     id; the same opt-in guards editor_journey_staging.mjs); test drill/test_staging_token_no_rotate.py. Cloudflare
+     error 971 (account throttle) is transient: rotate, R2 push and R2 pull retry at 60/120/240/480 s, never wait for a human
      (MISTAKES_LEDGER 15). Run from a detached `origin/main` checkout and commit nothing during the run.
   3c. Staging posting journey (9 Dec, P0, J1-POST-001 class; run after `stage`, before `promote`):
      `node tests/greenjobs_redesign/staging/editor_journey_staging.mjs` (cloud session, `CLOUDFLARE_API_TOKEN` +
@@ -466,7 +515,8 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
   always close the jobs they opened. The workspace redteam-gate hook blocks running `release.py` /
   `stage.sh` from a dirty tree in a Claude session: test through `pytest tests/greenjobs_redesign/smoke`.
 - Exit criteria: CI green; staging record shows smoke `pass` (mode full) for the sha; production record shows
-  smoke `pass` or `rolled_back` with the after-rollback smoke attached.
+  smoke `pass` or `rolled_back: true` with the after-rollback smoke attached (`rollback_pending: true` with
+  `rolled_back: null` means no rollback finished: act on it).
 
 ## Changelog
 
@@ -983,3 +1033,31 @@ the schema and the counts by journey, status and needs.
      link, the company route for that job's employer is opened directly. The role links on the page are diffed as an
      id set against that employer's live roles. Live 9 Dec: job pages have no employer link, and company pages leave
      out roles posted that day. The page is not edge-cached (`cf-cache-status: DYNAMIC`).
+
+## Maintenance release gate (2026-12-15)
+
+`release_count_gate.py` has two gate modes. `strict` (default) needs all 97 cases PASS. `maintenance` (staging CD, promote, post-deploy) still reports all 97 cases and makes them non-blocking only through the reviewable policy `deploy/release_impact.json`.
+
+1. **Policy file.** It holds capabilities (paths, cases, tests, ci_jobs, deployed_by_promote, tooling), 15 baseline safety cases, non_runtime globs, migrations paths, production_only protections and the required CI jobs. In globs, `**` matches anything; `*` and `?` stay inside one path segment. A capability match wins over non_runtime.
+2. **Impact rule (`impact BASE SHA`).** `git diff -z -M` from the last-known-good sha to the payload; both sides of a rename count. These block: an unmapped file (there is no "harmless" path); any migration; a capability whose tests are absent, unlisted or carry a skip marker; `blocks_in_maintenance`; and a capability that is neither deployed by promote nor tooling (for example `legacy_domain_redirects`, which promote does not deploy). Required cases = the baseline set plus the pre_deploy cases of every touched capability.
+3. **Test harness.** Capability `ci_config` is `blocks_in_maintenance`. `greenjobs_ci.yml` runs from the payload checkout, so a payload that edits any file defining how the mandatory tests run could turn its own checks green. Those files are the greenjobs workflows, run_tests.sh, the worker package.json, package-lock.json and vitest.config.mjs, test/setup.mjs, requirements-greenjobs.txt, the security worker setup, conftest.py files and the pytest config files. Worker `platform_worker/test/**` files are test files (non_runtime).
+3a. **Unowned cases.** A pre_deploy case that is in no capability must have its reason in `unmapped_pre_deploy_cases` (today: 4 cases for features that are not built yet).
+3b. **Import rule.** A change to a worker source file also touches every module that imports it, through static, side-effect and dynamic relative imports, at both the base and the payload sha.
+4. **Skip markers and assertions.** A listed test cannot vouch if it has any skip, conditional skip or todo marker: `.skip`, `.skipIf`, `.todo(`, `xdescribe`/`xit`/`xtest`, `pytest.skip(`, `pytest.mark.skip`, `skipif`, `@unittest.skip`, `pytest.importorskip`, or a node:test options object such as `{ skip: X }` or `{ todo: true }`. It also cannot vouch if it is empty or has no assertion (no `expect(` and no `assert`). That is why `test_sanitise_xss.py` is not listed for rendering_sanitisation: its node guard is a `skipif`.
+5. **COVERED_BY_TEST.** A required BLOCKED, NOT_AUTOMATED or NOT_RUN case passes only if three things hold for every touched capability that lists it: its tests are OK; none of those tests, and no helper they import, changed between baseline and sha (the payload wrote them); and its CI jobs succeeded on the sha. Baseline cases can never be covered this way. Cases outside the required set are reported as `trend` and never counted as PASS.
+6. **Protections.** J1-SIGNIN-006, J2-SIGNIN-001 and J3-PROFILE-001 are always PROTECTED_NOT_VERIFIED. A missing or failed staging protection blocks before deploy; a failed production post check fails `post-deploy`, which rolls the release back. J6-SMOKE-001 must PASS after deploy.
+7. **Fail closed.** The whole evidence impact must equal the recomputed one. These all fail the gate: missing, stale, partial or failed evidence; a wrong sha, environment or artifact; a staging smoke run that is not `full`, not passing or has skips; an evidence impact that differs from the recomputed one; and a required CI check that is absent or not `success` (fetched per page, newest run per name).
+8. **Dispatch input.** `greenjobs_cd_staging.yml` needs `baseline_sha` (the live LKG sha). `release.py promote --gate-mode maintenance` checks it against `lkg.json`.
+9. **Ledger pull (fixed 15 Dec, D4).** Promote CI pulls `lkg.json` and `promotion_intent.json` from R2 into `$LEDGER` before `enforce_release_gate`; with no stored LKG it stops and names the `bootstrap_lkg: true` dispatch.
+10. **Trusted CI fails closed (16 Dec).** `.github/workflows/greenjobs_trusted_ci_run.yml` runs the six mandatory jobs from pinned tooling against one exact candidate (`deploy/trusted_ci_candidate.txt`, or dispatch input `candidate_sha`). Suites record and continue, the evidence always uploads, then `trusted_ci.py verify --in-job` ends the job: a failed or errored job, a skip outside `trusted_ci.allowed_skips`, a missing record or report, a digest or overlay mismatch, a wrong sha, or a source-integrity violation fails it. Source integrity = payload hash manifests before the overlay, after it and after the suites plus the payload git status; the only tolerated non-harness change is ADDED files under `trusted_ci.scratch_allowlist` (`.tmp/**`, git-ignored, absent at checkout). The `verify` job repeats the check bound to GitHub (run, job conclusion, job log counts, artifact digest); only that PASS is authoritative. The `controls` job proves the gate fails for the right reason (a really-run broken candidate plus tampered copies of the real evidence). Edge: a test that prints `SKIP` and exits 0 counts as a skip, so the harness sets `PW_CHROMIUM`; a new legitimate skip must be declared by exact name with a reason, never tolerated by count.
+
+## Presentation release lane (2026-12-20)
+
+Operator-approved (19 Dec 2026) lane for presentation-only changes. `deploy/presentation_lane_guard.py` gates it in `greenjobs_cd_staging.yml` and `greenjobs_promote.yml`; both take dispatch input `lane` (`full`, default, or `presentation`) plus `baseline_sha` (production's last-known-good, full 40-char sha).
+
+1. **Purpose.** Ship presentation files without the full test matrix: `deliverables/greenjobs_redesign_2026-09-22/`, `site/`, `build_site.py`, `templates/`, and the two worker files `platform_worker/src/render/pages.js` and `site_assets.gen.js`.
+2. **Inputs.** `check --repo --baseline <sha> --sha <sha> [--out scope.json]` diffs `baseline..sha` (`git diff --name-only`) and writes `scope.json` (changed, refusals, tests, unmapped, ok). `tests --scope scope.json` prints the mapped node test files, one per line; exit 1 if the scope is not ok.
+3. **Refusals (exit 1, `::error` per path).** A sha that is not a full 40-char hex; any path under `migrations/` or ending `.sql`; any `platform_worker/src/` file other than the two above; an empty diff. Unmapped paths are listed as evidence, not refused. `wrangler.toml` and `tests/` map to no test.
+4. **presentation-tests job (staging CD).** Runs only when `lane == presentation`, after `authorize`, not a deploy dependency. Runs the guard, then the mapped tests (today all map to `tests/greenjobs_redesign/layout.test.mjs`) on both the baseline and the candidate after `build_site.py`. Only failures new versus the baseline fail the job; new R12 (screenshot) deltas go to `screenshot_review.txt` for a reviewer and never auto-pass. Artifact `greenjobs-presentation-scope-<sha>`.
+5. **Deploy gates.** Staging deploy re-runs the guard before deploying. Promote re-runs the guard and then requires the newest successful cd-staging run of the sha to have a `presentation-tests` job with conclusion `success`, else it refuses. The full lane skips both.
+6. **Unchanged.** Staging deploy, smoke and sanity, production smoke and rollback run exactly as in the full lane.

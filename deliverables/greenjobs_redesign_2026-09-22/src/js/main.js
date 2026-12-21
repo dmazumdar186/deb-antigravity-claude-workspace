@@ -18,7 +18,10 @@
   body.appendChild(toast);
   var toastT;
   function say(msg) {
+    /* keep the message inside the part of the page that is on screen (a page wider than the phone, or a zoomed page) */
     toast.textContent = msg; toast.classList.add('is-on');
+    var v = window.visualViewport;
+    if (v) toast.style.translate = Math.round(v.offsetLeft + v.width / 2 - toast.offsetLeft - toast.offsetWidth / 2) + 'px ' + Math.round(v.offsetTop + v.height - parseFloat(getComputedStyle(toast).bottom) - toast.offsetTop - toast.offsetHeight) + 'px';
     clearTimeout(toastT); toastT = setTimeout(function () { toast.classList.remove('is-on'); }, 2200);
   }
 
@@ -317,16 +320,17 @@
   $$('[data-copy]').forEach(function (b) {
     b.addEventListener('click', function () {
       var t = b.getAttribute('data-copy');
-      if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { say('Copied ' + t); }, function () { say(t); });
-      else say(t);
+      var no = function () { say('Could not copy. The address is ' + t); };
+      if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { say('Email address copied: ' + t); }, no);
+      else no();
     });
   });
 
   /* ------------------------------------------------ region map (shared by home + jobs) */
-  var tip = doc.createElement('div'); tip.className = 'tip'; tip.setAttribute('role', 'tooltip'); tip.setAttribute('aria-hidden', 'true'); body.appendChild(tip);
+  var tip = doc.createElement('div'); tip.className = 'tip'; tip.setAttribute('role', 'tooltip'); body.appendChild(tip);
   window.GJTip = {
-    show: function (x, y, html) { tip.innerHTML = html; tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.classList.add('is-on'); tip.removeAttribute('aria-hidden'); },
-    hide: function () { tip.classList.remove('is-on'); tip.setAttribute('aria-hidden', 'true'); }
+    show: function (x, y, html) { tip.innerHTML = html; tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.classList.add('is-on'); },
+    hide: function () { tip.classList.remove('is-on'); }
   };
   /* Listeners bind once per region (data-bound); counts, onPick and labelFn
      live on the svg and are refreshed on every call so re-renders never stack
@@ -402,14 +406,11 @@
     var li = a.closest('li'); if (li && /ireland/i.test(li.textContent)) a.setAttribute('href', a.getAttribute('href').replace(/^tel:0/, 'tel:+353'));
   });
   /* ------------------------------------------------ specialist board logo (request 9, 11 Dec 2026)
-     The eight UK specialist domains forward to the UK board with ?sector=<name> (?board=<key> too once the bulk
-     redirects are regenerated; both work). The header then shows
+     The eight UK specialist domains forward to the UK board with ?board=<key>&sector=<name>. The header then shows
      that board's own logo (the files the client supplied) for the rest of the tab session: across pages and
      refreshes. Keyed on the DOMAIN's board, because conservationjobsuk.com and ecologyjobsuk.com share one sector.
-     Without ?board= (production forwards today carry only ?sector=) a sector that belongs to one board picks it;
-     the sector Conservation and Ecology share keeps a board already stored for this tab, else leaves the GreenJobs
-     logo: the two domains forward to the same URL, so guessing one would show the other's visitors the wrong
-     logo. UK only; the menu and footer keep the GreenJobs logo. */
+     Without ?board= a sector that belongs to one board picks it; the shared sector keeps a stored Conservation
+     choice, else Ecology. UK only; the menu and footer keep the GreenJobs logo. */
   var BOARDS = {
     conservationjobs: ['ConservationJobs', '86540b66', 'ecology, nature recovery & biodiversity', 1302, 237],
     ecologyjobs: ['EcologyJobs', '5a61c0a8', 'ecology, nature recovery & biodiversity', 891, 242],
@@ -426,9 +427,8 @@
     var s = String(sec || '').toLowerCase().replace(/\s+/g, ' ').trim(), cur = sget('gj-board'), hit = '';
     if (!s) return '';
     if (s.indexOf('conservation') === 0) return 'conservationjobs';
-    var hits = Object.keys(BOARDS).filter(function (k) { return BOARDS[k][2] === s; });
-    if (hits.length === 1) hit = hits[0];
-    else if (hits.indexOf(cur) >= 0) hit = cur;
+    Object.keys(BOARDS).forEach(function (k) { if (BOARDS[k][2] === s && (!hit || k === cur)) hit = k; });
+    if (hit === 'conservationjobs' && cur !== hit) hit = 'ecologyjobs';
     return hit;
   }
   function paintBoard(k) {

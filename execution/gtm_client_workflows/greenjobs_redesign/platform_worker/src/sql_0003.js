@@ -1,6 +1,8 @@
 // Statements for the migration-0002/0003 tables (feed import, job_facets, review queue, employer self-posting).
 // Same text as build/d1/upserts_0003.sql (the Python emitters render that file); a node test asserts the
 // two are equal after whitespace normalisation, so edit both together. Always bound, never concatenated.
+// The one interpolation is the shared closing-date rule (live.js), which upserts_0003.sql carries as literal text.
+import { closingOpenWhere } from './live.js';
 
 export const FEED_JOB_UPSERT = `INSERT INTO jobs (id, site, source, source_id, employer_id, title, location, region, job_type, sal_min, sal_max, currency, period, sal_text, sectors_json, summary, description, apply_mode, apply_email, apply_url, status, posted_at, closing_at, created_by, created_at, updated_at)
 VALUES (?1, ?2, 'feed', ?3, COALESCE((SELECT e.id FROM employers e WHERE e.site = ?2 AND e.name_norm = ?5 AND e.source = 'strategies' ORDER BY e.id LIMIT 1), ?4), ?6, ?7, ?8, ?9, NULL, NULL, NULL, NULL, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, 'feed', ?20, ?20)
@@ -25,9 +27,28 @@ WHERE jobs.source = 'feed' AND (
   OR (jobs.sectors_json IS NOT excluded.sectors_json
       AND NOT EXISTS (SELECT 1 FROM job_review r WHERE r.job_id = jobs.id AND r.status <> 'queued')))`;
 
+// Run BEFORE FEED_CLOSE_MISSING with the same predicate: it marks exactly the rows that UPDATE is about to close
+// as closed by the feed (job_auto_closures), so only those may later reopen (a manual closure never has a marker).
+export const FEED_MARK_AUTO_CLOSE = `INSERT INTO job_auto_closures (job_id, site, closed_at, updated_at)
+SELECT id, site, ?3, ?3 FROM jobs
+WHERE site = ?1 AND source = 'feed' AND source_id LIKE ?2 AND status <> 'closed'
+  AND source_id NOT IN (SELECT value FROM json_each(?4))
+ON CONFLICT (job_id) DO UPDATE SET closed_at = excluded.closed_at, updated_at = excluded.updated_at`;
+
 export const FEED_CLOSE_MISSING = `UPDATE jobs SET status = 'closed', closed_at = ?3, version = version + 1, updated_at = ?3
 WHERE site = ?1 AND source = 'feed' AND source_id LIKE ?2 AND status <> 'closed'
   AND source_id NOT IN (SELECT value FROM json_each(?4))`;
+
+// Full feeds only, after the upserts: a job the feed auto-closed reopens when a full feed lists it live (?3) and its
+// closing date has not passed at the instant ?2 (the shared rule, live.js). Manual closures carry no marker: never.
+export const FEED_REOPEN_AUTO_CLOSED = `UPDATE jobs SET status = 'live', closed_at = NULL, version = version + 1, updated_at = ?2
+WHERE site = ?1 AND source = 'feed' AND status = 'closed'
+  AND id IN (SELECT job_id FROM job_auto_closures WHERE site = ?1)
+  AND source_id IN (SELECT value FROM json_each(?3))
+  AND ${closingOpenWhere('jobs', '?2')}`;
+
+export const FEED_UNMARK_REOPENED = `DELETE FROM job_auto_closures WHERE site = ?1
+  AND job_id IN (SELECT id FROM jobs WHERE site = ?1 AND status <> 'closed')`;
 
 export const JOB_FACETS_UPSERT = `INSERT INTO job_facets (job_id, sectors_json, regions_json, job_type, workplace, contract_json, loc_class, level, is_agency, salary_display, unverified_cur, taxonomy_version, set_by, updated_at, search_text, source_sectors_json, sector_confidence, sector_method)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)

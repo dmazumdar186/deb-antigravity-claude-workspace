@@ -155,9 +155,12 @@ def test_journey_and_status_counts(cases):
         "J6": 14,
     }
     assert collections.Counter(c["matrix_status"] for c in cases) == {
-        "OPEN": 72,
-        "EXPECTED-FAIL-ON-PROD": 13,
-        "NOT-BUILT": 12,
+        # 15 Dec held-case triage (qa/acceptance_coverage_map_2026-12-15.md): all 13 expected-fails of base cc88cd1
+        # obsolete (8 OTP sign-in J1-SIGNIN-001..006/009/010, J1-LIST-002/003, J2-JOBS-003, J3-SEARCH-004, J6-UX-002;
+        # fixed at release 3914b230915c) and 3 of 12 NOT-BUILT built (J1-COMPANY-005/006/007) -> OPEN.
+        # 9 NOT-BUILT remain real.
+        "OPEN": 88,
+        "NOT-BUILT": 9,
     }
     assert sum(c["executions"] for c in cases) == 270
 
@@ -234,8 +237,10 @@ def test_recompute_port(mr):
         },
     ]
     assert [j["id"] for j in mr.recompute(jobs, q="ecolog")] == ["1", "3"]
-    assert [j["id"] for j in mr.recompute(jobs, q="the engineer")] == ["2"]
-    assert [j["id"] for j in mr.recompute(jobs, q="cafe")] == ["3"]
+    # J3-SEARCH-001 (15 Dec): the app's rule, board.js applyFilters: no stopwords dropped, no accent folding
+    assert [j["id"] for j in mr.recompute(jobs, q="senior engineer")] == ["2"]
+    assert mr.recompute(jobs, q="the engineer") == []
+    assert [j["id"] for j in mr.recompute(jobs, q="café")] == ["3"]
     assert [j["id"] for j in mr.recompute(jobs, loc="leinster")] == ["2"]
     assert [j["id"] for j in mr.recompute(jobs, sector="Water|Wind energy")] == [
         "2",
@@ -326,3 +331,25 @@ def test_plan_offline(mr, capsys):
         for c in json.loads(CASES.read_text(encoding="utf-8"))["cases"]
         if c["sites"] == ["-"]
     )
+
+
+def test_daily_production_regression_is_scheduled_read_only_and_registered():
+    """J6-REGR-001: greenjobs-nightly runs the read-only live_ro matrix against production every day, with no secret,
+    and the continuity register names it (the string the case's own check scans for)."""
+    yaml = pytest.importorskip("yaml")
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "greenjobs_nightly.yml").read_text(encoding="utf-8"))
+    crons = [s["cron"] for s in wf[True if True in wf else "on"]["schedule"]]
+    assert any(re.fullmatch(r"\d+ \d+ \* \* \*", c) for c in crons), crons  # once a day, every day
+    job = wf["jobs"]["production-regression"]
+    assert "if" not in job and "env" not in job  # unconditional, nothing injected
+    text = json.dumps(job)
+    assert "secrets." not in text and "vars." not in text
+    runs = " ".join(s.get("run", "") for s in job["steps"])
+    assert "matrix_run.py --env live --needs live_ro" in runs
+    for word in ("release.py", "smoke.py", "wrangler", "curl", "--canary", "staging_write", "live_write"):
+        assert word not in runs, word
+    reg = json.dumps(json.loads((ROOT / "docs" / "continuity" / "greenjobs.json").read_text(encoding="utf-8")))
+    assert re.search(
+        r"daily[^\"]{0,80}(regression|matrix|smoke)|(regression|matrix)[^\"]{0,80}daily", reg, re.I
+    )
+    assert "production-regression" in reg
