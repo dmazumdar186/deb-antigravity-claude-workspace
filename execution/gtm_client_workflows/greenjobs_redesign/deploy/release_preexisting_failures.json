@@ -1,0 +1,10 @@
+{
+ "dated": "2026-12-21",
+ "source": "failed on both cd-staging run 50803594527 and the 20 Dec green run 50636997234",
+ "ceiling": 10,
+ "tickets": {
+  "J1-SIGNIN-007": "sign-in", "J1-SIGNIN-012": "sign-in", "J1-COMPANY-004": "never built",
+  "J1-ACCOUNTS-003": "never built", "J1-ACCOUNTS-004": "never built", "J1-ACCOUNTS-005": "never built",
+  "J1-ACCOUNTS-006": "never built", "J1-ACCOUNTS-007": "accounts", "J1-PERM-001": "permissions", "J2-APPS-002": "applications"
+ }
+}
