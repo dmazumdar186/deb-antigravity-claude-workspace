@@ -4,12 +4,23 @@
 # release.py refuses --execute unless HEAD == origin/main (live) and the tracked tree is clean.
 #
 # Usage: cloud_release.sh stage      # staging deploy + full smoke + verify-promotable + R2 ledger
-#        cloud_release.sh promote    # production promote from the staging record (rollback on smoke failure)
+#        cloud_release.sh recover    # recover an incomplete production promotion to the stored last-known-good
+#        cloud_release.sh promote    # UNSUPPORTED (15 Dec): refuses, exit 3. The one production path is
+#                                    # .github/workflows/greenjobs_promote.yml (staging evidence gate, approval,
+#                                    # durable fail record, rollback); this runner never had the staging evidence.
 # Inputs (env names only, values never printed): CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, GREENJOBS_CF_TOKEN
-# (R2 ledger + production), GREENJOBS_STAGING_BUILD_TOKEN, GH_TOKEN; staging-gj smoke pair is rotated per run
-# (or GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET_STAGING_GJ if set).
+# (R2 ledger + production), GREENJOBS_STAGING_BUILD_TOKEN, GH_TOKEN, GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET_STAGING_GJ
+# (staging-gj smoke pair). 15 Dec: the staging token is never rotated by default (see the stage block).
 set -euo pipefail
-MODE="${1:?stage|promote}"
+MODE="${1:?stage|recover}"
+if [ "$MODE" = promote ]; then
+  # 15 Dec: production promote from a cloud session is unsupported. It never passed --staging-evidence, so
+  # release.py refused it, and production --execute runs only in the GitHub 'production' environment (R7).
+  echo "refusing: cloud_release.sh promote is unsupported. Promote with the greenjobs-promote workflow" >&2
+  echo "  (gh workflow run greenjobs_promote.yml --ref main -f sha=<sha> [-f release_branch=release/<name>])." >&2
+  echo "  See CUTOVER_RUNBOOK.md section 7. Recovery of an incomplete promotion: cloud_release.sh recover" >&2
+  exit 3
+fi
 ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT"
 GJ=execution/gtm_client_workflows/greenjobs_redesign/deploy
 PROD_ACCOUNT=6b0991735e0b119bf486ac8a99291402
@@ -37,11 +48,15 @@ ledger() { CLOUDFLARE_API_TOKEN="$GREENJOBS_CF_TOKEN" CLOUDFLARE_ACCOUNT_ID="" p
 if [ "$MODE" = stage ]; then
   ENV=$STAGE_ENV; LEDGER=.tmp/greenjobs_release/$ENV; mkdir -p "$LEDGER"
   export GREENJOBS_RELEASE_TARGET=$ENV GREENJOBS_SMOKE_BUILD_TOKEN="${GREENJOBS_STAGING_BUILD_TOKEN:-}"
-  # staging-gj smoke credential (operator 8 Dec, MISTAKES_LEDGER): its secret is stored nowhere (the cloud proxy
-  # blocks the GitHub secrets API, and env vars are plain text), so each stage run rotates the staging-only Access
-  # service token and keeps the new pair in this process's memory. Production tokens and Access are not touched.
+  # staging-gj smoke credential. 8 Dec design: rotate the staging-only Access token on every stage run (memory only).
+  # 15 Dec (operator): that per-run rotate also invalidated the pair stored in the GitHub staging-gj environment,
+  # so greenjobs-cd-staging kept failing its Access step (about 50 rotations in 7 days). The pair now comes from the
+  # environment. A rotation needs an explicit opt-in naming this exact token id, so no other token can be targeted.
   STG_TOKEN_ID=89e14512-6005-4bfa-8f6e-3b243db08595
-  if [ -z "${GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET_STAGING_GJ:-}" ]; then
+  if [ -n "${GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET_STAGING_GJ:-}" ]; then
+    export GREENJOBS_SMOKE_ACCESS_CLIENT_ID="${GREENJOBS_SMOKE_ACCESS_CLIENT_ID_STAGING_GJ:?set both _STAGING_GJ vars}" \
+           GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET="$GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET_STAGING_GJ"
+  elif [ "${GREENJOBS_ALLOW_STAGING_TOKEN_ROTATE:-}" = "$STG_TOKEN_ID" ]; then
     # Cloudflare error 971 (account-wide throttle, 8 Dec) is transient: back off and retry, never stop for a human.
     for w in 60 120 240 480 0; do
       resp="$(curl -sS -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
@@ -66,8 +81,9 @@ if [ "$MODE" = stage ]; then
     [ "$ok" = 1 ] || { echo "refusing: rotated staging-gj token not accepted (IE $a, UK $b)"; exit 5; }
     echo "staging-gj smoke token rotated; IE/UK admin 200"
   else
-    export GREENJOBS_SMOKE_ACCESS_CLIENT_ID="${GREENJOBS_SMOKE_ACCESS_CLIENT_ID_STAGING_GJ:?set both _STAGING_GJ vars}" \
-           GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET="$GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET_STAGING_GJ"
+    echo "refusing: set GREENJOBS_SMOKE_ACCESS_CLIENT_ID_STAGING_GJ and _SECRET_STAGING_GJ (no rotation by default:" >&2
+    echo "  rotating invalidates the GitHub staging-gj pair; opt in with GREENJOBS_ALLOW_STAGING_TOKEN_ROTATE=<token id>)" >&2
+    exit 2
   fi
   npm ci --silent --prefix execution/gtm_client_workflows/greenjobs_redesign/platform_worker
   python3 "$GJ/release.py" preflight --env $ENV
@@ -93,41 +109,29 @@ if [ "$MODE" = stage ]; then
   fi
   [ "$rc" = 0 ] || { echo "STAGING FAILED (rc=$rc)"; exit "$rc"; }
   echo "STAGE OK $SHA"
-elif [ "$MODE" = promote ]; then
-  ENV=production; LEDGER=.tmp/greenjobs_release/$ENV; mkdir -p "$LEDGER"; rm -rf staging_ledger
+elif [ "$MODE" = recover ]; then
+  # DECISION 4: an incomplete production promotion (durable intent left by a failed greenjobs_promote.yml run) is
+  # recovered to the EXACT stored last-known-good, never to an older ledger record. Dry-run first (logs the plan),
+  # then the explicit --execute. release.py R7 still refuses production --execute outside the GitHub 'production'
+  # environment, so from a cloud session this logs the plan and the refusal; nothing to do if no intent exists.
+  ENV=production; LEDGER=.tmp/greenjobs_release/$ENV; mkdir -p "$LEDGER"
   export GREENJOBS_RELEASE_TARGET=$ENV GREENJOBS_PROD_CLOUDFLARE_API_TOKEN="$GREENJOBS_CF_TOKEN" \
          GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID=$PROD_ACCOUNT GREENJOBS_SMOKE_BUILD_TOKEN="${GREENJOBS_PROD_BUILD_TOKEN:-}"
-  for w in 60 120 240 480 0; do  # transient R2/Cloudflare throttle (8 Dec): retry, never wait for a human
-    ledger pull --env "$STAGE_ENV" --sha "$SHA" --local-dir staging_ledger --execute && break
-    [ "$w" = 0 ] && { echo "refusing: staging record pull failed"; exit 3; }; sleep "$w"
+  for w in 60 120 240 480 0; do  # fail closed: an unreadable intent could hide an incomplete run
+    ledger pull --env $ENV --local-dir "$LEDGER" --names promotion_intent.json lkg.json --execute && break
+    [ "$w" = 0 ] && { echo "refusing: promotion intent / LKG pull failed"; exit 3; }; sleep "$w"
   done
-  python3 "$GJ/release.py" verify-promotable --record staging_ledger/deploy_record.json --sha "$SHA"
-  npm ci --silent --prefix execution/gtm_client_workflows/greenjobs_redesign/platform_worker
-  python3 "$GJ/release.py" preflight --env $ENV
-  ledger lock --env $ENV --holder "$HOLDER" --sha "$SHA" --execute
-  unlock() { ledger unlock --env $ENV --holder "$HOLDER" --execute || true; restore; }
-  trap unlock EXIT
-  rc=0; python3 "$GJ/release.py" promote --execute --sha "$SHA" --ledger-dir "$LEDGER" \
-    --staging-record staging_ledger/deploy_record.json \
-    ${GJ_GATE_OVERRIDE:+--gate-override "$GJ_GATE_OVERRIDE" --smoke-result staging_ledger/smoke.json} || rc=$?
-  if [ "$rc" = 0 ]; then
-    python3 "$GJ/smoke.py" --env $ENV --mode read_only --sha "$SHA" --out "$LEDGER/smoke.json" || rc=$?
-    python3 "$GJ/release.py" record-smoke --ledger-dir "$LEDGER" --smoke "$LEDGER/smoke.json" || rc=${rc/#0/1}
-  fi
-  rec="$LEDGER/deploy_record.json"
-  if [ "$rc" != 0 ] && [ -f "$rec" ] && \
-     jq -e '.worker_version_id != null or ((.pages_deployments // {}) | length > 0)' "$rec" >/dev/null; then
-    echo "PRODUCTION PROMOTE/SMOKE FAILED (rc=$rc): rolling back"
-    cp "$rec" "$LEDGER/failed_deploy_record.json"
-    python3 "$GJ/release.py" rollback --execute --env $ENV --record "$LEDGER/failed_deploy_record.json" \
-      --ledger-dir "$LEDGER" || echo "ROLLBACK FAILED"
-    python3 "$GJ/smoke.py" --env $ENV --mode read_only --sha "$SHA" --out "$LEDGER/smoke_after_rollback.json" \
-      || echo "PRODUCTION STILL FAILING SMOKE AFTER ROLLBACK"
-  fi
-  names=(deploy_record.json); [ -f "$LEDGER/smoke.json" ] && names+=(smoke.json)
-  ledger push --env $ENV --sha "$SHA" --local-dir "$LEDGER" --names "${names[@]}" --execute || true
+  [ -f "$LEDGER/promotion_intent.json" ] || { echo "no promotion intent: nothing to recover"; exit 0; }
+  rc=0
+  echo "RECOVERING production to the stored last-known-good"
+  python3 "$GJ/release.py" recover --env $ENV --sha "$SHA" --ledger-dir "$LEDGER" || true
+  python3 "$GJ/release.py" recover --execute --env $ENV --sha "$SHA" --ledger-dir "$LEDGER" || { rc=1; echo "RECOVERY FAILED"; }
+  python3 "$GJ/smoke.py" --env $ENV --mode read_only --sha "$SHA" --out "$LEDGER/smoke_after_recovery.json" \
+    || { rc=1; echo "PRODUCTION STILL FAILING SMOKE AFTER RECOVERY"; }
+  names=(); for f in promotion_intent.json lkg.json; do [ -f "$LEDGER/$f" ] && names+=("$f"); done
+  [ "${#names[@]}" -gt 0 ] && { ledger push --env $ENV --local-dir "$LEDGER" --names "${names[@]}" --execute || rc=1; }
   [ "$rc" = 0 ] || exit "$rc"
-  echo "PROMOTE OK $SHA"
+  echo "RECOVER OK"
 else
-  echo "usage: $0 stage|promote"; exit 2
+  echo "usage: $0 stage|recover"; exit 2
 fi

@@ -43,7 +43,11 @@ import dns_flip as F  # noqa: E402
 ROOT = Path(__file__).resolve().parents[4]
 LOCAL = ROOT / ".tmp/greenjobs_release"
 BUCKET_PREFIX = "greenjobs-backups/release"
-WORKER_DIR = ROOT / "execution/gtm_client_workflows/greenjobs_redesign/platform_worker"
+# The pinned wrangler lives in the PAYLOAD checkout (the workflows `npm ci` there and run this file from main's
+# _gate checkout, 15 Dec), so resolve it from GREENJOBS_PAYLOAD_DIR like release.py payload_root(); unset = this repo.
+PAYLOAD_ENV = "GREENJOBS_PAYLOAD_DIR"
+PAYLOAD_ROOT = Path(os.environ[PAYLOAD_ENV]).resolve() if os.environ.get(PAYLOAD_ENV) else ROOT
+WORKER_DIR = PAYLOAD_ROOT / "execution/gtm_client_workflows/greenjobs_redesign/platform_worker"
 WRANGLER = ["npx", "--no-install", f"--prefix={WORKER_DIR}", "wrangler"]
 NAMES = ("staging_A.json", "staging_B.json")
 ENV_NAMES = ("deploy_record.json", "smoke.json")
@@ -107,7 +111,9 @@ def env_file_ok(p: Path, name: str, env: str, want_sha: str | None) -> bool:
 def obj(op: str, key: str, path: Path) -> list[str]:
     argv = WRANGLER + ["r2", "object", op, key]
     if op != "delete":
-        argv += ["--file", str(path)]
+        # absolute: wrangler runs with cwd=ROOT (main's _gate checkout in CI) while --local-dir is relative to the
+        # caller's cwd (15 Dec staging run 49534887086: every push FAILed, the lock's tempdir path worked)
+        argv += ["--file", str(Path(path).resolve())]
     if op == "put":
         argv += ["--content-type", "application/json"]
     return argv + ["--remote"]
@@ -209,6 +215,12 @@ def main(
         action="store_true",
         help="pull: overwrite a local file whose bytes differ",
     )
+    ap.add_argument(
+        "--allow-absent",
+        action="store_true",
+        help="pull: an object that R2 reports as NOT FOUND is reported as absent (exit 0) instead of failing; "
+        "any other read error still fails",
+    )
     a = ap.parse_args(argv)
     if a.env is not None and not ENV_RE.match(a.env):
         print("GATE: --env is a bare environment name", file=sys.stderr)
@@ -276,7 +288,13 @@ def main(
                 if not a.execute:
                     print("  " + " ".join(obj("get", key, back)) + f"\n  then -> {path}")
                     continue
-                ok = runner(obj("get", key, back), env) == 0 and back.is_file() and valid(back)
+                got = runner(obj("get", key, back), env)
+                if got == NOT_FOUND and a.allow_absent:
+                    # R5: only a typed NotFound is "absent"; a transient read error is never reported as absent
+                    back.unlink(missing_ok=True)
+                    print(f"  absent: r2://{key} (allow-absent; no local file written)")
+                    continue
+                ok = got == 0 and back.is_file() and valid(back)
                 if ok and path.is_file() and sha(path) != sha(back) and not a.force:
                     print(
                         f"  FAIL: {path} exists with different bytes (re-run with --force to take R2's copy)"

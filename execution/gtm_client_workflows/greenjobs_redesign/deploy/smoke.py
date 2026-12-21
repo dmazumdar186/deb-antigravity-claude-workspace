@@ -39,6 +39,7 @@ import base64
 import html as html_lib
 import http.client
 import json
+import os
 import random
 import re
 import subprocess
@@ -55,6 +56,9 @@ from urllib.parse import urljoin, urlsplit
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
+# Tooling/payload separation (15 Dec): oracles that come from the release payload (redirect rules, build_site) are read
+# from the checkout of the deployed sha when the workflow sets GREENJOBS_PAYLOAD_DIR; this file itself is main's copy.
+PAYLOAD = Path(os.environ["GREENJOBS_PAYLOAD_DIR"]).resolve() if os.environ.get("GREENJOBS_PAYLOAD_DIR") else ROOT
 # pages whose data-stat figures are compared with /api/stats (home, KPI dashboard, jobs page: intro + quick match)
 STAT_PAGES = ("board_home", "board_dashboard", "board_list")
 # pages scanned for links into the retired platform (eye review M3), per board, plus a sample of job pages
@@ -756,14 +760,14 @@ class Smoke:
         list) these are exactly the rules build_site.py writes to the board's _redirects (one source);
         otherwise the snapshot redirect_map's mapped entries."""
         if self.cfg.get("redirect_source"):
-            pkg = str(HERE.parent)
+            pkg = str(PAYLOAD / "execution" / "gtm_client_workflows" / "greenjobs_redesign")
             if pkg not in sys.path:
                 sys.path.insert(0, pkg)
             import build_site  # noqa: PLC0415  (only for the redirect rules)
 
-            bulk = json.loads((ROOT / self.cfg["redirect_source"]).read_text(encoding="utf-8"))
+            bulk = json.loads((PAYLOAD / self.cfg["redirect_source"]).read_text(encoding="utf-8"))
             return build_site.pages_redirect_rules(bulk, site, self.board_job_ids(site))
-        data = json.loads((ROOT / self.cfg["redirect_map"]).read_text(encoding="utf-8"))
+        data = json.loads((PAYLOAD / self.cfg["redirect_map"]).read_text(encoding="utf-8"))
         return [
             (e["old"], e["target"])
             for e in data["sites"][site]["entries"]
