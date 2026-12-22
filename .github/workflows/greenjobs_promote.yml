@@ -46,7 +46,7 @@ on:
         required: false
         default: "full"
         type: choice
-        options: [full, presentation]
+        options: [full, presentation, scoped]
       baseline_sha:
         description: "Presentation lane only: full 40-char sha of production's last-known-good release (the scope is measured from it)"
         required: false
@@ -298,6 +298,10 @@ jobs:
           # keeps the pinned tooling.
           TOOLING_SHA: ${{ needs.verify.outputs.evidence_tooling_sha }}
           RUN_TOOLING_SHA: ${{ needs.verify.outputs.tooling_sha }}
+          # scoped-lane begin
+          LANE: ${{ inputs.lane }}
+          BASE: ${{ inputs.baseline_sha }}
+          # scoped-lane end
         run: |
           [[ "$TOOLING_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::[provenance] no evidence tooling sha from the verify job: promote stopped"; exit 1; }
           [ "$TOOLING_SHA" = "$RUN_TOOLING_SHA" ] || echo "::warning::[EXCEPTED, not passed] staging evidence is verified against tooling ${TOOLING_SHA:0:12}, the sha it was recorded under; promote runs tooling ${RUN_TOOLING_SHA:0:12}"
@@ -330,6 +334,29 @@ jobs:
           [ "${maint_rc:-0}" = 0 ] || echo "::warning::maintenance gate rc $maint_rc: judged by class with the release-scope gate below (rc != 0 with no problems blocks)"
           # release-scoped gate (operator 19 Dec) is the blocking verdict: the staging run's release-scope report must be
           # PASS for this sha, and every provenance / integrity class of the maintenance report above still blocks
+          # scoped-lane begin
+          # Scoped lane (operator 22 Dec 2026): the staging run's scoped release-impact record replaces the release-scope
+          # report. The required set is recomputed HERE from baseline..sha with the pinned tooling (never trusted from the
+          # artifact); a missing record, one for another sha, a non-PASS one or a different required set stops promote.
+          if [ "$LANE" = scoped ]; then
+            [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::[scoped] baseline_sha (40-hex lkg sha) is required: promote stopped"; exit 1; }
+            jq -e --arg b "$BASE" '.baseline_sha == $b' staging_evidence/staging_evidence.json >/dev/null \
+              || { echo "::error::[scoped] staging evidence baseline_sha is not $BASE: promote stopped"; exit 1; }
+            splan="$LEDGER/gate/release_impact_plan_${SHA:0:12}.json"; mkdir -p "$LEDGER/gate"
+            python _gate/execution/gtm_client_workflows/greenjobs_redesign/release_impact_gate.py plan --repo . --baseline-sha "$BASE" --sha "$SHA" --out "$splan" \
+              || { echo "::error::[scoped] the change set of $SHA is refused by the scoped plan: promote stopped"; exit 1; }
+            mapfile -t srecs < <(compgen -G "staging_evidence/gate/release_impact_gate_${SHA:0:12}.json" || compgen -G "staging_evidence/*/gate/release_impact_gate_${SHA:0:12}.json" || true)
+            [ "${#srecs[@]}" = 1 ] || { echo "::error::[scoped] ${#srecs[@]} scoped records match $SHA (need exactly 1): promote stopped"; exit 1; }
+            jq -e --arg s "$SHA" '.sha == $s and .lane == "scoped" and .verdict == "PASS"' "${srecs[0]}" >/dev/null \
+              || { echo "::error::[scoped] scoped record ${srecs[0]} is not a PASS for $SHA: promote stopped"; exit 1; }
+            python _gate/execution/gtm_client_workflows/greenjobs_redesign/release_scope_gate.py judge --lane scoped --sha "$SHA" \
+              --scoped "${srecs[0]}" --scoped-plan "$splan" \
+              --maintenance "$LEDGER/gate/staging_evidence_maintenance_gate_${SHA:0:12}.json" --maintenance-rc "${maint_rc:-0}" \
+              || { echo "::error::[scoped] scoped gate not passed for $SHA: promote stopped"; exit 1; }
+            echo "SCOPED_RECORD=${srecs[0]}" >> "$GITHUB_ENV"; echo "SCOPED_PLAN=$splan" >> "$GITHUB_ENV"
+            rel=""
+          else
+          # scoped-lane end
           rel="staging_evidence/gate/release_scope_gate_${SHA:0:12}.json"
           if [ ! -f "$rel" ]; then
             mapfile -t rels < <(compgen -G "staging_evidence/*/gate/release_scope_gate_${SHA:0:12}.json" || true)
@@ -341,6 +368,9 @@ jobs:
           python _gate/execution/gtm_client_workflows/greenjobs_redesign/release_scope_gate.py judge --sha "$SHA" \
             --release "$rel" --maintenance "$LEDGER/gate/staging_evidence_maintenance_gate_${SHA:0:12}.json" --maintenance-rc "${maint_rc:-0}" \
             || { echo "::error::[release-scope] release-scoped gate not passed for $SHA: promote stopped"; exit 1; }
+          # scoped-lane begin
+          fi
+          # scoped-lane end
           # the staging run's pinned tooling is the tooling promoted with (evidence without one predates pinning: re-run staging)
           jq -e --arg t "$TOOLING_SHA" '.tooling_sha == $t' staging_evidence/staging_evidence.json >/dev/null \
             || { echo "::error::[provenance] staging evidence tooling_sha is not the pinned $TOOLING_SHA: promote stopped"; exit 1; }
@@ -452,6 +482,9 @@ jobs:
           [ "$ALLOW_DESTRUCTIVE" = "true" ] && extra+=(--allow-destructive)
           # same condition as the evidence step: the trusted-CI file is passed only when that step verified one
           [ -n "${TRUSTED_CI_PATH:-}" ] && extra+=(--trusted-ci "$TRUSTED_CI_PATH")
+          # scoped-lane begin
+          [ -n "${SCOPED_RECORD:-}" ] && extra+=(--scoped-record "$SCOPED_RECORD" --scoped-plan "$SCOPED_PLAN")
+          # scoped-lane end
           python "$GJ/release.py" promote --execute --sha "$SHA" \
             --ledger-dir "$LEDGER" --staging-record staging_ledger/deploy_record.json \
             --staging-evidence staging_evidence/staging_evidence.json --staging-env "$STAGING_ENV" --gate-mode maintenance \

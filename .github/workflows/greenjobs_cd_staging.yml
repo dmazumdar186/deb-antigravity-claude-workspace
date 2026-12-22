@@ -39,7 +39,7 @@ on:
         required: false
         default: "full"
         type: choice
-        options: [full, presentation]
+        options: [full, presentation, scoped]
       identity_exception:
         description: "Empty = none. Else the operator's recorded reason to release without the 2 sign-in identity checks when no session is provided: they report EXCEPTED (not run), never PASS"
         required: false
@@ -516,6 +516,20 @@ jobs:
           CAND: ${{ inputs.sha }}
         run: python3 _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy/presentation_lane_guard.py check --repo . --baseline "$BASE" --sha "$CAND"
 
+      # scoped-lane begin
+      # Scoped lane (operator 22 Dec 2026): a release runs, and is blocked by, only the matrix cases its own change can
+      # affect (deploy/release_impact_map.json). Refuses before any deploy when a changed file maps to no feature, or a
+      # platform_worker/src change maps to no case. Every provenance / integrity / trusted-CI check stays as it is.
+      - name: Scoped lane - plan (refuses on an unmapped file or an empty required set)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.lane == 'scoped' }}
+        env:
+          BASE: ${{ inputs.baseline_sha }}
+          CAND: ${{ inputs.sha }}
+        run: |
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::scoped lane: baseline_sha (40-hex lkg sha) is required"; exit 1; }
+          python3 _gate/execution/gtm_client_workflows/greenjobs_redesign/release_impact_gate.py plan --repo . --baseline-sha "$BASE" --sha "$CAND"
+      # scoped-lane end
+
       - name: Access service token pair is complete (fail closed; no values printed)
         run: |
           if [ -z "$GREENJOBS_SMOKE_ACCESS_CLIENT_ID" ] || [ -z "$GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET" ]; then
@@ -673,6 +687,11 @@ jobs:
           GJ_RELEASE_IDENTITY_EXCEPTION: ${{ inputs.identity_exception }}
         run: |
           M=_gate/execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py
+          # scoped-lane begin
+          # only a manual dispatch can ask for the scoped lane; any other trigger has no lane input and runs the full lane
+          LANE="${{ github.event_name == 'workflow_dispatch' && inputs.lane || 'full' }}"
+          IG=_gate/execution/gtm_client_workflows/greenjobs_redesign/release_impact_gate.py
+          # scoped-lane end
           # each matrix_signin invocation wipes its session files when it ends, so they are re-staged (0600, RUNNER_TEMP,
           # never echoed) before each invocation that uses them; live_signin runs LAST and is marked --session-final so
           # the staff sign-out case (J1-SIGNIN-007) runs after every other identity case. No secret = no file = BLOCKED.
@@ -714,6 +733,16 @@ jobs:
             python "$RSG" run --env "$STAGE_ENV" --sha "$SHA" --out "$LEDGER/gate/release_scope_gate_${SHA:0:12}.json" \
               || echo "::warning::release-scope gate not PASS (judged at the end of this step)"
           }
+          # scoped-lane begin
+          if [ "$LANE" = scoped ]; then
+            # the required set is recomputed here from baseline..sha with the pinned tooling; the release-scope `run` (the
+            # presentation 7x16 verdict) is not part of this lane: the scoped record below replaces it
+            SPLAN="$LEDGER/gate/release_impact_plan_${SHA:0:12}.json"; SREC="$LEDGER/gate/release_impact_gate_${SHA:0:12}.json"
+            mkdir -p "$LEDGER/gate"
+            python "$IG" plan --repo . --baseline-sha "$BASELINE" --sha "$SHA" --out "$SPLAN" || exit 1
+            release_scope_run() { :; }
+          fi
+          # scoped-lane end
           files=()
           for needs in live_ro ci live_write staging_write live_signin; do
             extra=()
@@ -722,6 +751,14 @@ jobs:
               live_signin) release_scope_run; stage_sessions; extra=(--session-final) ;;
               *) unset GJ_MATRIX_STAFF_SESSION_FILE GJ_MATRIX_NONSTAFF_SESSION_FILE ;;
             esac
+            # scoped-lane begin
+            if [ "$LANE" = scoped ]; then
+              # run ONLY the required cases of this needs group; a group with none is not run at all
+              want="$(jq -r --arg n "$needs" '(.by_needs[$n] // []) | join(",")' "$SPLAN")" || exit 1
+              [ -n "$want" ] || continue
+              extra+=(--ids "$want")
+            fi
+            # scoped-lane end
             python "$M" --env "$STAGE_ENV" --needs "$needs" --run-id "$RUN_ID" --out "$LEDGER/matrix_$needs" "${extra[@]}" \
               || echo "::warning::matrix $needs had failures (judged by the promote gate)"
             [ -f "$LEDGER/matrix_$needs.json" ] && files+=(--matrix "$LEDGER/matrix_$needs.json")
@@ -747,6 +784,19 @@ jobs:
           # still blocks on every provenance / integrity class in it (only acceptance-case classes are reported).
           [ -f "$RSG" ] || { echo "::error::[missing] pinned tooling $TOOLING_SHA has no release_scope_gate.py"; exit 1; }
           [ "$gate_rc" = 0 ] || echo "::warning::maintenance gate rc $gate_rc: judged by class below (rc != 0 with no problems blocks)"
+          # scoped-lane begin
+          if [ "$LANE" = scoped ]; then
+            # blocking verdict of the scoped lane: every required case PASS (SKIP / BLOCKED is not PASS), nothing else run;
+            # the judge still blocks on every provenance / integrity class of the maintenance report, and on any case
+            # problem of a required case. Cases outside the required set are printed NOT RUN, never PASS.
+            python "$IG" scoped --repo . --baseline-sha "$BASELINE" --sha "$SHA" --release "$LEDGER"/matrix_*.json --out "$SREC" \
+              || echo "::warning::scoped record not PASS (judged below)"
+            python "$RSG" judge --lane scoped --sha "$SHA" --scoped "$SREC" --scoped-plan "$SPLAN" \
+              --maintenance "$LEDGER/gate/staging_evidence_maintenance_gate_${SHA:0:12}.json" --maintenance-rc "$gate_rc" || exit 1
+            [ "$tci_rc" = 0 ] || { echo "::error::[ci] trusted-CI evidence failed trusted_ci.py verify: this run cannot vouch for $SHA"; exit 1; }
+            exit 0
+          fi
+          # scoped-lane end
           python "$RSG" judge --sha "$SHA" --release "$LEDGER/gate/release_scope_gate_${SHA:0:12}.json" \
             --maintenance "$LEDGER/gate/staging_evidence_maintenance_gate_${SHA:0:12}.json" --maintenance-rc "$gate_rc" || exit 1
           # the gate above has reported by class; evidence the verifier rejects never leaves this run as a success
