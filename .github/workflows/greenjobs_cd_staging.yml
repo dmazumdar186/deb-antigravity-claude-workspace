@@ -704,12 +704,22 @@ jobs:
             [ -f "$SRC/nonstaff" ] && export GJ_MATRIX_NONSTAFF_SESSION_FILE="$RUNNER_TEMP/gj_nonstaff_session"
             true
           }
+          # release-scoped gate `run` (judged at the end of this step): its staff_200 / nonstaff_403 checks read the same
+          # session files, so it runs with them staged and BEFORE live_signin, whose final case signs the staff session
+          # out and whose runner wipes the files (run 51011098404: run after the wipe -> both BLOCKED, FileNotFoundError).
+          RSG=_gate/execution/gtm_client_workflows/greenjobs_redesign/release_scope_gate.py
+          release_scope_run() {
+            [ -f "$RSG" ] || return 0   # reported as [missing] and failed below
+            stage_sessions; mkdir -p "$LEDGER/gate"
+            python "$RSG" run --env "$STAGE_ENV" --sha "$SHA" --out "$LEDGER/gate/release_scope_gate_${SHA:0:12}.json" \
+              || echo "::warning::release-scope gate not PASS (judged at the end of this step)"
+          }
           files=()
           for needs in live_ro ci live_write staging_write live_signin; do
             extra=()
             case "$needs" in
               staging_write) stage_sessions ;;
-              live_signin) stage_sessions; extra=(--session-final) ;;
+              live_signin) release_scope_run; stage_sessions; extra=(--session-final) ;;
               *) unset GJ_MATRIX_STAFF_SESSION_FILE GJ_MATRIX_NONSTAFF_SESSION_FILE ;;
             esac
             python "$M" --env "$STAGE_ENV" --needs "$needs" --run-id "$RUN_ID" --out "$LEDGER/matrix_$needs" "${extra[@]}" \
@@ -735,11 +745,8 @@ jobs:
           # release-scoped gate (operator 19 Dec): the 7 deliverables on the 16 sector hosts + regression floor, read-only
           # HTTP. It is the blocking verdict; the maintenance report above is kept and uploaded unchanged, and `judge`
           # still blocks on every provenance / integrity class in it (only acceptance-case classes are reported).
-          RSG=_gate/execution/gtm_client_workflows/greenjobs_redesign/release_scope_gate.py
           [ -f "$RSG" ] || { echo "::error::[missing] pinned tooling $TOOLING_SHA has no release_scope_gate.py"; exit 1; }
           [ "$gate_rc" = 0 ] || echo "::warning::maintenance gate rc $gate_rc: judged by class below (rc != 0 with no problems blocks)"
-          python "$RSG" run --env "$STAGE_ENV" --sha "$SHA" --out "$LEDGER/gate/release_scope_gate_${SHA:0:12}.json" \
-            || echo "::warning::release-scope gate not PASS (judged next)"
           python "$RSG" judge --sha "$SHA" --release "$LEDGER/gate/release_scope_gate_${SHA:0:12}.json" \
             --maintenance "$LEDGER/gate/staging_evidence_maintenance_gate_${SHA:0:12}.json" --maintenance-rc "$gate_rc" || exit 1
           # the gate above has reported by class; evidence the verifier rejects never leaves this run as a success
