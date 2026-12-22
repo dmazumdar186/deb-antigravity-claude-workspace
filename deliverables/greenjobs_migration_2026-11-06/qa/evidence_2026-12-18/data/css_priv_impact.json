@@ -1,0 +1,627 @@
+{
+ "base": "78e6043442f9cbf7f1006c4da947539b3171d960",
+ "baseline_cases": [
+  "J1-PERM-002",
+  "J1-PERM-003",
+  "J1-PERM-004",
+  "J2-APPS-001",
+  "J2-ISOLATION-001",
+  "J2-ISOLATION-002",
+  "J3-SEARCH-001",
+  "J3-SEARCH-002",
+  "J3-SEARCH-004",
+  "J6-PERF-001",
+  "J6-SANITY-001",
+  "J6-SANITY-002",
+  "J6-SEC-001",
+  "J6-SEC-002",
+  "J6-SMOKE-002"
+ ],
+ "blocking": [
+  "[impact] capability accounts_signin: tests cannot vouch: ['execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/auth.test.mjs absent at 6d9e84d7afd4', 'execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/staff_positive.test.mjs absent at 6d9e84d7afd4']",
+  "[impact] capability apply: tests cannot vouch: ['tests/greenjobs_redesign/platform/application_email_ticket176.test.mjs absent at 6d9e84d7afd4']",
+  "[impact] capability mail: tests cannot vouch: ['tests/greenjobs_redesign/platform/delivery_alert_label_h20.test.mjs absent at 6d9e84d7afd4']",
+  "[impact] capability pages_build: tests cannot vouch: ['tests/greenjobs_redesign/quick_match_privacy.test.mjs is empty or has no assertion at 6d9e84d7afd4']",
+  "[impact] capability routing: tests cannot vouch: ['tests/greenjobs_redesign/security/security_routes.test.mjs absent at 6d9e84d7afd4']",
+  "[impact] capability staff_admin: tests cannot vouch: ['execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/admin_auth_bypass.test.mjs absent at 6d9e84d7afd4']"
+ ],
+ "capabilities": {
+  "accounts_signin": {
+   "cases": [
+    "J1-PERM-001",
+    "J1-SIGNIN-001",
+    "J1-SIGNIN-002",
+    "J1-SIGNIN-003",
+    "J1-SIGNIN-004",
+    "J1-SIGNIN-005",
+    "J1-SIGNIN-007",
+    "J1-SIGNIN-008",
+    "J1-SIGNIN-009",
+    "J1-SIGNIN-010",
+    "J1-SIGNIN-011",
+    "J1-SIGNIN-012",
+    "J2-SIGNIN-002",
+    "J2-SIGNIN-003",
+    "J2-SIGNIN-004",
+    "J3-PROFILE-003",
+    "J4-NEG-002",
+    "J4-ONBOARD-004",
+    "J5-REGISTER-001",
+    "J5-REGISTER-003"
+   ],
+   "ci_jobs": [
+    "tests",
+    "worker-vitest"
+   ],
+   "deployed_by_promote": true,
+   "test_problems": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/auth.test.mjs absent at 6d9e84d7afd4",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/staff_positive.test.mjs absent at 6d9e84d7afd4"
+   ],
+   "tests_changed": [],
+   "tests_ok": false,
+   "tooling": false
+  },
+  "apply": {
+   "cases": [
+    "J2-APPS-002",
+    "J3-ALERTS-002",
+    "J5-NEG-001",
+    "J5-NEG-003",
+    "J5-NEG-004",
+    "J5-NEG-006",
+    "J5-REGISTER-002"
+   ],
+   "ci_jobs": [
+    "journeys",
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "test_problems": [
+    "tests/greenjobs_redesign/platform/application_email_ticket176.test.mjs absent at 6d9e84d7afd4"
+   ],
+   "tests_changed": [],
+   "tests_ok": false,
+   "tooling": false
+  },
+  "employer_console": {
+   "cases": [
+    "J1-POST-001",
+    "J1-POST-002",
+    "J1-POST-003",
+    "J1-POST-004",
+    "J1-POST-005",
+    "J2-JOBS-001",
+    "J2-JOBS-002",
+    "J2-JOBS-003",
+    "J4-NEG-004",
+    "J4-ONBOARD-002"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "test_problems": [],
+   "tests_changed": [],
+   "tests_ok": true,
+   "tooling": false
+  },
+  "mail": {
+   "cases": [
+    "J1-COMPANY-001",
+    "J3-ALERTS-001",
+    "J3-ALERTS-002",
+    "J3-ALERTS-003",
+    "J4-ONBOARD-001",
+    "J6-EMAIL-001",
+    "J6-EMAIL-002"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "test_problems": [
+    "tests/greenjobs_redesign/platform/delivery_alert_label_h20.test.mjs absent at 6d9e84d7afd4"
+   ],
+   "tests_changed": [],
+   "tests_ok": false,
+   "tooling": false
+  },
+  "pages_build": {
+   "cases": [
+    "J6-UX-001",
+    "J6-UX-002"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "test_problems": [
+    "tests/greenjobs_redesign/quick_match_privacy.test.mjs is empty or has no assertion at 6d9e84d7afd4"
+   ],
+   "tests_changed": [
+    "tests/greenjobs_redesign/quick_match_privacy.test.mjs",
+    "tests/greenjobs_redesign/test_build.py"
+   ],
+   "tests_ok": false,
+   "tooling": false
+  },
+  "public_board": {
+   "cases": [
+    "J3-SEARCH-003"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "test_problems": [],
+   "tests_changed": [],
+   "tests_ok": true,
+   "tooling": false
+  },
+  "rendering_sanitisation": {
+   "cases": [
+    "J1-POST-005",
+    "J3-SEARCH-003",
+    "J5-NEG-005",
+    "J6-UX-001",
+    "J6-UX-002"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "test_problems": [],
+   "tests_changed": [],
+   "tests_ok": true,
+   "tooling": false
+  },
+  "routing": {
+   "cases": [
+    "J1-LIST-003",
+    "J3-SEARCH-003",
+    "J5-NEG-006",
+    "J6-PERF-002"
+   ],
+   "ci_jobs": [
+    "security-tenant-isolation",
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "test_problems": [
+    "tests/greenjobs_redesign/security/security_routes.test.mjs absent at 6d9e84d7afd4"
+   ],
+   "tests_changed": [],
+   "tests_ok": false,
+   "tooling": false
+  },
+  "security_headers": {
+   "cases": [],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "test_problems": [],
+   "tests_changed": [],
+   "tests_ok": true,
+   "tooling": false
+  },
+  "site_assets": {
+   "cases": [
+    "J6-UX-001",
+    "J6-UX-002"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "test_problems": [],
+   "tests_changed": [],
+   "tests_ok": true,
+   "tooling": false
+  },
+  "staff_admin": {
+   "cases": [
+    "J1-ACCOUNTS-001",
+    "J1-ACCOUNTS-002",
+    "J1-ACCOUNTS-003",
+    "J1-ACCOUNTS-004",
+    "J1-ACCOUNTS-005",
+    "J1-ACCOUNTS-006",
+    "J1-ACCOUNTS-007",
+    "J1-ACCOUNTS-008",
+    "J1-COMPANY-002",
+    "J1-COMPANY-003",
+    "J1-COMPANY-004",
+    "J1-COMPANY-005",
+    "J1-COMPANY-006",
+    "J1-COMPANY-007",
+    "J1-LIST-001",
+    "J1-LIST-002",
+    "J1-LIST-003",
+    "J1-LIST-004"
+   ],
+   "ci_jobs": [
+    "tests",
+    "worker-vitest"
+   ],
+   "deployed_by_promote": true,
+   "test_problems": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/admin_auth_bypass.test.mjs absent at 6d9e84d7afd4"
+   ],
+   "tests_changed": [],
+   "tests_ok": false,
+   "tooling": false
+  }
+ },
+ "changed": [
+  {
+   "paths": [
+    "deliverables/greenjobs_redesign_2026-09-22/site/ie/jobs/index.html"
+   ],
+   "status": "M"
+  },
+  {
+   "paths": [
+    "deliverables/greenjobs_redesign_2026-09-22/site/js/fit.js"
+   ],
+   "status": "M"
+  },
+  {
+   "paths": [
+    "deliverables/greenjobs_redesign_2026-09-22/site/uk/jobs/index.html"
+   ],
+   "status": "M"
+  },
+  {
+   "paths": [
+    "deliverables/greenjobs_redesign_2026-09-22/src/css/styles.css"
+   ],
+   "status": "M"
+  },
+  {
+   "paths": [
+    "deliverables/greenjobs_redesign_2026-09-22/src/js/fit.js"
+   ],
+   "status": "M"
+  },
+  {
+   "paths": [
+    "deliverables/greenjobs_redesign_2026-09-22/src/templates/_fit.html"
+   ],
+   "status": "M"
+  },
+  {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+   ],
+   "status": "M"
+  },
+  {
+   "paths": [
+    "tests/greenjobs_redesign/TEST_CASES.md"
+   ],
+   "status": "M"
+  },
+  {
+   "paths": [
+    "tests/greenjobs_redesign/quick_match_privacy.test.mjs"
+   ],
+   "status": "A"
+  },
+  {
+   "paths": [
+    "tests/greenjobs_redesign/test_build.py"
+   ],
+   "status": "M"
+  },
+  {
+   "paths": [
+    "tests/greenjobs_redesign/verify_browser.mjs"
+   ],
+   "status": "M"
+  }
+ ],
+ "files": {
+  "deliverables/greenjobs_redesign_2026-09-22/src/css/styles.css": [
+   "pages_build"
+  ],
+  "deliverables/greenjobs_redesign_2026-09-22/src/js/fit.js": [
+   "pages_build"
+  ],
+  "deliverables/greenjobs_redesign_2026-09-22/src/templates/_fit.html": [
+   "pages_build"
+  ],
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js": [
+   "site_assets"
+  ]
+ },
+ "migrations": [],
+ "non_runtime": [
+  "deliverables/greenjobs_redesign_2026-09-22/site/ie/jobs/index.html",
+  "deliverables/greenjobs_redesign_2026-09-22/site/js/fit.js",
+  "deliverables/greenjobs_redesign_2026-09-22/site/uk/jobs/index.html",
+  "tests/greenjobs_redesign/TEST_CASES.md",
+  "tests/greenjobs_redesign/quick_match_privacy.test.mjs",
+  "tests/greenjobs_redesign/test_build.py",
+  "tests/greenjobs_redesign/verify_browser.mjs"
+ ],
+ "policy_sha256": "2a465a9c25251a9d753d5c2bf9547a7ef00cf05bd6983cac36173bda5748b99d",
+ "propagated": {
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/admin.js": {
+   "capabilities": [
+    "accounts_signin",
+    "staff_admin"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/companies.js": {
+   "capabilities": [
+    "accounts_signin",
+    "staff_admin"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/core.js": {
+   "capabilities": [
+    "accounts_signin"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/entitlements.js": {
+   "capabilities": [
+    "accounts_signin",
+    "staff_admin"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/profile.js": {
+   "capabilities": [
+    "accounts_signin"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/register.js": {
+   "capabilities": [
+    "accounts_signin"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/routes.js": {
+   "capabilities": [
+    "accounts_signin"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/scope_hints.js": {
+   "capabilities": [
+    "accounts_signin"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/facets.js": {
+   "capabilities": [
+    "public_board"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/formpage.js": {
+   "capabilities": [
+    "accounts_signin"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/index.js": {
+   "capabilities": [
+    "routing"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/listmail/alerts.js": {
+   "capabilities": [
+    "mail"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/listmail/core.js": {
+   "capabilities": [
+    "mail"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/listmail/expiry.js": {
+   "capabilities": [
+    "mail"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/listmail/newsletter.js": {
+   "capabilities": [
+    "mail"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/brand.js": {
+   "capabilities": [
+    "rendering_sanitisation"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/lib.js": {
+   "capabilities": [
+    "rendering_sanitisation"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/pages.js": {
+   "capabilities": [
+    "rendering_sanitisation"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/sanitise.js": {
+   "capabilities": [
+    "rendering_sanitisation"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/admin.js": {
+   "capabilities": [
+    "staff_admin"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/applications.js": {
+   "capabilities": [
+    "apply"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/apply.js": {
+   "capabilities": [
+    "apply"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/board.js": {
+   "capabilities": [
+    "public_board"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/console.js": {
+   "capabilities": [
+    "employer_console"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/employer.js": {
+   "capabilities": [
+    "employer_console"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/import.js": {
+   "capabilities": [
+    "staff_admin"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/landing.js": {
+   "capabilities": [
+    "public_board"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/logos.js": {
+   "capabilities": [
+    "public_board"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/public.js": {
+   "capabilities": [
+    "public_board"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/review.js": {
+   "capabilities": [
+    "staff_admin"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  },
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/security_headers.js": {
+   "capabilities": [
+    "security_headers"
+   ],
+   "via": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+  }
+ },
+ "required_cases": [
+  "J1-ACCOUNTS-001",
+  "J1-ACCOUNTS-002",
+  "J1-ACCOUNTS-003",
+  "J1-ACCOUNTS-004",
+  "J1-ACCOUNTS-005",
+  "J1-ACCOUNTS-006",
+  "J1-ACCOUNTS-007",
+  "J1-ACCOUNTS-008",
+  "J1-COMPANY-001",
+  "J1-COMPANY-002",
+  "J1-COMPANY-003",
+  "J1-COMPANY-004",
+  "J1-COMPANY-005",
+  "J1-COMPANY-006",
+  "J1-COMPANY-007",
+  "J1-LIST-001",
+  "J1-LIST-002",
+  "J1-LIST-003",
+  "J1-LIST-004",
+  "J1-PERM-001",
+  "J1-PERM-002",
+  "J1-PERM-003",
+  "J1-PERM-004",
+  "J1-POST-001",
+  "J1-POST-002",
+  "J1-POST-003",
+  "J1-POST-004",
+  "J1-POST-005",
+  "J1-SIGNIN-001",
+  "J1-SIGNIN-002",
+  "J1-SIGNIN-003",
+  "J1-SIGNIN-004",
+  "J1-SIGNIN-005",
+  "J1-SIGNIN-007",
+  "J1-SIGNIN-008",
+  "J1-SIGNIN-009",
+  "J1-SIGNIN-010",
+  "J1-SIGNIN-011",
+  "J1-SIGNIN-012",
+  "J2-APPS-001",
+  "J2-APPS-002",
+  "J2-ISOLATION-001",
+  "J2-ISOLATION-002",
+  "J2-JOBS-001",
+  "J2-JOBS-002",
+  "J2-JOBS-003",
+  "J2-SIGNIN-002",
+  "J2-SIGNIN-003",
+  "J2-SIGNIN-004",
+  "J3-ALERTS-001",
+  "J3-ALERTS-002",
+  "J3-ALERTS-003",
+  "J3-PROFILE-003",
+  "J3-SEARCH-001",
+  "J3-SEARCH-002",
+  "J3-SEARCH-003",
+  "J3-SEARCH-004",
+  "J4-NEG-002",
+  "J4-NEG-004",
+  "J4-ONBOARD-001",
+  "J4-ONBOARD-002",
+  "J4-ONBOARD-004",
+  "J5-NEG-001",
+  "J5-NEG-003",
+  "J5-NEG-004",
+  "J5-NEG-005",
+  "J5-NEG-006",
+  "J5-REGISTER-001",
+  "J5-REGISTER-002",
+  "J5-REGISTER-003",
+  "J6-EMAIL-001",
+  "J6-EMAIL-002",
+  "J6-PERF-001",
+  "J6-PERF-002",
+  "J6-SANITY-001",
+  "J6-SANITY-002",
+  "J6-SEC-001",
+  "J6-SEC-002",
+  "J6-SMOKE-002",
+  "J6-UX-001",
+  "J6-UX-002"
+ ],
+ "sha": "6d9e84d7afd49d8619f07fd363374a061a3e2d10",
+ "unmapped": [],
+ "verdict": "FAIL"
+}

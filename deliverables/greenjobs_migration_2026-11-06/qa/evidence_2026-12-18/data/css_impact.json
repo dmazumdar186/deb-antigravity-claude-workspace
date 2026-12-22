@@ -1,0 +1,80 @@
+{
+ "base": "78e6043442f9cbf7f1006c4da947539b3171d960",
+ "baseline_cases": [
+  "J1-PERM-002",
+  "J1-PERM-003",
+  "J1-PERM-004",
+  "J2-APPS-001",
+  "J2-ISOLATION-001",
+  "J2-ISOLATION-002",
+  "J3-SEARCH-001",
+  "J3-SEARCH-002",
+  "J3-SEARCH-004",
+  "J6-PERF-001",
+  "J6-SANITY-001",
+  "J6-SANITY-002",
+  "J6-SEC-001",
+  "J6-SEC-002",
+  "J6-SMOKE-002"
+ ],
+ "blocking": [
+  "[impact] capability pages_build: tests cannot vouch: ['tests/greenjobs_redesign/quick_match_privacy.test.mjs absent at 2a133b0799ac']"
+ ],
+ "capabilities": {
+  "pages_build": {
+   "cases": [
+    "J6-UX-001",
+    "J6-UX-002"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "test_problems": [
+    "tests/greenjobs_redesign/quick_match_privacy.test.mjs absent at 2a133b0799ac"
+   ],
+   "tests_changed": [],
+   "tests_ok": false,
+   "tooling": false
+  }
+ },
+ "changed": [
+  {
+   "paths": [
+    "deliverables/greenjobs_redesign_2026-09-22/src/css/styles.css"
+   ],
+   "status": "M"
+  }
+ ],
+ "files": {
+  "deliverables/greenjobs_redesign_2026-09-22/src/css/styles.css": [
+   "pages_build"
+  ]
+ },
+ "migrations": [],
+ "non_runtime": [],
+ "policy_sha256": "2a465a9c25251a9d753d5c2bf9547a7ef00cf05bd6983cac36173bda5748b99d",
+ "propagated": {},
+ "required_cases": [
+  "J1-PERM-002",
+  "J1-PERM-003",
+  "J1-PERM-004",
+  "J2-APPS-001",
+  "J2-ISOLATION-001",
+  "J2-ISOLATION-002",
+  "J3-SEARCH-001",
+  "J3-SEARCH-002",
+  "J3-SEARCH-004",
+  "J6-PERF-001",
+  "J6-SANITY-001",
+  "J6-SANITY-002",
+  "J6-SEC-001",
+  "J6-SEC-002",
+  "J6-SMOKE-002",
+  "J6-UX-001",
+  "J6-UX-002"
+ ],
+ "sha": "2a133b0799ac1f0ef15ee9ab935947c41a079631",
+ "unmapped": [],
+ "verdict": "FAIL"
+}

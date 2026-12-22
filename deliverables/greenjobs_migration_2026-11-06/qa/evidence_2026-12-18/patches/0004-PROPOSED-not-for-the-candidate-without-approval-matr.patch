@@ -1,0 +1,31 @@
+From 5339eaf1d6107a550f277ca62cf5b8e8a4ac268d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 09:01:05 +0000
+Subject: [PATCH] PROPOSED (not for the candidate without approval): matrix_run
+ J3-SEARCH-003 reads known closed synthetic job ids from
+ GJ_MATRIX_CLOSED_IDS_<ED> before the seed snapshot
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MJWNLhU6FfYfs7LyCXL1Ed
+---
+ .../gtm_client_workflows/greenjobs_redesign/matrix_run.py     | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py b/execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py
+index 6f0a361..9ce5e34 100644
+--- a/execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py
++++ b/execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py
+@@ -1666,6 +1666,10 @@ class Runner:
+                 if seed_p.exists()
+                 else []
+             )
++            # Proposed (2026-12-18): known closed synthetic fixtures first (e.g. the staging smoke's own jobs, which it
++            # closes and leaves closed), then the seed snapshot. GJ_MATRIX_CLOSED_IDS_IE / _UK: comma-separated job ids.
++            extra = [{"id": x.strip()} for x in os.environ.get(f"GJ_MATRIX_CLOSED_IDS_{ed.upper()}", "").split(",") if x.strip()]
++            seed = extra + seed
+             tried, found = 0, None
+             for j in seed:
+                 jid = str(j.get("id") or "")
+-- 
+2.43.0
+

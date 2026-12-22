@@ -1,0 +1,113 @@
+From ba8ff7f7641a6576a51c2c308e2e06a3df1584ec Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 10:03:57 +0000
+Subject: [PATCH 2/2] matrix_signin J5-NEG-005: post own employer-A fixture
+ through the employer API, close it after
+
+Falls back from 'find an existing own job' to a supported employer post; a refused post
+stays BLOCKED with its HTTP reason; the fixture is closed in finally. New tests only.
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MJWNLhU6FfYfs7LyCXL1Ed
+---
+ .../greenjobs_redesign/matrix_signin.py       | 27 +++++++++--
+ tests/greenjobs_matrix/test_matrix_signin.py  | 47 +++++++++++++++++++
+ 2 files changed, 69 insertions(+), 5 deletions(-)
+
+diff --git a/execution/gtm_client_workflows/greenjobs_redesign/matrix_signin.py b/execution/gtm_client_workflows/greenjobs_redesign/matrix_signin.py
+index b205e47..9e04031 100644
+--- a/execution/gtm_client_workflows/greenjobs_redesign/matrix_signin.py
++++ b/execution/gtm_client_workflows/greenjobs_redesign/matrix_signin.py
+@@ -2122,12 +2122,29 @@ def w_neg_005(ctx, rec):
+         if d.status == 200 and dj.get("apply_mode") == "email":
+             jid = str(j["id"])
+             break
++    made = None
+     if not jid:
+-        raise Blocked(
+-            "hostile-input read-back needs a live internal-apply job owned by the synthetic matrix employer "
+-            f"({who(emp_email(ctx.site, 'a'))}); none on this board (employer list HTTP {r.status}), and a real "
+-            "employer's job is never used"
+-        )
++        # Fixture: employer A posts its own run-tagged email-apply job through the employer API (same session, no
++        # staff identity, no real employer's job); the same run closes it in the finally below.
++        emp_id, _, br = _emp_balance(ctx, s)
++        p, made = _emp_post(ctx, s, emp_id, "J5-NEG-005", "neg005-fixture") if emp_id else (br, None)
++        if made and _public(ctx, {ctx.site: ctx.board}, made, 200).status == 200:
++            jid = made
++        else:
++            _emp_close(ctx, rec, s, made, "neg005-fixture")
++            raise Blocked(
++                "hostile-input read-back needs a live internal-apply job owned by the synthetic matrix employer "
++                f"({who(emp_email(ctx.site, 'a'))}); none on this board (employer list HTTP {r.status}) and its own "
++                f"post did not go live (HTTP {p.status} {mr.short(p.text, 60)}); a real employer's job is never used"
++            )
++    try:
++        _neg_005_checks(ctx, rec, s, jid)
++    finally:
++        if made:
++            _emp_close(ctx, rec, s, made, "neg005-fixture")
++
++
++def _neg_005_checks(ctx, rec, s: dict, jid: str) -> None:
+     for label, kw in (("name", {"name": "Matrix\r\nBcc: x@example.com"}),):
+         f = _apply_fields(ctx, jid, f"matrix-h-{ctx.site}@example.com", **kw)
+         h = _apply_in_budget(ctx, rec, f, _pdf())
+diff --git a/tests/greenjobs_matrix/test_matrix_signin.py b/tests/greenjobs_matrix/test_matrix_signin.py
+index 1852b78..89f7b91 100644
+--- a/tests/greenjobs_matrix/test_matrix_signin.py
++++ b/tests/greenjobs_matrix/test_matrix_signin.py
+@@ -1050,3 +1050,50 @@ def test_removed_session_file_is_overwritten_first(monkeypatch, tmp_path):
+     monkeypatch.setattr(Path, "unlink", lambda self, **k: wrote.append(self.read_bytes()) or real_unlink(self, **k))
+     assert ms.wipe_session_files(inp) == [] and not f.exists()
+     assert wrote == [b"\0" * len(STAFF_V)] and inp["staff"].error
++
++
++class FakeEmpPost(FakeApply):
++    """FakeApply with no job of employer A, whose own POST /api/employer/jobs either goes live or is refused."""
++
++    def __init__(self, post_status=201, **kw):
++        super().__init__(own_job=False, **kw)
++        self.post_status, self.closed = post_status, []
++
++    def __call__(self, m, u, h, b):
++        from urllib.parse import unquote, urlsplit
++
++        path = urlsplit(u).path
++        if m == "GET" and path == "/api/employer/entitlements":
++            return ms.Resp(200, {}, json.dumps({"employers": [{"employer_id": "e1", "entitlements": {}}]}))
++        if m == "POST" and path == "/api/employer/jobs":
++            if self.post_status != 201:
++                return ms.Resp(self.post_status, {}, json.dumps({"error": "no_job_credits"}))
++            jid = "ie:gj:fixture"
++            self.jobs[jid] = {"id": jid, "status": "live", "apply_mode": "email", "employer_id": "e1"}
++            return ms.Resp(201, {}, json.dumps({"id": jid}))
++        if m == "POST" and path.startswith("/api/employer/jobs/") and path.endswith("/close"):
++            jid = unquote(path.split("/")[-2])
++            self.jobs[jid]["status"] = "closed"
++            self.closed.append(jid)
++            return ms.Resp(200, {}, "{}")
++        return super().__call__(m, u, h, b)
++
++
++def test_neg_005_posts_its_own_employer_a_fixture_runs_and_closes_it(monkeypatch):
++    fake = FakeEmpPost()
++    row = run_w(monkeypatch, "J5-NEG-005", fake)
++    assert row["status"] == "PASS", row["reason"]
++    assert set(fake.applied_to) == {"ie:gj:fixture"} and fake.closed == ["ie:gj:fixture"]
++    assert fake.jobs["ie:gj:fixture"]["status"] == "closed"
++
++
++def test_neg_005_fixture_still_closed_when_a_check_fails(monkeypatch):
++    fake = FakeEmpPost(escape=False)
++    row = run_w(monkeypatch, "J5-NEG-005", fake)
++    assert row["status"] == "FAIL" and fake.closed == ["ie:gj:fixture"]
++
++
++def test_neg_005_blocked_with_the_refusal_when_employer_a_cannot_post(monkeypatch):
++    fake = FakeEmpPost(post_status=409)
++    row = run_w(monkeypatch, "J5-NEG-005", fake)
++    assert row["status"] == "BLOCKED" and "HTTP 409" in row["reason"] and not fake.applied_to
+-- 
+2.43.0
+

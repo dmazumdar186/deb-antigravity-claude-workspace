@@ -1,0 +1,45 @@
+From c49e9a7c4af9da2ad17fd8e8bfdd48584368ef94 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 09:05:12 +0000
+Subject: [PATCH] PROPOSED sign-in: a link token (?t=) never rides a cacheable
+ apex-twin or workers.dev redirect
+
+Same-edition hop and Location unchanged (link still signs in); Cache-Control no-store and
+Referrer-Policy no-referrer only when ?t= is present. Offline probe: 24 cacheable token
+redirects -> 0 across 90 host/path/method rows; 0 status or Location changes. Platform tests
+765 pass / 0 fail / 2 skipped, same as without the change.
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MJWNLhU6FfYfs7LyCXL1Ed
+---
+ .../greenjobs_redesign/platform_worker/src/index.js        | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/index.js b/execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/index.js
+index 9afaf90..1398515 100644
+--- a/execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/index.js
++++ b/execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/index.js
+@@ -234,7 +234,9 @@ export function twinRedirect(env, site, url, method) {
+   const bare = (h) => h.replace(/^www\./, '');
+   if (host === ch || bare(host) !== bare(ch)) return null;
+   const status = method === 'GET' || method === 'HEAD' ? 301 : 308;
+-  return new Response(null, { status, headers: { Location: `${canon.origin}${url.pathname}${url.search}`, 'Cache-Control': 'public, max-age=3600' } });
++  // A link token (?t=) keeps its same-edition hop (the link still signs in) but never rides a cacheable redirect.
++  const tok = url.searchParams.has('t');
++  return new Response(null, { status, headers: { Location: `${canon.origin}${url.pathname}${url.search}`, 'Cache-Control': tok ? 'no-store' : 'public, max-age=3600', ...(tok ? { 'Referrer-Policy': 'no-referrer' } : {}) } });
+ }
+ 
+ /**
+@@ -429,7 +431,8 @@ export function createHandler(deps = {}) {
+     if ((method === 'GET' || method === 'HEAD') && !path.startsWith('/api/')) {
+       const board = boardOrigin(env, site);
+       if (board && !isBoardHost(env, url.hostname)) {
+-        return new Response(null, { status: 301, headers: { Location: `${board}${path}${url.search}`, 'Cache-Control': 'public, max-age=300' } });
++        const tok = url.searchParams.has('t');
++        return new Response(null, { status: 301, headers: { Location: `${board}${path}${url.search}`, 'Cache-Control': tok ? 'no-store' : 'public, max-age=300', ...(tok ? { 'Referrer-Policy': 'no-referrer' } : {}) } });
+       }
+     }
+     if (isAccountPath(path)) return accountRoute({ request, env, site, url, now, rate, mailer });
+-- 
+2.43.0
+

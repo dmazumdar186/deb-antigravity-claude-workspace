@@ -1,0 +1,406 @@
+{
+ "meta": {
+  "env": "staging-gj",
+  "needs": "live_ro",
+  "sites": [
+   "ie",
+   "uk"
+  ],
+  "date": "2026-12-18",
+  "run_id": null,
+  "cases_sha256": "56a0642f271bb10df17490867c8715fcc8a7bb5a705808909f4271cde4f05718",
+  "gap_s": 1.0,
+  "started_at": "2026-12-18T10:01:23+00:00",
+  "finished_at": "2026-12-18T10:01:50+00:00",
+  "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0 Safari/537.36 GreenJobsMatrixBot/1.0",
+  "browser": "chromium 158.0.8127.88",
+  "blocked_writes": 0,
+  "blocked_analytics": 0,
+  "guard_selftest": {
+   "laptop": true
+  },
+  "navigations": 6,
+  "http_requests": 17,
+  "idle_timeouts": 0,
+  "access_service_token": true,
+  "hosts": {
+   "ie": {
+    "www": "https://greenjobs-gj-stg-ie.pages.dev",
+    "apex": null,
+    "api": "https://greenjobs-platform-staging.greenjobs.workers.dev"
+   },
+   "uk": {
+    "www": "https://greenjobs-gj-stg-uk.pages.dev",
+    "apex": null,
+    "api": "https://greenjobs-platform-staging-uk.greenjobs.workers.dev"
+   }
+  },
+  "data": {
+   "ie": {
+    "api_total": 161,
+    "api_pages": 4,
+    "jobs_listed": 161,
+    "live_after_closing_filter": 161,
+    "stats_live_jobs": 161,
+    "stats_sectors": 15
+   },
+   "uk": {
+    "api_total": 84,
+    "api_pages": 2,
+    "jobs_listed": 84,
+    "live_after_closing_filter": 84,
+    "stats_live_jobs": 84,
+    "stats_sectors": 15
+   }
+  },
+  "source": "tests/greenjobs_matrix/cases.json (TEST_MATRIX.md @ b50f955f)",
+  "budgets": {
+   "load_laptop_ms": 3000,
+   "load_phone_ms": 4000,
+   "ttfb_ms": 800,
+   "api_ms": 800
+  }
+ },
+ "summary": {
+  "cases": 1,
+  "rows": 2,
+  "total": {
+   "PASS": 0,
+   "FAIL": 0,
+   "BLOCKED": 2,
+   "NOT_AUTOMATED": 0,
+   "enumerated": 2,
+   "executed": 0
+  },
+  "by_journey": {
+   "J3": {
+    "PASS": 0,
+    "FAIL": 0,
+    "BLOCKED": 2,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 2,
+    "executed": 0
+   }
+  },
+  "by_site": {
+   "ie": {
+    "PASS": 0,
+    "FAIL": 0,
+    "BLOCKED": 1,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 1,
+    "executed": 0
+   },
+   "uk": {
+    "PASS": 0,
+    "FAIL": 0,
+    "BLOCKED": 1,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 1,
+    "executed": 0
+   }
+  },
+  "cases_by_needs": {
+   "live_ro": 1,
+   "live_signin": 0,
+   "live_write": 0,
+   "staging_write": 0,
+   "inbox": 0,
+   "ci": 0
+  },
+  "rows_by_needs": {
+   "live_ro": {
+    "PASS": 0,
+    "FAIL": 0,
+    "BLOCKED": 2,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 2,
+    "executed": 0
+   }
+  },
+  "matrix_executions": 2,
+  "matrix_executions_covered": 2
+ },
+ "rows": [
+  {
+   "case_id": "J3-SEARCH-003",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [closed-job] no closed job id answered 410 among 0 ids tried (seed, then admin list status=closed: HTTP 401, 0 rows, 0 with a public page; page statuses {}) (12 assertions passed before that)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/?q=*",
+    "assertion": "[www-laptop] no-match search answers 200: HTTP 200",
+    "screenshot": ".tmp/matrix/2026-12-18/J3-SEARCH-003_ie_www-laptop.png",
+    "checks": [
+     {
+      "sub": "www-laptop",
+      "name": "no-match search answers 200",
+      "ok": true,
+      "detail": "HTTP 200",
+      "url": "https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/?q=*"
+     },
+     {
+      "sub": "www-laptop",
+      "name": "no-match search count equals recompute",
+      "ok": true,
+      "detail": "page 0 vs recompute 0",
+      "url": "https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/?q=*"
+     },
+     {
+      "sub": "www-laptop",
+      "name": "no-match search shows 0 results",
+      "ok": true,
+      "detail": "page 0",
+      "url": "https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/?q=*"
+     },
+     {
+      "sub": "www-laptop",
+      "name": "injection search answers 200",
+      "ok": true,
+      "detail": "HTTP 200",
+      "url": "https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/?q=*"
+     },
+     {
+      "sub": "www-laptop",
+      "name": "injection search count equals recompute",
+      "ok": true,
+      "detail": "page 0 vs recompute 0",
+      "url": "https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/?q=*"
+     },
+     {
+      "sub": "www-laptop",
+      "name": "injection search shows 0 results",
+      "ok": true,
+      "detail": "page 0",
+      "url": "https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/?q=*"
+     },
+     {
+      "sub": "www-laptop",
+      "name": "injected script did not run",
+      "ok": true,
+      "detail": "typeof window.__gjx = undefined",
+      "url": "https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/?q=*"
+     },
+     {
+      "sub": "www-laptop",
+      "name": "no injected element or script in the DOM",
+      "ok": true,
+      "detail": "img[src=x] 0, scripts with payload 0",
+      "url": "https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/?q=*"
+     },
+     {
+      "sub": "www-laptop",
+      "name": "sql-like search answers 200",
+      "ok": true,
+      "detail": "HTTP 200",
+      "url": "https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/?q=*"
+     },
+     {
+      "sub": "www-laptop",
+      "name": "sql-like search count equals recompute",
+      "ok": true,
+      "detail": "page 0 vs recompute 0",
+      "url": "https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/?q=*"
+     },
+     {
+      "sub": "api",
+      "name": "API answers the injection query below 500",
+      "ok": true,
+      "detail": "HTTP 200",
+      "url": "https://greenjobs-platform-staging.greenjobs.workers.dev/api/jobs?view=board&site=ie&limit=5&q=*"
+     },
+     {
+      "sub": "api",
+      "name": "API answer is valid JSON",
+      "ok": true,
+      "detail": "content-type application/json; charset=utf-8",
+      "url": "https://greenjobs-platform-staging.greenjobs.workers.dev/api/jobs?view=board&site=ie&limit=5&q=*"
+     }
+    ],
+    "subs": [
+     {
+      "name": "www-laptop",
+      "dim": true,
+      "asserts": 10,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     },
+     {
+      "name": "api",
+      "dim": false,
+      "asserts": 2,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     },
+     {
+      "name": "closed-job",
+      "dim": false,
+      "asserts": 0,
+      "failed": 0,
+      "error": "no closed job id answered 410 among 0 ids tried (seed, then admin list status=closed: HTTP 401, 0 rows, 0 with a public page; page statuses {})",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "closed-job",
+      "error": "no closed job id answered 410 among 0 ids tried (seed, then admin list status=closed: HTTP 401, 0 rows, 0 with a public page; page statuses {})"
+     }
+    ],
+    "notes": []
+   },
+   "ran_at": "2026-12-18T10:01:23+00:00",
+   "duration_ms": 11966,
+   "journey": "J3",
+   "priority": "P1",
+   "needs": "live_ro",
+   "matrix_status": "OPEN",
+   "coverage": "partial",
+   "not_covered": "the apply POST to a closed job (would write); refusal is shown by the 410 page with no form",
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J3-SEARCH-003",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [closed-job] no closed job id answered 410 among 5 ids tried (seed, then admin list status=closed: HTTP 401, 0 rows, 0 with a public page; page statuses {404: 5}) (12 assertions passed before that)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?q=*",
+    "assertion": "[www-laptop] no-match search answers 200: HTTP 200",
+    "screenshot": ".tmp/matrix/2026-12-18/J3-SEARCH-003_uk_www-laptop.png",
+    "checks": [
+     {
+      "sub": "www-laptop",
+      "name": "no-match search answers 200",
+      "ok": true,
+      "detail": "HTTP 200",
+      "url": "https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?q=*"
+     },
+     {
+      "sub": "www-laptop",
+      "name": "no-match search count equals recompute",
+      "ok": true,
+      "detail": "page 0 vs recompute 0",
+      "url": "https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?q=*"
+     },
+     {
+      "sub": "www-laptop",
+      "name": "no-match search shows 0 results",
+      "ok": true,
+      "detail": "page 0",
+      "url": "https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?q=*"
+     },
+     {
+      "sub": "www-laptop",
+      "name": "injection search answers 200",
+      "ok": true,
+      "detail": "HTTP 200",
+      "url": "https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?q=*"
+     },
+     {
+      "sub": "www-laptop",
+      "name": "injection search count equals recompute",
+      "ok": true,
+      "detail": "page 0 vs recompute 0",
+      "url": "https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?q=*"
+     },
+     {
+      "sub": "www-laptop",
+      "name": "injection search shows 0 results",
+      "ok": true,
+      "detail": "page 0",
+      "url": "https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?q=*"
+     },
+     {
+      "sub": "www-laptop",
+      "name": "injected script did not run",
+      "ok": true,
+      "detail": "typeof window.__gjx = undefined",
+      "url": "https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?q=*"
+     },
+     {
+      "sub": "www-laptop",
+      "name": "no injected element or script in the DOM",
+      "ok": true,
+      "detail": "img[src=x] 0, scripts with payload 0",
+      "url": "https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?q=*"
+     },
+     {
+      "sub": "www-laptop",
+      "name": "sql-like search answers 200",
+      "ok": true,
+      "detail": "HTTP 200",
+      "url": "https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?q=*"
+     },
+     {
+      "sub": "www-laptop",
+      "name": "sql-like search count equals recompute",
+      "ok": true,
+      "detail": "page 0 vs recompute 0",
+      "url": "https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?q=*"
+     },
+     {
+      "sub": "api",
+      "name": "API answers the injection query below 500",
+      "ok": true,
+      "detail": "HTTP 200",
+      "url": "https://greenjobs-platform-staging-uk.greenjobs.workers.dev/api/jobs?view=board&site=uk&limit=5&q=*"
+     },
+     {
+      "sub": "api",
+      "name": "API answer is valid JSON",
+      "ok": true,
+      "detail": "content-type application/json; charset=utf-8",
+      "url": "https://greenjobs-platform-staging-uk.greenjobs.workers.dev/api/jobs?view=board&site=uk&limit=5&q=*"
+     }
+    ],
+    "subs": [
+     {
+      "name": "www-laptop",
+      "dim": true,
+      "asserts": 10,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     },
+     {
+      "name": "api",
+      "dim": false,
+      "asserts": 2,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     },
+     {
+      "name": "closed-job",
+      "dim": false,
+      "asserts": 0,
+      "failed": 0,
+      "error": "no closed job id answered 410 among 5 ids tried (seed, then admin list status=closed: HTTP 401, 0 rows, 0 with a public page; page statuses {404: 5})",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "closed-job",
+      "error": "no closed job id answered 410 among 5 ids tried (seed, then admin list status=closed: HTTP 401, 0 rows, 0 with a public page; page statuses {404: 5})"
+     }
+    ],
+    "notes": []
+   },
+   "ran_at": "2026-12-18T10:01:35+00:00",
+   "duration_ms": 14521,
+   "journey": "J3",
+   "priority": "P1",
+   "needs": "live_ro",
+   "matrix_status": "OPEN",
+   "coverage": "partial",
+   "not_covered": "the apply POST to a closed job (would write); refusal is shown by the 410 page with no form",
+   "executions_covered": 1
+  }
+ ]
+}
