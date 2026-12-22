@@ -44,7 +44,7 @@ def test_dispatch_sends_release_branch():
 
 
 def test_dispatch_guard_refuses_what_authorize_would_reject():
-    off_main = lambda sha, ref: ref != "origin/main"  # noqa: E731
+    off_main = lambda sha, ref: ref != "origin/main"
     assert "needs --release-branch" in mint.guard_dispatch(A, B, "", off_main)
     assert mint.guard_dispatch(A, B, BR, off_main) is None
     assert "not on origin/" in mint.guard_dispatch(A, B, BR, lambda s, r: False)

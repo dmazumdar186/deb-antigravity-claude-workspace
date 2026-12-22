@@ -57,6 +57,7 @@ def _on_ref(sha: str, ref: str) -> bool | None:
             ["git", "-C", str(REPO), "merge-base", "--is-ancestor", sha, ref],
             capture_output=True,
             timeout=30,
+            check=False,
         ).returncode
     except (OSError, subprocess.SubprocessError):
         return None
