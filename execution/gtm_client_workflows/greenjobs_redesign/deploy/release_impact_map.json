@@ -1,0 +1,17 @@
+{
+ "version": "2026-12-21.1",
+ "note": "path glob -> feature -> case ids. A changed file matching no glob requires ALL cases. Globs use fnmatch on repo-relative paths.",
+ "features": {
+  "presentation": {
+   "globs": ["deliverables/greenjobs_redesign_2026-09-22/*", "execution/gtm_client_workflows/greenjobs_redesign/site/*",
+             "execution/gtm_client_workflows/greenjobs_redesign/build_site.py", "execution/gtm_client_workflows/greenjobs_redesign/templates/*",
+             "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/pages.js",
+             "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"],
+   "cases": ["J0-HOME-001", "J0-JOBS-001"]
+  },
+  "docs_and_tests": {
+   "globs": ["tests/*", "docs/*", "directives/*", "*.md"],
+   "cases": []
+  }
+ }
+}
