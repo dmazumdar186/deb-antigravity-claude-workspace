@@ -7,6 +7,8 @@ description: The operator signs in (a real browser through Cloudflare Access, dr
   temp dir is removed. Optionally dispatches greenjobs_cd_staging.yml at once (sessions live <= 2 h).
 inputs: --role staff|nonstaff|both (default both), --repo OWNER/NAME, --execute (default: --check, prints the plan,
   signs nothing in, sets nothing), --dispatch SHA --baseline BASELINE_SHA (optional, needs --execute),
+  --release-branch release/NAME (with --dispatch, for a sha that is not on main; sent as the workflow's
+  release_branch input. A dispatch sha that is on neither origin/main nor the named branch is refused before sign-in),
   --code-file PATH (cloud sessions: poll PATH for the emailed code instead of the hidden prompt; read once, deleted),
   --sink gh|r2 (default gh; r2 = sealed single-use object in the staging bucket via ops/session_handoff_r2.py, for
   sessions whose proxy refuses the GitHub secrets API).
@@ -45,6 +47,43 @@ ROLES = {
 }
 SESSION_RE = re.compile(r"^[A-Za-z0-9._-]{20,8192}$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+BRANCH_RE = re.compile(r"^release/[a-z0-9][a-z0-9._-]*$")  # same pattern as the workflow's authorize job
+
+
+def _on_ref(sha: str, ref: str) -> bool | None:
+    """True/False when git can tell whether sha is on ref; None when it cannot (ref or object not fetched)."""
+    try:
+        rc = subprocess.run(
+            ["git", "-C", str(REPO), "merge-base", "--is-ancestor", sha, ref],
+            capture_output=True,
+            timeout=30,
+        ).returncode
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return {0: True, 1: False}.get(rc)
+
+
+def guard_dispatch(sha: str, baseline: str, branch: str, on_ref=None) -> str | None:
+    """Refuse a dispatch the workflow's authorize job would reject, before any sign-in code is spent."""
+    on_ref = on_ref or _on_ref
+    if not (SHA_RE.match(sha) and SHA_RE.match(baseline)):
+        return "refused: --dispatch and --baseline must both be full 40-hex shas"
+    if branch:
+        if not BRANCH_RE.match(branch):
+            return f"refused: --release-branch must match {BRANCH_RE.pattern}"
+        if on_ref(sha, f"origin/{branch}") is False:
+            return f"refused: {sha} is not on origin/{branch}"
+    elif on_ref(sha, "origin/main") is False:
+        return f"refused: {sha} is not on origin/main; a release-branch build needs --release-branch release/NAME"
+    return None
+
+
+def dispatch_cmd(repo: str, sha: str, baseline: str, branch: str) -> list[str]:
+    cmd = ["gh", "workflow", "run", WORKFLOW, "--repo", repo, "--ref", "main"]
+    cmd += ["-f", f"sha={sha}", "-f", f"baseline_sha={baseline}"]
+    if branch:
+        cmd += ["-f", f"release_branch={branch}"]
+    return cmd
 CODE_RE = re.compile(r"[A-Za-z0-9-]{4,16}")
 CODE_WAIT_S = 10 * 60
 
@@ -218,15 +257,22 @@ def main(argv=None) -> int:
         default="",
         help="40-hex lkg sha for the dispatch (required with --dispatch)",
     )
+    ap.add_argument(
+        "--release-branch",
+        default="",
+        help="release/NAME holding the --dispatch sha when it is not on main (the workflow's release_branch input)",
+    )
     ap.add_argument("--code-file", default="", help="poll this file for the emailed code (read once, deleted)")
     ap.add_argument("--sink", choices=("gh", "r2"), default="gh", help="gh secret (default) or sealed R2 object")
     a = ap.parse_args(argv)
-    if a.dispatch and not (SHA_RE.match(a.dispatch) and SHA_RE.match(a.baseline)):
-        print(
-            "refused: --dispatch and --baseline must both be full 40-hex shas",
-            file=sys.stderr,
-        )
+    if a.release_branch and not a.dispatch:
+        print("refused: --release-branch needs --dispatch", file=sys.stderr)
         return 2
+    if a.dispatch:
+        err = guard_dispatch(a.dispatch, a.baseline, a.release_branch)
+        if err:
+            print(err, file=sys.stderr)
+            return 2
     err = guard_nonstaff(staff_lists())
     if err:
         print(err, file=sys.stderr)
@@ -249,20 +295,7 @@ def main(argv=None) -> int:
         if mint(role, a.repo, a.execute, cf, a.sink):
             return 1
     if a.dispatch:
-        cmd = [
-            "gh",
-            "workflow",
-            "run",
-            WORKFLOW,
-            "--repo",
-            a.repo,
-            "--ref",
-            "main",
-            "-f",
-            f"sha={a.dispatch}",
-            "-f",
-            f"baseline_sha={a.baseline}",
-        ]
+        cmd = dispatch_cmd(a.repo, a.dispatch, a.baseline, a.release_branch)
         if not a.execute:
             print("--check: would run: " + " ".join(cmd))
             return 0

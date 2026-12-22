@@ -6,7 +6,7 @@ J1-SIGNIN-012 ie+uk, J1-POST-004 and the other `matrix_signin.IDENTITY_CASES`) w
 without anyone copying cookies or handling tokens. With no session the cases stay BLOCKED (never PASS).
 
 ## Inputs
-`--repo OWNER/NAME`, `--execute` (default check), `--role`, optional `--dispatch SHA --baseline SHA`, `--code-file PATH`, `--sink gh|r2` (default `gh`); `gh` authenticated, `node` + Playwright.
+`--repo OWNER/NAME`, `--execute` (default check), `--role`, optional `--dispatch SHA --baseline SHA` (+ `--release-branch release/NAME` when the sha is not on main), `--code-file PATH`, `--sink gh|r2` (default `gh`); `gh` authenticated, `node` + Playwright.
 
 ## Tools/Scripts
 `execution/gtm_client_workflows/greenjobs_redesign/ops/mint_staging_sessions.py` (drives `ops/staff_signin_proof.mjs`); `ops/session_handoff_r2.py` (sealed R2 handoff, CI `fetch`).
@@ -23,6 +23,10 @@ Secrets `GREENJOBS_STAGING_GJ_STAFF_SESSION` / `GREENJOBS_STAGING_GJ_NONSTAFF_SE
    never argv or log), then deletes the temp dir.
 4. Start the CD run within ~100 minutes: add `--dispatch <sha> --baseline <lkg sha>` to step 2, or dispatch
    `greenjobs_cd_staging.yml` from the Actions tab with the same inputs.
+   A release-branch build (the normal case: the head of `release/<name>` built on the live sha) is not on main, so
+   also pass `--release-branch release/<name>`; it is sent as the workflow's `release_branch` input. Without it
+   the authorize job refuses with "is not on main" (run 51010799441, 22 Dec). The script now refuses that
+   combination before sign-in (exit 2), so no code or session is spent on a run that cannot start.
 
 ## Steps: cloud session refresh (proxy returns 403 on GitHub secrets, no hidden terminal)
 1. Run step 2 above with `--sink r2 --code-file .tmp/gj_code` (background). Needs env `GREENJOBS_STAGING_BUILD_TOKEN`
