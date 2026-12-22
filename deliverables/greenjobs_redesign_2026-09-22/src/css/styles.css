@@ -578,7 +578,7 @@ p.muted[style*="font-size:.78rem"],p.muted[style*="font-size:.8rem"]{font-size:v
 .job__apply-form .btn{width:100%;min-height:48px}
 .job__apply-form .field__err{margin:0}
 .job__apply-form .note{margin:0}
-@media (max-width:700px){.crumbs a{display:inline-flex;align-items:center;min-height:44px}.ftr a,.edsw a,.ftr .edsw a{min-height:44px;min-width:44px;justify-content:center}.sits .sits__table summary{min-height:44px}}
+@media (max-width:700px){.crumbs a,.mailcopy__gmail{display:inline-flex;align-items:center;min-height:44px}.ftr a,.edsw a,.ftr .edsw a{min-height:44px;min-width:44px;justify-content:center}.sits .sits__table summary{min-height:44px}}
 .crumbs a:hover{text-decoration:underline}
 .similar{padding-block:clamp(40px,6vw,80px)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--ink);color:var(--white);padding:12px 18px;border-radius:999px;font-size:.9rem;opacity:0;transition:opacity .3s,transform .3s var(--ease);z-index:var(--z-toast);pointer-events:none}

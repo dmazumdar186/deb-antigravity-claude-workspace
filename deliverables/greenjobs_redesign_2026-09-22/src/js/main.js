@@ -317,8 +317,9 @@
   $$('[data-copy]').forEach(function (b) {
     b.addEventListener('click', function () {
       var t = b.getAttribute('data-copy');
-      if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { say('Copied ' + t); }, function () { say(t); });
-      else say(t);
+      var no = function () { say('Could not copy. The address is ' + t); };
+      if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { say('Email address copied: ' + t); }, no);
+      else no();
     });
   });
 
