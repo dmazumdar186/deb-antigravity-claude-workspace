@@ -117,13 +117,32 @@ DEFERRED_CASES = {
 }
 DEFERRED_PROBLEM = re.compile(r"\[failed\] ([A-Za-z0-9][\w.-]*) required: ([A-Z_-]+)")
 
+# Second operator exception (Debanjan, 22 Dec 2026: "Extend exception"), for the candidate-erase release only. Six of
+# the ten cases above were still open in cd-staging run 51011098404 on this sha, each in the status recorded here; the
+# release (diff 0257fcc4..3e14b529) touches none of them. Same narrow rule: ONLY this sha, ONLY these six ids, ONLY in
+# exactly this status. The other four cases of the first exception are NOT excepted here and block if they fail.
+DEFERRED_ERASE_SHA = "3e14b529914f332073870449295acf7aa32cbe7b"
+DEFERRED_ERASE_CASES = {
+    "J1-SIGNIN-007": "FAIL",
+    "J1-COMPANY-004": "NOT-BUILT",
+    "J1-ACCOUNTS-003": "NOT-BUILT",
+    "J1-ACCOUNTS-004": "NOT-BUILT",
+    "J1-ACCOUNTS-005": "NOT-BUILT",
+    "J1-ACCOUNTS-006": "NOT-BUILT",
+}
+DEFERRED_BY_SHA = {
+    DEFERRED_SHA: DEFERRED_CASES,
+    DEFERRED_ERASE_SHA: DEFERRED_ERASE_CASES,
+}
+
 
 def deferred_case(p, sha: str) -> str | None:
-    """Case id when `p` is one of the operator-deferred cases of DEFERRED_SHA in its recorded status, else None."""
-    if sha != DEFERRED_SHA or not isinstance(p, str):
+    """Case id when `p` is an operator-deferred case of exactly this sha in its recorded status, else None."""
+    cases = DEFERRED_BY_SHA.get(sha) if isinstance(sha, str) else None
+    if not cases or not isinstance(p, str):
         return None
     m = DEFERRED_PROBLEM.fullmatch(p)
-    return m.group(1) if m and DEFERRED_CASES.get(m.group(1)) == m.group(2) else None
+    return m.group(1) if m and cases.get(m.group(1)) == m.group(2) else None
 
 
 class Resp:

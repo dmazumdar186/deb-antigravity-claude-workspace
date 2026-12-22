@@ -457,3 +457,53 @@ def test_cli_judge_prints_deferred_as_excepted_never_pass(tmp_path, capsys):
     rc = g._cli(["judge", "--sha", DSHA, "--release", str(r), "--maintenance", str(m)])
     out = capsys.readouterr().out
     assert rc == 0 and out.count("EXCEPTED, operator-deferred for 0257fcc43531 only, not passed") == 10
+
+
+# --- second operator-deferred set: the erase release sha, six ids, exact status only (22 Dec 2026) -------------------
+ESHA = g.DEFERRED_ERASE_SHA
+EREL = {"gate": "greenjobs_release_scope", "sha": ESHA, "verdict": "PASS"}
+EDEFERRED = [f"[failed] {c} required: {s}" for c, s in g.DEFERRED_ERASE_CASES.items()]
+
+
+def test_erase_deferred_cases_are_exactly_the_six_of_run_51011098404():
+    assert ESHA == "3e14b529914f332073870449295acf7aa32cbe7b"
+    assert sorted(EDEFERRED) == sorted(
+        [
+            "[failed] J1-SIGNIN-007 required: FAIL",
+            "[failed] J1-COMPANY-004 required: NOT-BUILT",
+            "[failed] J1-ACCOUNTS-003 required: NOT-BUILT",
+            "[failed] J1-ACCOUNTS-004 required: NOT-BUILT",
+            "[failed] J1-ACCOUNTS-005 required: NOT-BUILT",
+            "[failed] J1-ACCOUNTS-006 required: NOT-BUILT",
+        ]
+    )
+    assert set(g.DEFERRED_BY_SHA) == {DSHA, ESHA}
+    # a subset of the first exception, with the same recorded statuses: nothing new is excepted
+    assert all(g.DEFERRED_CASES[c] == s for c, s in g.DEFERRED_ERASE_CASES.items())
+
+
+def test_judge_lets_the_six_through_for_the_erase_sha_only():
+    assert g.judge(EREL, maint(EDEFERRED, sha=ESHA), ESHA) == (True, [])
+    ok, why = g.judge(REL_PASS, maint(EDEFERRED), SHA)
+    assert not ok and len(why) == 6
+
+
+def test_erase_exception_does_not_inherit_the_other_four():
+    four = [p for p in DEFERRED if p not in EDEFERRED]
+    assert len(four) == 4
+    for bad in four + [
+        "[failed] J1-SIGNIN-007 required: NOT-BUILT",
+        "[failed] J1-COMPANY-004 required: FAIL",
+        "[failed] J2-ISOLATION-001 required: FAIL",
+        "[failed] J6-SMOKE-001 required: FAIL",
+        "[incomplete] J1-SIGNIN-007 required: FAIL missing sites ['ie']",
+        "[failed] J1-SIGNIN-007 required: FAIL (baseline safety case)",
+    ]:
+        assert g.deferred_case(bad, ESHA) is None, bad
+        ok, why = g.judge(EREL, maint(EDEFERRED + [bad], sha=ESHA), ESHA)
+        assert not ok and len(why) == 1, bad
+    assert g.deferred_case(EDEFERRED[0], ESHA[:12]) is None
+    assert g.deferred_case(EDEFERRED[0], None) is None and g.deferred_case(EDEFERRED[0], ["x"]) is None
+    # the first sha keeps its ten, unchanged
+    assert all(g.deferred_case(p, DSHA) for p in DEFERRED)
+    assert not g.judge({**EREL, "verdict": "BLOCKED"}, maint(EDEFERRED, sha=ESHA), ESHA)[0]

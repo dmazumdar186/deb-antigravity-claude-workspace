@@ -57,6 +57,12 @@ def payload(src: Path) -> dict:
             "fit_examples": build_site.FIT_EXAMPLES[ed],
             "fit_placeholder": build_site.FIT_PLACEHOLDER[ed],
         }
+    # The _shell template wraps {{hdr_bcorp}} in the header B Corp link; with no b_corp mark the Worker would render
+    # an empty link, so the export refuses instead of shipping one.
+    if "hdr__bcorp-link" in (src / "templates" / "_shell.html").read_text(encoding="utf-8") and not (
+        brief.get("b_corp") and brief.get("bcorp_size")
+    ):
+        raise SystemExit("export refused: _shell.html links the header B Corp mark but the brief has no b_corp mark")
     return {
         "templates": {
             t: (src / "templates" / f"{t}.html").read_text(encoding="utf-8")
