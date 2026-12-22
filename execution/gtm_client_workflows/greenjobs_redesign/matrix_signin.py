@@ -12,6 +12,8 @@ description: Companion to matrix_run.py (live_ro). Runs the 18 `live_signin`, 5 
   ci: offline assertions against the real release tooling (release.py check-config / verify_promotable / rollback
   dry-run, smoke.Smoke with a broken transport, access_setup, telegram_alert dry-run, ci_runner).
   live_write: never charges or writes; the site's payment surface is read from the Worker source and a staging read.
+  staging_write (only cases in STAGING_WRITE, today J3-PROFILE-002): a seeded synthetic candidate self-deletes on
+  staging-gj; every call is refused unless env is staging-gj and the host is a staging-gj board host.
   A feature that is not built is FAIL "feature not built", never a pass.
   staging_write (WRITE): staff job posting with the staging service token (J1-POST-001/002/004/005) and the
   candidate CV refusals (J5-NEG-003, 413 oversize / 415 wrong type, nothing stored): synthetic,
@@ -63,6 +65,8 @@ RUN_ID = "mxs-" + uuid.uuid4().hex[:8]
 TAG = "matrix_signin"
 SMOKE_ACCOUNT = "smoke-account@example.com"
 SIGNIN_NEEDS = ("live_signin", "ci", "live_write")
+# staging_write cases are taken only when this module has a runner for them (STAGING_WRITE below).
+WRITE_NEED = "staging_write"
 RELEASE_TARGET = "staging-gj"
 # Cases that end the shared session (sign-out): run last for their site so every other case reuses one sign-in.
 SESSION_ENDERS = ("J2-SIGNIN-003",)
@@ -2636,6 +2640,133 @@ def write_payments(ctx_or_none, case, rec: Rec):
         )
 
 
+# --------------------------------------------------------------------------- staging_write: self-delete + erasure
+
+
+class StagingOnlyRefused(Exception):
+    """A staging_write runner was pointed at a host that is not a staging-gj board: nothing was sent."""
+
+
+def staging_hosts() -> set:
+    envs = json.loads(mr.ENVS_PATH.read_text(encoding="utf-8"))
+    return {
+        urlsplit(u).hostname
+        for u in envs["envs"][RELEASE_TARGET]["board_urls"].values()
+    }
+
+
+def assert_staging_host(env: str, url: str) -> str:
+    """Hard guard: env must be staging-gj AND the host one of its board hosts (and look like staging). Raises."""
+    host = (urlsplit(url).hostname or "").lower()
+    if env != RELEASE_TARGET or host not in staging_hosts() or "stg" not in host:
+        raise StagingOnlyRefused(
+            f"refused: staging_write runs only against the {RELEASE_TARGET} boards {sorted(staging_hosts())}; "
+            f"got env={env!r} host={host!r} (nothing was sent)"
+        )
+    return host
+
+
+def cand_del_email(site: str) -> str:
+    """The synthetic candidate this case deletes (seeded by --emit-seed-sql; re-seeding re-activates it)."""
+    return f"matrix-candidate-del-{site}@example.com"
+
+
+def _smoke_token(ctx: Ctx, email: str, n: int) -> Resp:
+    ctx.sign_ins += 1
+    return ctx.net.call(
+        "POST",
+        f"{ctx.board}/api/admin/accounts/smoke-link",
+        {
+            "Content-Type": "application/json",
+            "Idempotency-Key": idem(f"{ctx.run_id}-{email}-{n}"),
+            "Origin": ctx.board,
+        },
+        json.dumps({"email": email}).encode(),
+        svc=True,
+    )
+
+
+def sw_profile_002(ctx: Ctx, rec: Rec):
+    """J3-PROFILE-002: a synthetic candidate edits the profile, stores a CV, deletes the account; then sign-in fails
+    and the account's profile / CV / applications are gone (asserted through the Worker API only)."""
+    assert_staging_host(ctx.env, ctx.board)
+    email = cand_del_email(ctx.site)
+    s = ctx.session(email)  # sign-in #1 (Blocked with the seed hint on 404)
+    cookie, csrf = s["cookie"], s["csrf"]
+    acct = f"{ctx.board}/{ctx.site}/account"
+    jh = {"Accept": "application/json", "Origin": ctx.board, "Cookie": cookie}
+
+    def post(path, body, extra=None):
+        return ctx.net.call(
+            "POST", acct + path, {**jh, "Content-Type": "application/json", **(extra or {})},
+            json.dumps(body).encode(),
+        )
+
+    def me(ck):
+        r = ctx.net.call("GET", acct + "/", {"Accept": "application/json", "Cookie": ck})
+        return r, (r.json() or {})
+
+    # a second sign-in token, issued BEFORE the delete: it must be dead afterwards
+    t2 = _smoke_token(ctx, email, 2)
+    tok2 = (t2.json() or {}).get("token") if t2.status == 201 else None
+    if not tok2:
+        raise Blocked(f"second smoke-link answered HTTP {t2.status}")
+    pr = post("/profile", {"csrf": csrf, "first_name": "Matrix", "last_name": "Erase", "headline": f"matrix {ctx.run_id}"})
+    rec.check("profile edit", pr.status == 200, f"HTTP {pr.status}")
+    import smoke  # deploy/smoke.py: the same synthetic PDF the account_flow uploads
+
+    b = f"----greenjobs-matrix-cv-{uuid.uuid4().hex}"
+    mp = (
+        f'--{b}\r\nContent-Disposition: form-data; name="csrf"\r\n\r\n{csrf}\r\n'
+        f'--{b}\r\nContent-Disposition: form-data; name="cv"; filename="cv.pdf"\r\nContent-Type: application/pdf\r\n\r\n'
+    ).encode() + smoke.SMOKE_PDF + f"\r\n--{b}--\r\n".encode()
+    cv = ctx.net.call("POST", acct + "/cv", {**jh, "Content-Type": f"multipart/form-data; boundary={b}"}, mp)
+    ver = (cv.json() or {}).get("version", 0) if cv.status == 200 else 0
+    rec.check("CV stored (account_cvs version)", ver >= 1, f"HTTP {cv.status}, version={ver}")
+    _, before = me(cookie)
+    rec.check(
+        "profile shows the edit and the CV before delete",
+        before.get("signed_in") is True
+        and (before.get("account") or {}).get("headline") == f"matrix {ctx.run_id}"
+        and bool(before.get("cv")),
+        f"signed_in={before.get('signed_in')}, cv={'yes' if before.get('cv') else 'no'}",
+    )
+    d = post("/delete", {"csrf": csrf, "confirm": "delete"})
+    rec.check(
+        "self-delete answered 200 and cleared the cookie",
+        d.status == 200 and (d.headers.get("set-cookie") or "").startswith("__Host-gj_acct=;"),
+        f"HTTP {d.status}",
+    )
+    # erasure, through the API
+    r, after = me(cookie)
+    rec.check("old session is dead (signed_in false)", r.status == 200 and after.get("signed_in") is False, f"HTTP {r.status}, signed_in={after.get('signed_in')}")
+    for path in ("/cv", "/applications"):
+        g = ctx.net.call("GET", acct + path, {"Accept": "application/json", "Cookie": cookie})
+        rec.check(f"GET {path} with the old session returns no data", g.status != 200, f"HTTP {g.status}")
+    v = ctx.net.call(
+        "POST", acct + "/verify",
+        {"Content-Type": "application/json", "Accept": "application/json", "Origin": ctx.board},
+        json.dumps({"t": tok2}).encode(),
+    )
+    rec.check(
+        "sign-in with a pre-delete link fails",
+        v.status == 400 and not (v.headers.get("set-cookie") or "").startswith("__Host-gj_acct="),
+        f"HTTP {v.status}, error={(v.json() or {}).get('error')!r}",
+    )
+    t3 = _smoke_token(ctx, email, 3)
+    rec.check(
+        "no active account holds the address any more (smoke-link 404)",
+        t3.status == 404,
+        f"HTTP {t3.status}",
+    )
+    rec.notes.append(f"synthetic {who(email)} erased; re-seed with --emit-seed-sql before the next run")
+    ctx._sess.pop(email, None)
+
+
+STAGING_WRITE = {"J3-PROFILE-002": sw_profile_002}
+WRITE["J3-PROFILE-002"] = sw_profile_002  # erase runner joins main's staging_write dispatch
+
+
 # --------------------------------------------------------------------------- driver
 
 
@@ -2678,7 +2809,7 @@ def run_one(case, site, env, ctx: Ctx | None) -> dict:
         elif case["needs"] in WRITE_NEEDS:
             if env != RELEASE_TARGET:
                 raise Blocked(
-                    f"staging_write runs against {RELEASE_TARGET} only (never a real site); got --env {env}"
+                    f"refused: staging_write runs against {RELEASE_TARGET} only (never a real site); got --env {env}"
                 )
             if case.get("matrix_status") == "NOT-BUILT":
                 raise Failed(f"feature not built ({case.get('matrix_status_note') or 'NOT-BUILT'})")
@@ -2704,6 +2835,8 @@ def run_one(case, site, env, ctx: Ctx | None) -> dict:
         return finish(
             case, site, env, rec, t0, "BLOCKED", str(e), ctx.board if ctx else None
         )
+    except StagingOnlyRefused as e:
+        return finish(case, site, env, rec, t0, "BLOCKED", str(e), None)
     except Failed as e:
         return finish(
             case, site, env, rec, t0, "FAIL", str(e), ctx.board if ctx else None
@@ -2833,8 +2966,14 @@ def seed_sql(site: str) -> str:
             f"AND e.id LIKE '%syn%' ORDER BY e.id LIMIT 1 OFFSET {i};"
         )
     em = cand_email(site)
+    ce = cand_del_email(site)
+    # One line, two statements: the matrix candidate (insert-only) and the J3-PROFILE-002 synthetic candidate it
+    # deletes, whose upsert re-activates the erased row so re-runs converge.
     out.append(
-        f"INSERT OR IGNORE INTO accounts (id, email_norm, status, first_name, last_name, created_at, updated_at) VALUES ('acct:matrix-candidate-{site}', '{em}', 'active', 'Matrix', 'Candidate', '{ts}', '{ts}');"
+        f"INSERT OR IGNORE INTO accounts (id, email_norm, status, first_name, last_name, created_at, updated_at) VALUES ('acct:matrix-candidate-{site}', '{em}', 'active', 'Matrix', 'Candidate', '{ts}', '{ts}'); "
+        f"INSERT OR IGNORE INTO accounts (id, email_norm, status, first_name, last_name, created_at, updated_at) VALUES "
+        f"('acct:matrix-candidate-del-{site}', '{ce}', 'active', 'Matrix', 'Erase', '{ts}', '{ts}') "
+        f"ON CONFLICT (id) DO UPDATE SET email_norm = excluded.email_norm, status = 'active', deleted_at = NULL;"
     )
     return "\n".join(out) + "\n"
 

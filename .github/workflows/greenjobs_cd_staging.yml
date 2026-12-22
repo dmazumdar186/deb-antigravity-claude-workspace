@@ -174,12 +174,26 @@ jobs:
 
       - name: sast
         working-directory: payload
+        env:
+          BASELINE_SHA: ${{ inputs.baseline_sha }}
         run: |
           exec > >(tee -a "$OUT/raw/sast.log") 2>&1
           set +e
           D="$T/execution/gtm_client_workflows/greenjobs_redesign/deploy"
           base="$(git merge-base HEAD origin/main 2>/dev/null || true)"
-          if [ -z "$base" ] || [ "$base" = "$(git rev-parse HEAD)" ]; then base="$(git rev-list --max-parents=0 HEAD | tail -1)"; fi
+          # A sha already on main has merge-base == HEAD: diff from the production baseline (the change set being
+          # released, as CI does with the push base) before falling back to the root commit (full history).
+          if [ -z "$base" ] || [ "$base" = "$(git rev-parse HEAD)" ]; then
+            base=""
+            if [[ "$BASELINE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              git cat-file -e "$BASELINE_SHA^{commit}" 2>/dev/null || git fetch -q origin "$BASELINE_SHA" 2>/dev/null || true
+              # Production is often a release-branch commit, not an ancestor of main: a tree diff still gives every
+              # file that differs from what is live, which is exactly what this release changes.
+              git cat-file -e "$BASELINE_SHA^{commit}" 2>/dev/null && base="$BASELINE_SHA"
+            fi
+            [ -n "$base" ] || base="$(git rev-list --max-parents=0 HEAD | tail -1)"
+          fi
+          echo "sast diff base: $base"
           git diff --name-only --diff-filter=ACMR "$base" HEAD -- \
             execution/gtm_client_workflows/greenjobs_redesign deliverables/greenjobs_migration_2026-11-06 \
             tests/greenjobs_redesign .github/workflows | grep -E '(greenjobs|^\.github/workflows/greenjobs_)' > "$OUT/gj.txt"
@@ -569,6 +583,29 @@ jobs:
         id: deploy
         run: python "$GJ/release.py" stage --env "$STAGE_ENV" --execute --sha "$SHA" --ledger-dir "$LEDGER" --payload-dir .
 
+      # J3-PROFILE-002 (staging_write) erases a synthetic candidate; re-seed it after the migrations so each run starts
+      # from an active row. Idempotent upsert (main's static file from _gate/). Hard guard: only greenjobs-staging, only
+      # when environments.json maps staging-gj to it and the target is staging-gj; never a production D1 name.
+      - name: Seed the J3-PROFILE-002 synthetic candidate (greenjobs-staging only, idempotent upsert)
+        env:
+          SEED_DB: greenjobs-staging
+          CLOUDFLARE_API_TOKEN: ${{ env.GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          envs = json.load(open(os.path.join(os.environ["GJ"], "environments.json"), encoding="utf-8"))["envs"]
+          db, tgt = os.environ["SEED_DB"], os.environ.get("GREENJOBS_RELEASE_TARGET", "")
+          prod = {e.get("d1") for e in envs.values() if e.get("kind") == "production"}
+          ok = tgt == "staging-gj" == os.environ.get("STAGE_ENV") and envs.get(tgt, {}).get("d1") == db and db not in prod
+          if not ok:
+              sys.exit(f"::error::seed refused: target {tgt!r} / db {db!r} is not the staging-gj D1")
+          PY
+          SQL="$GITHUB_WORKSPACE/$GJ/staging_write_seed.sql"
+          grep -qiE '^\s*(drop|delete|update|alter)\b' "$SQL" && { echo "::error::seed file must only upsert"; exit 1; }
+          cd execution/gtm_client_workflows/greenjobs_redesign/platform_worker
+          npx wrangler d1 execute "$SEED_DB" --remote --file "$SQL" </dev/null
+
       # smoke.py's browser checks run main's browser_smoke.mjs from _gate/, which resolves the playwright npm package
       # from its own ancestors; install it there, pinned as CI (15 Dec staging run 49534887086: playwright not installed).
       - name: Install Playwright for the browser smoke (npm, pinned, where _gate's browser_smoke.mjs resolves it)
@@ -667,12 +704,22 @@ jobs:
             [ -f "$SRC/nonstaff" ] && export GJ_MATRIX_NONSTAFF_SESSION_FILE="$RUNNER_TEMP/gj_nonstaff_session"
             true
           }
+          # release-scoped gate `run` (judged at the end of this step): its staff_200 / nonstaff_403 checks read the same
+          # session files, so it runs with them staged and BEFORE live_signin, whose final case signs the staff session
+          # out and whose runner wipes the files (run 51011098404: run after the wipe -> both BLOCKED, FileNotFoundError).
+          RSG=_gate/execution/gtm_client_workflows/greenjobs_redesign/release_scope_gate.py
+          release_scope_run() {
+            [ -f "$RSG" ] || return 0   # reported as [missing] and failed below
+            stage_sessions; mkdir -p "$LEDGER/gate"
+            python "$RSG" run --env "$STAGE_ENV" --sha "$SHA" --out "$LEDGER/gate/release_scope_gate_${SHA:0:12}.json" \
+              || echo "::warning::release-scope gate not PASS (judged at the end of this step)"
+          }
           files=()
           for needs in live_ro ci live_write staging_write live_signin; do
             extra=()
             case "$needs" in
               staging_write) stage_sessions ;;
-              live_signin) stage_sessions; extra=(--session-final) ;;
+              live_signin) release_scope_run; stage_sessions; extra=(--session-final) ;;
               *) unset GJ_MATRIX_STAFF_SESSION_FILE GJ_MATRIX_NONSTAFF_SESSION_FILE ;;
             esac
             python "$M" --env "$STAGE_ENV" --needs "$needs" --run-id "$RUN_ID" --out "$LEDGER/matrix_$needs" "${extra[@]}" \
@@ -698,11 +745,8 @@ jobs:
           # release-scoped gate (operator 19 Dec): the 7 deliverables on the 16 sector hosts + regression floor, read-only
           # HTTP. It is the blocking verdict; the maintenance report above is kept and uploaded unchanged, and `judge`
           # still blocks on every provenance / integrity class in it (only acceptance-case classes are reported).
-          RSG=_gate/execution/gtm_client_workflows/greenjobs_redesign/release_scope_gate.py
           [ -f "$RSG" ] || { echo "::error::[missing] pinned tooling $TOOLING_SHA has no release_scope_gate.py"; exit 1; }
           [ "$gate_rc" = 0 ] || echo "::warning::maintenance gate rc $gate_rc: judged by class below (rc != 0 with no problems blocks)"
-          python "$RSG" run --env "$STAGE_ENV" --sha "$SHA" --out "$LEDGER/gate/release_scope_gate_${SHA:0:12}.json" \
-            || echo "::warning::release-scope gate not PASS (judged next)"
           python "$RSG" judge --sha "$SHA" --release "$LEDGER/gate/release_scope_gate_${SHA:0:12}.json" \
             --maintenance "$LEDGER/gate/staging_evidence_maintenance_gate_${SHA:0:12}.json" --maintenance-rc "$gate_rc" || exit 1
           # the gate above has reported by class; evidence the verifier rejects never leaves this run as a success

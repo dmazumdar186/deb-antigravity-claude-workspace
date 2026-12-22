@@ -201,9 +201,9 @@ def run_gate(
 # ── staging evidence gate (operator-approved pre_deploy / production_only split, 2026-12-15) ─────────────────
 
 PHASES = ("pre_deploy", "production_only")
-# needs with an implemented runner: matrix_run.py (live_ro) and matrix_signin.py (live_signin, ci, live_write).
-# tests/greenjobs_matrix/test_cases_registry.py pins this against both modules.
-RUNNER_NEEDS = ("live_ro", "live_signin", "ci", "live_write")
+# needs with an implemented runner: matrix_run.py (live_ro) and matrix_signin.py (live_signin, ci, live_write,
+# staging_write: J3-PROFILE-002 self-delete on the staging-gj D1 only). Additive runner kind; verdict logic unchanged.
+RUNNER_NEEDS = ("live_ro", "live_signin", "ci", "live_write", "staging_write")
 # needs the post-deploy step can run against production: matrix_run --env live (live_ro); ci is offline.
 # matrix_signin refuses every env but staging-gj for live_signin / live_write, so those cannot verify production.
 POST_DEPLOY_RUNNER_NEEDS = ("live_ro", "ci")
