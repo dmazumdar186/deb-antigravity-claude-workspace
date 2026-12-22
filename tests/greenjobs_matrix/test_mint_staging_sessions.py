@@ -316,3 +316,13 @@ def test_workflow_r2_fallback_wiring():
     run = ev["run"]
     assert "session_handoff_r2.py fetch" in run and '::add-mask::$v' in run
     assert run.index("session_handoff_r2.py") < run.index("stage_sessions()")
+
+
+def test_stale_ref_is_refetched_before_refusing(monkeypatch):
+    answers, fetched = [False, True], []
+    monkeypatch.setattr(mint, "_on_ref", lambda sha, ref: answers.pop(0))
+    monkeypatch.setattr(mint.subprocess, "run", lambda cmd, **k: fetched.append(cmd))
+    assert mint._on_fresh_ref(A, f"origin/{BR}") is True
+    assert fetched[0][-3:] == ["--quiet", "origin", BR]
+    monkeypatch.setattr(mint, "_on_ref", lambda sha, ref: False)
+    assert mint._on_fresh_ref(A, "origin/main") is False

@@ -64,9 +64,26 @@ def _on_ref(sha: str, ref: str) -> bool | None:
     return {0: True, 1: False}.get(rc)
 
 
+def _on_fresh_ref(sha: str, ref: str) -> bool | None:
+    """_on_ref, but a "not on ref" answer is re-tested once after fetching ref, so a stale local copy never refuses."""
+    got = _on_ref(sha, ref)
+    if got is not False:
+        return got
+    try:
+        subprocess.run(
+            ["git", "-C", str(REPO), "fetch", "--quiet", "origin", ref.removeprefix("origin/")],
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return _on_ref(sha, ref)
+
+
 def guard_dispatch(sha: str, baseline: str, branch: str, on_ref=None) -> str | None:
     """Refuse a dispatch the workflow's authorize job would reject, before any sign-in code is spent."""
-    on_ref = on_ref or _on_ref
+    on_ref = on_ref or _on_fresh_ref
     if not (SHA_RE.match(sha) and SHA_RE.match(baseline)):
         return "refused: --dispatch and --baseline must both be full 40-hex shas"
     if branch:
