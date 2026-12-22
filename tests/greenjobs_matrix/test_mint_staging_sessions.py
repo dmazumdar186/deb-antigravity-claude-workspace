@@ -34,6 +34,37 @@ def test_dispatch_needs_full_shas():
     assert mint.main(["--repo", "o/r", "--dispatch", "abc"]) == 2
 
 
+A, B = "a" * 40, "b" * 40
+BR = "release/2026-12-21-gre11-erase"
+
+
+def test_dispatch_sends_release_branch():
+    assert mint.dispatch_cmd("o/r", A, B, BR)[-6:] == ["-f", f"sha={A}", "-f", f"baseline_sha={B}", "-f", f"release_branch={BR}"]
+    assert not any("release_branch" in x for x in mint.dispatch_cmd("o/r", A, B, ""))
+
+
+def test_dispatch_guard_refuses_what_authorize_would_reject():
+    off_main = lambda sha, ref: ref != "origin/main"
+    assert "needs --release-branch" in mint.guard_dispatch(A, B, "", off_main)
+    assert mint.guard_dispatch(A, B, BR, off_main) is None
+    assert "not on origin/" in mint.guard_dispatch(A, B, BR, lambda s, r: False)
+    assert mint.guard_dispatch(A, B, "", lambda s, r: True) is None
+    assert mint.guard_dispatch(A, B, "", lambda s, r: None) is None  # git cannot tell: the workflow decides
+    for bad in ("main", "release/", "release/UP", "release/a b", "feature/x"):
+        assert "must match" in mint.guard_dispatch(A, B, bad, lambda s, r: True)
+
+
+def test_release_branch_pattern_matches_the_workflow():
+    assert mint.BRANCH_RE.pattern in WF.read_text(encoding="utf-8")
+
+
+def test_release_branch_reaches_the_dispatch(monkeypatch, capsys):
+    monkeypatch.setattr(mint, "_on_ref", lambda sha, ref: True)
+    assert mint.main(["--repo", "o/r", "--dispatch", A, "--baseline", B, "--release-branch", BR]) == 0
+    assert f"release_branch={BR}" in capsys.readouterr().out
+    assert mint.main(["--repo", "o/r", "--release-branch", BR]) == 2
+
+
 def _step(name_part):
     job = yaml.safe_load(WF.read_text(encoding="utf-8"))["jobs"]["deploy-staging"]
     return next(s for s in job["steps"] if name_part in s.get("name", "")), job
@@ -285,3 +316,13 @@ def test_workflow_r2_fallback_wiring():
     run = ev["run"]
     assert "session_handoff_r2.py fetch" in run and '::add-mask::$v' in run
     assert run.index("session_handoff_r2.py") < run.index("stage_sessions()")
+
+
+def test_stale_ref_is_refetched_before_refusing(monkeypatch):
+    answers, fetched = [False, True], []
+    monkeypatch.setattr(mint, "_on_ref", lambda sha, ref: answers.pop(0))
+    monkeypatch.setattr(mint.subprocess, "run", lambda cmd, **k: fetched.append(cmd))
+    assert mint._on_fresh_ref(A, f"origin/{BR}") is True
+    assert fetched[0][-3:] == ["--quiet", "origin", BR]
+    monkeypatch.setattr(mint, "_on_ref", lambda sha, ref: False)
+    assert mint._on_fresh_ref(A, "origin/main") is False
