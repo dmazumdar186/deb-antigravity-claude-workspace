@@ -2868,7 +2868,7 @@ def _same_inputs_as_workflow_gate(args: argparse.Namespace) -> dict:
 
 
 def _release_scope_judge(
-    report_path: Path, maintenance: dict, sha: str
+    report_path: Path, maintenance: dict, sha: str, scoped_record=None, scoped_plan=None
 ) -> tuple[bool, list[str]]:
     """Apply release_scope_gate.judge to this maintenance report. Fail closed: an unreadable report or judge blocks."""
     import importlib.util
@@ -2879,10 +2879,24 @@ def _release_scope_judge(
         mod = importlib.util.module_from_spec(spec)
         sys.modules.setdefault("release_scope_gate", mod)
         spec.loader.exec_module(mod)
+        if scoped_record or scoped_plan:
+            # scoped lane (operator 22 Dec 2026): the scoped release-impact record of this sha replaces the
+            # release-scope report; an unreadable record or plan blocks (the judge refuses a non-dict).
+            rec = json.loads(Path(scoped_record).read_text(encoding="utf-8"))
+            pl = json.loads(Path(scoped_plan).read_text(encoding="utf-8"))
+            return mod.judge(
+                None,
+                maintenance,
+                sha,
+                gate_rc=1,
+                scoped=rec,
+                scoped_plan=pl,
+                lane="scoped",
+            )
         release = json.loads(Path(report_path).read_text(encoding="utf-8"))
-    except (OSError, ValueError, AttributeError, ImportError) as e:
+    except (OSError, ValueError, AttributeError, ImportError, TypeError) as e:
         return False, [
-            f"[release-scope] judge or report unreadable ({report_path}): {e}"
+            f"[release-scope] judge or report unreadable ({scoped_record or report_path}): {e}"
         ]
     if not isinstance(release, dict):
         return False, [f"[release-scope] report {report_path} is not an object"]
@@ -2958,11 +2972,17 @@ def enforce_release_gate(args: argparse.Namespace) -> None:
             baseline=lkg_sha,
             **_same_inputs_as_workflow_gate(args),
         )
-        if rep["verdict"] != "PASS" and getattr(args, "release_scope_report", None):
+        scoped_args = (
+            getattr(args, "scoped_record", None),
+            getattr(args, "scoped_plan", None),
+        )
+        if rep["verdict"] != "PASS" and (
+            getattr(args, "release_scope_report", None) or any(scoped_args)
+        ):
             # Same blocking verdict as the workflow's evidence step: the release-scope judge decides by class. Every
             # provenance / integrity class still blocks; a sha-bound operator-deferred case prints EXCEPTED, never PASS.
             ok, why = _release_scope_judge(
-                args.release_scope_report, rep, str(args.sha or git_sha())
+                args.release_scope_report, rep, str(args.sha or git_sha()), *scoped_args
             )
             if not ok:
                 raise GateError(
@@ -3145,6 +3165,18 @@ def main(argv: list[str] | None = None) -> int:
         "--run-prefix",
         default=None,
         help="maintenance: evidence run_id must start with this",
+    )
+    pp.add_argument(
+        "--scoped-record",
+        type=Path,
+        default=None,
+        help="scoped lane: the staging run's scoped release-impact record of this sha (replaces the release-scope report)",
+    )
+    pp.add_argument(
+        "--scoped-plan",
+        type=Path,
+        default=None,
+        help="scoped lane: the plan recomputed from lkg..sha with the pinned tooling",
     )
     pp.add_argument(
         "--release-scope-report",

@@ -1,0 +1,439 @@
+"""Scoped release lane (operator 22 Dec 2026): a release runs, and is blocked by, only the cases its change can affect.
+
+Positive tests on real input: the 20 files of the erase release (0257fcc4..3e14b529) resolve to the expected case ids,
+an unmapped file refuses, only the required cases are asked of the matrix, and the full lane's workflow text is intact.
+"""
+
+import datetime as dt
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+GJ = ROOT / "execution/gtm_client_workflows/greenjobs_redesign"
+sys.path.insert(0, str(GJ))
+import release_impact_gate as g  # noqa: E402
+import release_scope_gate as rsg  # noqa: E402
+
+IMAP = json.loads(g.IMPACT_MAP.read_text(encoding="utf-8"))
+CASES = json.loads(g.CASES.read_text(encoding="utf-8"))
+SHA, BASE = (
+    "3e14b529914f332073870449295acf7aa32cbe7b",
+    "0257fcc43531ca6bdfcdde117d567376c73e78c5",
+)
+P = "execution/gtm_client_workflows/greenjobs_redesign/"
+# git diff --name-only 0257fcc4..3e14b529 (the erase release), 20 files
+ERASE_FILES = [
+    "directives/gtm_client_workflows/greenjobs_redesign.md",
+    "docs/continuity/greenjobs.md",
+    P + "deploy/release.py",
+    P + "deploy/release_count_gate.py",
+    P + "deploy/release_impact.json",
+    P + "deploy/smoke.py",
+    P + "deploy/smoke_expected.json",
+    P + "deploy/staging_gj.py",
+    P + "platform_worker/src/accounts/erase.js",
+    P + "platform_worker/src/accounts/routes.js",
+    P + "platform_worker/src/index.js",
+    P + "platform_worker/wrangler.toml",
+    "tests/greenjobs_matrix/cases.json",
+]
+EXPECTED = [
+    "J1-PERM-003",
+    "J1-PERM-004",
+    "J1-SIGNIN-013",
+    "J3-PROFILE-002",
+    "J3-SEARCH-001",
+    "J3-SEARCH-003",
+]
+EXPECTED_BY_NEEDS = {
+    "live_ro": ["J1-PERM-003", "J3-SEARCH-001", "J3-SEARCH-003"],
+    "ci": ["J1-SIGNIN-013"],
+    "staging_write": ["J3-PROFILE-002"],
+    "live_signin": ["J1-PERM-004"],
+}
+
+
+def erase_files():
+    return ERASE_FILES + [
+        f"tests/greenjobs_redesign/platform/t{i}.test.mjs" for i in range(7)
+    ]
+
+
+def plan(files=None):
+    return g.plan(files if files is not None else erase_files(), IMAP, CASES)
+
+
+def matrices(pl, over=None, extra=()):
+    rows = [
+        {"case_id": c, "site": s, "status": (over or {}).get(c, "PASS")}
+        for c in pl["required_cases"]
+        for s in (pl["sites"][c] or ["-"])
+    ]
+    return [
+        {"rows": rows + [{"case_id": c, "site": "ie", "status": "PASS"} for c in extra]}
+    ]
+
+
+def maint(problems):
+    return {
+        "gate": "staging_evidence_maintenance",
+        "sha": SHA,
+        "evaluated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "problems": problems,
+    }
+
+
+# ---------------------------------------------------------------- map + plan
+def test_the_erase_release_resolves_to_exactly_the_expected_cases():
+    pl = plan()
+    assert len(pl["files"]) == 20
+    assert pl["ok"] and pl["refusals"] == [] and pl["unmapped_files"] == []
+    assert pl["required_cases"] == EXPECTED
+    assert {k: sorted(v) for k, v in pl["by_needs"].items()} == EXPECTED_BY_NEEDS
+
+
+def test_erase_feature_alone_requires_the_account_delete_case():
+    pl = plan([P + "platform_worker/src/accounts/erase.js"])
+    assert pl["ok"] and pl["required_cases"] == ["J3-PROFILE-002"]
+    assert pl["by_needs"] == {"staging_write": ["J3-PROFILE-002"]}
+
+
+def test_an_unmapped_file_refuses_the_lane():
+    pl = plan(erase_files() + [P + "platform_worker/src/apply/routes.js"])
+    assert not pl["ok"]
+    assert pl["unmapped_files"] == [P + "platform_worker/src/apply/routes.js"]
+    assert any(r.startswith("[unmapped]") for r in pl["refusals"])
+
+
+def test_a_worker_src_change_with_no_case_and_an_empty_diff_refuse():
+    imap = json.loads(json.dumps(IMAP))
+    imap["features"]["erase"]["cases"] = []
+    pl = g.plan([P + "platform_worker/src/accounts/erase.js"], imap, CASES)
+    assert not pl["ok"] and any(r.startswith("[empty]") for r in pl["refusals"])
+    assert not plan([])["ok"]
+    # docs / tooling only (audit round 1): an empty required set refuses, whatever the files are
+    pl = plan(["docs/x.md", P + "deploy/smoke.py"])
+    assert not pl["ok"] and any(r.startswith("[empty]") for r in pl["refusals"])
+    assert not plan([P + "deploy/pages_proxy/worker.js"])["ok"]
+
+
+def test_a_required_id_missing_from_the_registry_refuses():
+    imap = json.loads(json.dumps(IMAP))
+    imap["features"]["erase"]["cases"] = ["J9-NOPE-001"]
+    pl = g.plan([P + "platform_worker/src/accounts/erase.js"], imap, CASES)
+    assert not pl["ok"] and any(r.startswith("[registry]") for r in pl["refusals"])
+
+
+def test_deploy_tooling_maps_to_no_case_and_says_why():
+    f = IMAP["features"]["deploy_tooling"]
+    assert f["cases"] == [] and "PINNED tooling" in f["comment"]
+    assert IMAP["features"]["erase"]["cases"] == ["J3-PROFILE-002"]
+
+
+# ---------------------------------------------------------------- scoped judge + record
+def test_scoped_record_passes_only_when_every_required_case_passes():
+    pl = plan()
+    rec = g.scoped_judge(pl, matrices(pl), SHA, BASE)
+    assert rec["verdict"] == "PASS" and rec["lane"] == "scoped" and rec["sha"] == SHA
+    assert rec["executed_cases"] == EXPECTED == rec["required_cases"]
+    assert g.verify_scoped_record(rec, SHA, IMAP, CASES) == []
+
+
+def test_blocked_skip_fail_and_a_missing_site_are_not_pass():
+    pl = plan()
+    for st in ("BLOCKED", "FAIL", "NOT_AUTOMATED"):
+        rec = g.scoped_judge(pl, matrices(pl, {"J3-PROFILE-002": st}), SHA, BASE)
+        assert rec["verdict"] == "FAIL" and any(
+            "J3-PROFILE-002" in b for b in rec["blocking"]
+        ), st
+    m = matrices(pl)
+    m[0]["rows"] = [r for r in m[0]["rows"] if r["case_id"] != "J1-PERM-004"]
+    rec = g.scoped_judge(pl, m, SHA, BASE)
+    assert rec["verdict"] == "FAIL" and any(
+        "J1-PERM-004: SKIP" in b for b in rec["blocking"]
+    )
+    m = matrices(pl)
+    m[0]["rows"] = [
+        r
+        for r in m[0]["rows"]
+        if not (r["case_id"] == "J3-PROFILE-002" and r["site"] == "uk")
+    ]
+    rec = g.scoped_judge(pl, m, SHA, BASE)
+    assert rec["verdict"] == "FAIL" and any(
+        "no PASS row for site(s) ['uk']" in b for b in rec["blocking"]
+    )
+
+
+def test_a_case_outside_the_required_set_in_the_run_blocks():
+    pl = plan()
+    rec = g.scoped_judge(pl, matrices(pl, extra=["J5-NEG-003"]), SHA, BASE)
+    assert rec["verdict"] == "FAIL" and any(
+        b.startswith("[scope]") for b in rec["blocking"]
+    )
+
+
+def test_record_for_another_sha_or_a_narrowed_required_set_is_refused():
+    pl = plan()
+    rec = g.scoped_judge(pl, matrices(pl), SHA, BASE)
+    assert g.verify_scoped_record(rec, BASE, IMAP, CASES)
+    assert g.verify_scoped_record(None, SHA, IMAP, CASES)
+    forged = dict(
+        rec, required_cases=["J1-SIGNIN-013"], executed_cases=["J1-SIGNIN-013"]
+    )
+    assert g.verify_scoped_record(forged, SHA, IMAP, CASES)
+    assert g.verify_scoped_record(dict(rec, verdict="FAIL"), SHA, IMAP, CASES)
+
+
+# ---------------------------------------------------------------- blocking judge (staging + promote)
+NOT_RUN_OUTSIDE = [
+    "[failed] J5-NEG-003 required: NOT_RUN (baseline safety case)",
+    "[failed] J1-LIST-001 required: NOT_RUN",
+    "[failed] J1-COMPANY-004 required: NOT-BUILT",
+    "[protection] J7-PROD-001 protection missing or not PASS: ['staging case J1-LIST-002=NOT_RUN']",
+    "[failed] J2-APPS-001 NOT_RUN and not COVERED_BY_TEST: ['x']",
+]
+# what release_count_gate really emits for a row absent from a subset matrix (audit round 1): str(None)
+ABSENT_ROW_OUTSIDE = [
+    "[protection] J1-SIGNIN-006 protection missing or not PASS: ['staging case J1-SIGNIN-011=None', 'staging case J1-PERM-002=None']",
+]
+
+
+def scoped_inputs():
+    pl = plan()
+    return g.scoped_judge(pl, matrices(pl), SHA, BASE), pl
+
+
+def test_a_protection_row_absent_from_the_subset_matrix_does_not_block_but_a_required_one_does():
+    rec, pl = scoped_inputs()
+    assert rsg.judge(
+        None, maint(NOT_RUN_OUTSIDE + ABSENT_ROW_OUTSIDE), SHA, 1, scoped=rec, scoped_plan=pl, lane="scoped"
+    ) == (True, [])
+    inside = ["[protection] J7-PROD-001 protection missing or not PASS: ['staging case J3-PROFILE-002=None']"]
+    ok, why = rsg.judge(None, maint(inside), SHA, 1, scoped=rec, scoped_plan=pl, lane="scoped")
+    assert not ok and why
+
+
+def test_judge_passes_a_scoped_release_and_never_counts_unrun_cases_as_blocking():
+    rec, pl = scoped_inputs()
+    assert rsg.judge(
+        None, maint(NOT_RUN_OUTSIDE), SHA, 1, scoped=rec, scoped_plan=pl, lane="scoped"
+    ) == (True, [])
+
+
+def test_the_same_problems_still_block_the_full_lane():
+    rel = {"gate": "greenjobs_release_scope", "sha": SHA, "verdict": "PASS"}
+    ok, why = rsg.judge(rel, maint(NOT_RUN_OUTSIDE), SHA, 1)
+    assert not ok and len(why) == 3
+
+
+def test_judge_blocks_a_required_case_problem_and_every_other_class():
+    rec, pl = scoped_inputs()
+    for p in (
+        "[failed] J3-PROFILE-002 required: NOT_RUN",
+        "[failed] J5-NEG-003 required: FAIL (baseline safety case)",
+        "[incomplete] J5-NEG-003 required: PASS missing sites ['uk']",
+        "[protection] J7-PROD-001 protection missing or not PASS: ['staging smoke apply=fail']",
+        "[protection] J7-PROD-001 protection missing or not PASS: ['staging case J3-PROFILE-002=NOT_RUN']",
+        "[protection] J7-PROD-001 protection missing or not PASS: ['staging case J1-LIST-002=NOT_RUN', 'protections incomplete (needs pre and post)']",
+        "[sha] evidence is for another sha",
+        "[artifact] payload digest mismatch",
+        "[ci] greenjobs-ci not green",
+        "[smoke] staging smoke not full",
+        "[unverifiable] J7-PROD-002: production_only",
+        "[baseline] baseline is not the lkg",
+    ):
+        ok, why = rsg.judge(
+            None, maint([p]), SHA, 1, scoped=rec, scoped_plan=pl, lane="scoped"
+        )
+        assert not ok and len(why) == 1, p
+
+
+def test_judge_fails_closed_on_a_missing_failed_or_other_sha_record_and_on_plan_drift():
+    rec, pl = scoped_inputs()
+    j = lambda r, p, sha=SHA: rsg.judge(
+        None, maint([]), sha, 0, scoped=r, scoped_plan=p, lane="scoped"
+    )[
+        0
+    ]  # noqa: E731
+    assert j(rec, pl)
+    assert not j(None, pl)
+    assert not j(rec, None)
+    assert not j(dict(rec, verdict="FAIL", blocking=["x"]), pl)
+    assert not j(dict(rec, sha=BASE), pl)
+    assert not j(rec, pl, BASE)
+    # the plan recomputed at promote sees one more changed file than the record: refused
+    assert not j(rec, plan(erase_files() + ["docs/late.md"]))
+    # a refused plan never vouches
+    assert not j(rec, plan(erase_files() + [P + "platform_worker/src/apply/routes.js"]))
+    # a release-scope PASS report cannot stand in for the scoped record, and a scoped record cannot ride the full lane
+    rel = {"gate": "greenjobs_release_scope", "sha": SHA, "verdict": "PASS"}
+    assert not rsg.judge(rel, maint([]), SHA, 0, lane="scoped")[0]
+    assert not rsg.judge(rel, maint([]), SHA, 0, scoped=rec, scoped_plan=pl)[0]
+    assert rsg.judge(rel, maint([]), SHA, 0) == (True, [])
+
+
+def test_cli_judge_scoped_exit_codes(tmp_path, capsys):
+    rec, pl = scoped_inputs()
+    (tmp_path / "r.json").write_text(json.dumps(rec))
+    (tmp_path / "p.json").write_text(json.dumps(pl))
+    (tmp_path / "m.json").write_text(json.dumps(maint(NOT_RUN_OUTSIDE)))
+    args = [
+        "judge",
+        "--lane",
+        "scoped",
+        "--sha",
+        SHA,
+        "--scoped-plan",
+        str(tmp_path / "p.json"),
+        "--maintenance",
+        str(tmp_path / "m.json"),
+        "--maintenance-rc",
+        "1",
+    ]
+    assert rsg._cli(args + ["--scoped", str(tmp_path / "r.json")]) == 0
+    out = capsys.readouterr().out
+    assert "[NOT RUN, scoped lane, not passed] 4 case(s)" in out and "J5-NEG-003" in out
+    assert rsg._cli(args + ["--scoped", str(tmp_path / "absent.json")]) == 1
+    assert (
+        rsg._cli(["judge", "--sha", SHA, "--maintenance", str(tmp_path / "m.json")])
+        == 2
+    )
+
+
+# ---------------------------------------------------------------- the case filter (matrix_run --ids per needs group)
+def test_the_lane_asks_the_matrix_for_only_the_required_ids_of_each_group():
+    import matrix_run
+
+    reg = {c["id"]: c for c in CASES["cases"]}
+    pl = plan()
+    assert set(pl["by_needs"]) <= set(g.NEEDS_ORDER)
+    for needs, ids in pl["by_needs"].items():
+        assert ids and all(
+            reg[i]["needs"] == needs and reg[i]["phase"] == "pre_deploy" for i in ids
+        )
+        # what `matrix_run.py --needs <needs> --ids <ids>` selects: exactly these cases, nothing else
+        sel = [c["id"] for c in CASES["cases"] if c["id"] in set(ids)]
+        assert sorted(sel) == sorted(ids)
+    assert "--ids" in Path(matrix_run.__file__).read_text(encoding="utf-8")
+    assert sorted(i for v in pl["by_needs"].values() for i in v) == pl["required_cases"]
+
+
+# ---------------------------------------------------------------- workflow text: the full lane is untouched
+WF = ROOT / ".github/workflows"
+BEGIN, END = "# scoped-lane begin", "# scoped-lane end"
+UNGUARDED_OK = (
+    "LANE=\"${{ github.event_name == 'workflow_dispatch' && inputs.lane || 'full' }}\"",
+    "IG=_gate/execution/gtm_client_workflows/greenjobs_redesign/release_impact_gate.py",
+    "LANE: ${{ inputs.lane }}",
+    "BASE: ${{ inputs.baseline_sha }}",
+    "fi",
+    '[ -n "${SCOPED_RECORD:-}" ] && extra+=(--scoped-record "$SCOPED_RECORD" --scoped-plan "$SCOPED_PLAN")',
+)
+
+
+def split(name):
+    """(lines outside the scoped blocks, [block lines])"""
+    outside, blocks, cur = [], [], None
+    for ln in (WF / name).read_text(encoding="utf-8").splitlines():
+        t = ln.strip()
+        if t == BEGIN:
+            assert cur is None, "nested scoped-lane block"
+            cur = []
+        elif t == END:
+            assert cur is not None, "scoped-lane end without begin"
+            blocks.append(cur)
+            cur = None
+        elif cur is not None:
+            cur.append(t)
+        else:
+            outside.append(ln)
+    assert cur is None, "unterminated scoped-lane block"
+    return outside, blocks
+
+
+def test_every_scoped_line_sits_in_a_marked_guarded_block():
+    for name, n_blocks in (
+        ("greenjobs_cd_staging.yml", 5),
+        ("greenjobs_promote.yml", 4),
+    ):
+        outside, blocks = split(name)
+        assert len(blocks) == n_blocks, name
+        hits = [
+            ln
+            for ln in outside
+            if not ln.strip().startswith("#")
+                and re.search(r"(?<!release-)\bscoped\b|SCOPED_|\$LANE|SPLAN|SREC|\$IG\b|release_impact_gate", ln)
+        ]
+        assert hits == ["        options: [full, presentation, scoped]"], (name, hits)
+        for b in blocks:
+            code = [x for x in b if x and not x.startswith("#")]
+            guarded = code[0] == 'if [ "$LANE" = scoped ]; then' or any(
+                "inputs.lane == 'scoped'" in x for x in code
+            )
+            assert guarded or all(x in UNGUARDED_OK for x in code), (name, code[:2])
+
+
+def test_the_full_and_presentation_lanes_keep_their_steps():
+    outside, _ = split("greenjobs_cd_staging.yml")
+    text = "\n".join(outside)
+    for needle in (
+        "for needs in live_ro ci live_write staging_write live_signin; do",
+        "live_signin) release_scope_run; stage_sessions; extra=(--session-final) ;;",
+        'python "$M" --env "$STAGE_ENV" --needs "$needs" --run-id "$RUN_ID" --out "$LEDGER/matrix_$needs" "${extra[@]}" \\',
+        'python "$GJ/release_count_gate.py" build-evidence --sha "$SHA" --env "$STAGE_ENV" --run-id "$RUN_ID" \\',
+        'python "$GJ/release_count_gate.py" check-evidence --mode maintenance --evidence "$LEDGER/staging_evidence.json" \\',
+        'python "$GJ/trusted_ci.py" verify --dir .tmp/trusted_ci --repo "$GITHUB_REPOSITORY" --app-sha "$SHA" \\',
+        'python "$RSG" judge --sha "$SHA" --release "$LEDGER/gate/release_scope_gate_${SHA:0:12}.json" \\',
+        'presentation_lane_guard.py check --repo . --baseline "$BASE" --sha "$CAND"',
+        "inputs.lane == 'presentation'",
+    ):
+        assert text.count(needle) >= 1, needle
+    # the scoped path keeps the same maintenance evidence check and trusted-CI verdict: it ends after them
+    full = (WF / "greenjobs_cd_staging.yml").read_text(encoding="utf-8")
+    assert (
+        full.index("check-evidence --mode maintenance")
+        < full.index("judge --lane scoped")
+        < full.index('python "$RSG" judge --sha "$SHA" --release')
+    )
+    pro_out, _ = split("greenjobs_promote.yml")
+    ptext = "\n".join(pro_out)
+    for needle in (
+        'rel="staging_evidence/gate/release_scope_gate_${SHA:0:12}.json"',
+        "verify-promotable --record staging_ledger/deploy_record.json",
+        "'.tooling_sha == $t' staging_evidence/staging_evidence.json",
+        '--run-prefix "$STAGING_RUN_PREFIX" --release-scope-report "$REL_SCOPE_REPORT" \\',
+        "phase-ids --phase production_only",
+    ):
+        assert ptext.count(needle) == 1, needle
+    pro = (WF / "greenjobs_promote.yml").read_text(encoding="utf-8")
+    # in promote, the scoped branch sits after the maintenance check and before the provenance checks both lanes share
+    assert (
+        pro.index("check-evidence --mode maintenance")
+        < pro.index("judge --lane scoped")
+        < pro.index("'.tooling_sha == $t' staging_evidence/staging_evidence.json")
+    )
+
+
+# ---------------------------------------------------------------- shared apply budget (smoke full spends it first)
+def test_a_required_case_that_posts_to_apply_refuses_the_lane():
+    hot = g.apply_posting_cases()
+    assert "J5-NEG-003" in hot and hot.isdisjoint(EXPECTED)
+    assert not {"J1-LIST-001", "J1-LIST-002"} & set(EXPECTED)
+    imap = json.loads(json.dumps(IMAP))
+    imap["features"]["erase"]["cases"] = ["J3-PROFILE-002", "J5-NEG-003"]
+    pl = g.plan([P + "platform_worker/src/accounts/erase.js"], imap, CASES)
+    assert not pl["ok"]
+    assert [r for r in pl["refusals"] if r.startswith("[apply-limit]")] and "J5-NEG-003" in pl["refusals"][0]
+    # the erase release itself posts no application, so it fits
+    assert not any(r.startswith("[apply-limit]") for r in plan()["refusals"])
+
+
+def test_apply_detection_follows_helpers_and_late_registrations(tmp_path):
+    src = tmp_path / "r.py"
+    src.write_text(
+        "def _apply(c): pass\ndef helper(c): return _apply(c)\ndef a(c): helper(c)\ndef b(c): pass\n"
+        "def d(c): _apply(c)\nRUN = {'X-1': a, 'X-2': b}\nRUN['X-3'] = d\n"
+    )
+    assert g.apply_posting_cases(src) == {"X-1", "X-3"}

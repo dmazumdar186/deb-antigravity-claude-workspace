@@ -1,0 +1,67 @@
+{
+ "version": "2026-12-22.1",
+ "note": "path glob -> feature -> case ids. A changed file matching no glob requires ALL cases. Globs use fnmatch on repo-relative paths. Scoped lane (operator 22 Dec 2026, release_impact_gate.py plan/scoped): an unmapped file REFUSES the lane; only the mapped cases run and all of them must PASS.",
+ "features": {
+  "presentation": {
+   "globs": [
+    "deliverables/greenjobs_redesign_2026-09-22/*",
+    "execution/gtm_client_workflows/greenjobs_redesign/site/*",
+    "execution/gtm_client_workflows/greenjobs_redesign/build_site.py",
+    "execution/gtm_client_workflows/greenjobs_redesign/templates/*",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/pages.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js"
+   ],
+   "cases": [
+    "J0-HOME-001",
+    "J0-JOBS-001"
+   ]
+  },
+  "docs_and_tests": {
+   "globs": [
+    "tests/*",
+    "docs/*",
+    "directives/*",
+    "*.md"
+   ],
+   "cases": [],
+   "comment": "Not deployed. tests/* includes tests/greenjobs_matrix/cases.json (the registry; the lane runs the pinned copy from main)."
+  },
+  "erase": {
+   "comment": "Account deletion / erasure (GRE-11). J3-PROFILE-002 is the only matrix runner that deletes an account (candidate self-delete through accounts/routes.js deleteAccount, then asserts sign-in is refused and the data is gone). No matrix case calls the staff route POST /api/admin/candidates/erase (accounts/erase.js): it is covered by the staging smoke probes erase_refused_unauthenticated / erase_refused_service_token and by tests/greenjobs_redesign/platform/staff_erase.test.mjs in trusted CI, which every lane keeps.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/erase.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/routes.js"
+   ],
+   "cases": [
+    "J3-PROFILE-002"
+   ],
+   "signin": "In-case, no extra case id: J3-PROFILE-002 signs in matrix-candidate-del-<site>@example.com through the staging smoke-link hook, 3 link requests per address per run (sign-in, second link, refused link after delete), on ie and uk.",
+   "trusted_ci_tests": [
+    "tests/greenjobs_redesign/platform/staff_erase.test.mjs",
+    "tests/greenjobs_redesign/smoke/test_erase_route_guard.py"
+   ],
+   "trusted_ci_tests_note": "Informational: the staff erase route has no matrix case; these run in trusted CI, whose green verdict for the exact sha every lane still requires. The scoped gate does not check them by name."
+  },
+  "worker_router_and_config": {
+   "comment": "index.js is the router and wrangler.toml the routes / vars: a change can affect any route, so the scoped set is search / open a job on both boards (J3-SEARCH-001, -003), the refusal of non-staff and of the service token on every /api/admin route (J1-PERM-003, -004: the admin router the erase route joins) and the static STAFF_EMAILS == Access policy check. The rate-limit load cases (J5-NEG-006, J6-PERF-002, J1-LIST-003) are left out on purpose: they exhaust the shared apply / list limits and test the limiter, not routing.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/index.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler.toml"
+   ],
+   "cases": [
+    "J3-SEARCH-001",
+    "J3-SEARCH-003",
+    "J1-PERM-003",
+    "J1-PERM-004",
+    "J1-SIGNIN-013"
+   ]
+  },
+  "deploy_tooling": {
+   "comment": "[] because no matrix case runs the payload copy of these files: a release executes the PINNED tooling from main (_gate), never the candidate's deploy/. They are covered by checks every lane keeps unchanged: tooling integrity + provenance (verify job), trusted-CI (tests/greenjobs_redesign/smoke/test_release*.py, test_smoke_client.py, test_staging_gj.py), the staging deploy + smoke of this run, and the maintenance gate's provenance / smoke / ci classes.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/deploy/*"
+   ],
+   "cases": []
+  }
+ }
+}

@@ -610,12 +610,85 @@ def run(
     }
 
 
+SCOPED_CASE_PROBLEM = re.compile(
+    r"\[failed\] ([A-Za-z0-9][\w.-]*) required: (?:NOT_RUN|NOT-BUILT|EXPECTED-FAIL)(?: \(baseline safety case\))?"
+)
+SCOPED_PROTECTION = re.compile(r"\[protection\] ([A-Za-z0-9][\w.-]*) protection missing or not PASS: (\[.*\])")
+SCOPED_PROT_ITEM = re.compile(r"staging case ([A-Za-z0-9][\w.-]*)=(?:NOT_RUN|NOT-BUILT|EXPECTED-FAIL|None)")
+
+
+def _impact_gate():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("release_impact_gate", HERE / "release_impact_gate.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def scoped_not_run(p, required: set[str]) -> str | None:
+    """Scoped lane (operator 22 Dec 2026): the case id when maintenance problem `p` only says that a case OUTSIDE the
+    release's required set was not judged PASS (it did not run), else None. A required case never matches; nor does a
+    protection that fails for any reason but its staging case not having run. Printed NOT RUN, never PASS."""
+    if not isinstance(p, str):
+        return None
+    m = SCOPED_CASE_PROBLEM.fullmatch(p)
+    if m:
+        return m.group(1) if m.group(1) not in required else None
+    m = SCOPED_PROTECTION.fullmatch(p)
+    if not m or m.group(1) in required:
+        return None
+    try:
+        import ast
+
+        items = ast.literal_eval(m.group(2))
+    except (ValueError, SyntaxError):
+        return None
+    for it in items:
+        im = SCOPED_PROT_ITEM.fullmatch(str(it))
+        if not im or im.group(1) in required:
+            return None
+    return m.group(1) if items else None
+
+
+def scoped_problems(scoped, plan, sha: str) -> tuple[list[str], set[str]]:
+    """(why the scoped record cannot vouch for sha, its required ids). `plan` is the required set recomputed by the
+    caller from baseline..sha with the pinned tooling; the record's own file list is never trusted over it."""
+    try:
+        why = _impact_gate().verify_scoped_record(scoped, sha)
+    except Exception as e:  # noqa: BLE001 - fail closed on any judge fault
+        return [f"scoped judge unavailable: {type(e).__name__}: {e}"], set()
+    if not isinstance(plan, dict) or plan.get("gate") != "greenjobs_release_impact_plan" or not plan.get("ok"):
+        why.append("no accepted scoped plan recomputed from baseline..sha with the pinned tooling")
+    elif isinstance(scoped, dict):
+        if sorted(plan.get("files") or []) != sorted(scoped.get("files") or []):
+            why.append("record file list differs from the change set recomputed from baseline..sha")
+        if sorted(plan.get("required_cases") or []) != sorted(scoped.get("required_cases") or []):
+            why.append(f"record required set differs from the recomputed {plan.get('required_cases')}")
+    req = set(scoped.get("required_cases") or []) if isinstance(scoped, dict) and not why else set()
+    return why, req
+
+
 def judge(
-    release: dict, maintenance: dict, sha: str, gate_rc: int | None = None
+    release: dict, maintenance: dict, sha: str, gate_rc: int | None = None, scoped=None, scoped_plan=None,
+    lane: str = "full",
 ) -> tuple[bool, list[str]]:
-    """Blocking verdict: release-scope PASS for this sha AND no non-acceptance class in the maintenance report."""
+    """Blocking verdict: release-scope PASS for this sha AND no non-acceptance class in the maintenance report.
+
+    lane "scoped": the scoped release-impact record (PASS, this sha, required set equal to the recomputed plan)
+    replaces the release-scope report, and a maintenance problem that only says a case outside the required set did
+    not run is not blocking. Every other class blocks exactly as in the full lane; a missing / failed / other-sha
+    record blocks."""
     why = []
-    if (
+    required: set[str] = set()
+    if lane == "scoped":
+        sw, required = scoped_problems(scoped, scoped_plan, sha)
+        why += [f"[scoped] {w}" for w in sw]
+    elif lane != "full" or scoped is not None or scoped_plan is not None:
+        why.append(f"[scoped] lane {lane!r} with a scoped record: refused")
+    if lane == "scoped":
+        pass
+    elif (
         not isinstance(release, dict)
         or release.get("gate") != "greenjobs_release_scope"
     ):
@@ -657,6 +730,8 @@ def judge(
         for p in problems:
             if is_acceptance_problem(p) or deferred_case(p, sha):
                 continue
+            if lane == "scoped" and not why and scoped_not_run(p, required):
+                continue
             p = str(p)
             cls = p[1 : p.index("]")] if p.startswith("[") and "]" in p else "unknown"
             why.append(f"[maintenance:{cls}] {p.split('] ', 1)[-1]}")
@@ -676,7 +751,10 @@ def _cli(argv=None) -> int:
         help="console_pages JSON of a production run ({path: [errors]})",
     )
     j = sub.add_parser("judge")
-    j.add_argument("--release", required=True)
+    j.add_argument("--release", default=None)
+    j.add_argument("--lane", choices=["full", "scoped"], default="full")
+    j.add_argument("--scoped", help="scoped lane: the release-impact record of this sha (replaces --release)")
+    j.add_argument("--scoped-plan", help="scoped lane: the plan recomputed from baseline..sha with the pinned tooling")
     j.add_argument("--maintenance", required=True)
     j.add_argument("--sha", required=True)
     j.add_argument(
@@ -697,12 +775,28 @@ def _cli(argv=None) -> int:
             except (OSError, ValueError):
                 return None
 
+        if a.lane == "full" and not a.release:
+            print("--release is required", file=sys.stderr)
+            return 2
+        sc = (load(a.scoped) if a.scoped else None, load(a.scoped_plan) if a.scoped_plan else None)
         ok, why = judge(
-            load(a.release), load(a.maintenance), a.sha, a.maintenance_rc
+            load(a.release) if a.release else None,
+            load(a.maintenance),
+            a.sha,
+            a.maintenance_rc,
+            scoped=sc[0],
+            scoped_plan=sc[1],
+            lane=a.lane,
         )
         for w in why:
             print(f"::error::{w}")
-        rel = load(a.release)
+        if a.lane == "scoped" and ok:
+            req = set(sc[0]["required_cases"])
+            mm = load(a.maintenance)
+            skipped = sorted({c for c in (scoped_not_run(p, req) for p in mm.get("problems") or []) if c})
+            print(f"::warning::[NOT RUN, scoped lane, not passed] {len(skipped)} case(s) outside the required set: {skipped}")
+            print(f"scoped lane: required and PASS {sorted(req)}")
+        rel = load(a.release) if a.release else None
         for x in (rel or {}).get("exceptions", []) if isinstance(rel, dict) else []:
             print(f"::warning::[EXCEPTED, not run] {x.get('check')}: {x.get('detail')}")
         mnt = load(a.maintenance)
