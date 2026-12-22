@@ -333,3 +333,24 @@ for (const [label, key] of [['unset', undefined], ['shorter than 32 characters',
     assert.equal(dump(w), before);
   });
 }
+
+// Cloudflare D1 refuses a compound SELECT with more than 5 terms; local SQLite allows 500, so only a source
+// check catches it before production (22 Dec 2026: the 6-term sites query answered 500 on live D1).
+test('erase: no SQL statement in the Worker source has more than 5 compound SELECT terms (D1 limit)', async () => {
+  const { readdirSync, readFileSync, statSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const root = new URL('../../../execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/', import.meta.url).pathname;
+  const files = [];
+  const walk = (d) => { for (const n of readdirSync(d)) { const p = join(d, n); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith('.js')) files.push(p); } };
+  walk(root);
+  assert.ok(files.length > 10, `Worker source not found under ${root}`);
+  const over = [];
+  for (const f of files) {
+    const src = readFileSync(f, 'utf8');
+    for (const m of src.matchAll(/`[^`]*`|"[^"\n]*"|'[^'\n]*'/g)) {
+      const terms = (m[0].match(/\b(UNION|INTERSECT|EXCEPT)\b/g) || []).length + 1;
+      if (terms > 5) over.push(`${f.slice(root.length)}:${src.slice(0, m.index).split('\n').length} (${terms} terms)`);
+    }
+  }
+  assert.deepEqual(over, []);
+});
