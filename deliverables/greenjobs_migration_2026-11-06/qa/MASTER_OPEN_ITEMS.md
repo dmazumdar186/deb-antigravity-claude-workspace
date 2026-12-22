@@ -1,3 +1,12 @@
+## ERASE RELEASE 3e14b529 — STAGING FAILURE AND OPERATOR DECISION, 22 DEC 2026 (resume point; read first on any reset)
+
+1. Candidate: 3e14b529914f332073870449295acf7aa32cbe7b (head of release/2026-12-21-gre11-erase; live production 0257fcc4 is its ancestor). Never stage b45d5205.
+2. cd-staging run 51011098404 on this sha: FAILED, judge FAIL with 12 blocking items. Checked from the job log on 22 Dec.
+3. Causes: (a) staff_200 / nonstaff_403 BLOCKED, 2 items: the release-scope gate ran after the live sign-in runner had used the single-use sessions; fix in PR #132. (b) 6 operator-deferred cases still open (J1-SIGNIN-007 FAIL; J1-COMPANY-004, J1-ACCOUNTS-003/004/005/006 NOT-BUILT): the 20 Dec exception covered 0257fcc4 only. (c) 5 cases (J2-APPS-001, J2-ISOLATION-001/002, J6-SANITY-001, J2-SIGNIN-003) hit the 6-per-day sign-in link cap; clears after 14:20 CET on 22 Dec.
+4. Operator decision, 22 Dec: "Extend exception". Implemented as DEFERRED_ERASE_SHA / DEFERRED_ERASE_CASES in release_scope_gate.py: this sha only, these 6 ids only, each only in the status above; printed EXCEPTED, never PASS. The other 4 cases of the first exception block on this sha.
+5. Still open after this release: J1-SIGNIN-007 (staff sign-out leaves the session accepted) as its own release; the 5 never-built cases; J6-SMOKE-001 failed on ie and uk in run 51011098404, cause not yet found.
+6. Next: merge PR #132 and the exception PR, then one staging run on 3e14b529 after 14:20 CET (one attempt today because of the cap), then promote, post-prod checks, the two candidate removals.
+
 ## ZERO-CREDIT CLEAN-UP FIX — OPERATOR DIRECTIVE 2, 18 DEC 2026 (resume point; read first on any reset)
 
 Directive (operator, 18 Dec, verbatim essentials): build the zero-credit cleanup safety fix on an isolated branch from main; open a draft PR for independent review. Fail closed before the zero-credit POST without a complete baseline and verified 0 credits; reliable pagination; close only verified synthetic jobs of this run/case with read-back; keep entitlement restore, exact 409/no_job_credits and J5-NEG-005; IE+UK regression tests incl. failed baseline, pagination failures, ambiguous ids, unrelated jobs, multiple unexpected creations, failed closure verification, failed entitlement restore; prove old FAIL / new PASS; run the CI suite; reconcile the auth proposal against run 50313859244. Do NOT merge, dispatch staging, enable staff sessions, add credentials, weaken assertions, change release gates or touch production. X=08ee303a and P=eb48fbc3 unchanged.
