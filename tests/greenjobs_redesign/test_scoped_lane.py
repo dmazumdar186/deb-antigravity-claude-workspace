@@ -113,8 +113,10 @@ def test_a_worker_src_change_with_no_case_and_an_empty_diff_refuse():
     pl = g.plan([P + "platform_worker/src/accounts/erase.js"], imap, CASES)
     assert not pl["ok"] and any(r.startswith("[empty]") for r in pl["refusals"])
     assert not plan([])["ok"]
-    # docs / tooling only: nothing to run is accepted (the unchanged integrity checks cover it), not a refusal
-    assert plan(["docs/x.md", P + "deploy/smoke.py"])["ok"]
+    # docs / tooling only (audit round 1): an empty required set refuses, whatever the files are
+    pl = plan(["docs/x.md", P + "deploy/smoke.py"])
+    assert not pl["ok"] and any(r.startswith("[empty]") for r in pl["refusals"])
+    assert not plan([P + "deploy/pages_proxy/worker.js"])["ok"]
 
 
 def test_a_required_id_missing_from_the_registry_refuses():
@@ -192,11 +194,25 @@ NOT_RUN_OUTSIDE = [
     "[protection] J7-PROD-001 protection missing or not PASS: ['staging case J1-LIST-002=NOT_RUN']",
     "[failed] J2-APPS-001 NOT_RUN and not COVERED_BY_TEST: ['x']",
 ]
+# what release_count_gate really emits for a row absent from a subset matrix (audit round 1): str(None)
+ABSENT_ROW_OUTSIDE = [
+    "[protection] J1-SIGNIN-006 protection missing or not PASS: ['staging case J1-SIGNIN-011=None', 'staging case J1-PERM-002=None']",
+]
 
 
 def scoped_inputs():
     pl = plan()
     return g.scoped_judge(pl, matrices(pl), SHA, BASE), pl
+
+
+def test_a_protection_row_absent_from_the_subset_matrix_does_not_block_but_a_required_one_does():
+    rec, pl = scoped_inputs()
+    assert rsg.judge(
+        None, maint(NOT_RUN_OUTSIDE + ABSENT_ROW_OUTSIDE), SHA, 1, scoped=rec, scoped_plan=pl, lane="scoped"
+    ) == (True, [])
+    inside = ["[protection] J7-PROD-001 protection missing or not PASS: ['staging case J3-PROFILE-002=None']"]
+    ok, why = rsg.judge(None, maint(inside), SHA, 1, scoped=rec, scoped_plan=pl, lane="scoped")
+    assert not ok and why
 
 
 def test_judge_passes_a_scoped_release_and_never_counts_unrun_cases_as_blocking():

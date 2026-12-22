@@ -614,7 +614,7 @@ SCOPED_CASE_PROBLEM = re.compile(
     r"\[failed\] ([A-Za-z0-9][\w.-]*) required: (?:NOT_RUN|NOT-BUILT|EXPECTED-FAIL)(?: \(baseline safety case\))?"
 )
 SCOPED_PROTECTION = re.compile(r"\[protection\] ([A-Za-z0-9][\w.-]*) protection missing or not PASS: (\[.*\])")
-SCOPED_PROT_ITEM = re.compile(r"staging case ([A-Za-z0-9][\w.-]*)=(?:NOT_RUN|NOT-BUILT|EXPECTED-FAIL)")
+SCOPED_PROT_ITEM = re.compile(r"staging case ([A-Za-z0-9][\w.-]*)=(?:NOT_RUN|NOT-BUILT|EXPECTED-FAIL|None)")
 
 
 def _impact_gate():

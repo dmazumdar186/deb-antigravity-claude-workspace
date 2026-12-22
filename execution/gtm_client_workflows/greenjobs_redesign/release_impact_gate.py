@@ -154,8 +154,8 @@ def plan(changed: list[str], imap: dict, cases_doc: dict, apply_cases: set[str] 
             req |= set(imap["features"][f]["cases"])
     if not changed:
         refusals.append("[empty] empty diff: nothing to release")
-    if not req and any(p.startswith(WORKER_SRC) for p in changed):
-        refusals.append("[empty] the change touches platform_worker/src but requires no case")
+    if changed and not req:
+        refusals.append("[empty] the change requires no case: a scoped run with nothing to run proves nothing")
     try:
         hot = apply_posting_cases() if apply_cases is None else set(apply_cases)
     except (OSError, SyntaxError) as e:
