@@ -295,6 +295,16 @@ def test_plural_and_snapshot():
     check(build_site.median_salary([{"sal_min": 50000, "sal_max": 60000, "period": "year", "cur": "EUR"}, {"sal_min": 40000, "sal_max": None, "period": "year", "cur": "EUR"}, {"sal_min": None, "sal_max": None}], "€") == "€47.5k", "median_salary: midpoint median formatted like lib.js")
 
 
+def test_release_e_test_employer_is_not_public():
+    """Release E: one shared rule (platform_worker/src/test_employers.json) hides test companies from the static strip."""
+    check(build_site.is_test_employer("ZZ Test GreenJobs QA") and build_site.is_test_employer("  test please ignore B5") and build_site.is_test_employer("[Test data] Seed Co"), "is_test_employer: the three staff test prefixes match, any case")
+    check(not build_site.is_test_employer("Test Valley Council") and not build_site.is_test_employer("Zeta Wind Ltd") and not build_site.is_test_employer(None), "is_test_employer: narrow, a real name starting with 'Test' stays public")
+    names = ["A", "B", "C", "D", "E", "F", "ZZ Test GreenJobs QA"]
+    emps = [{"name": n, "url": "", "logo": "", "lw": 0, "lh": 0} for n in names]
+    strip = build_site.employers_strip({"site": "x.ie", "employers": emps, "jobs": [{"employer": n} for n in names]}, "../", cap=None)
+    check("ZZ Test" not in strip["html"] and "<span>A</span>" in strip["html"], "employers_strip: a test company is never in the strip; real ones stay")
+
+
 def test_employers_strip_is_honest():
     emps = [{"name": n, "url": "", "logo": "", "lw": 0, "lh": 0} for n in ["A", "B", "C", "D", "E", "F", "G", "Pad1", "Pad2"]]
     mk = lambda names: {"site": "x.ie", "employers": emps, "jobs": [{"employer": n} for n in names]}  # noqa: E731

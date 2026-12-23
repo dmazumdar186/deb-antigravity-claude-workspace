@@ -1,0 +1,4 @@
+{
+  "_comment": "Release E: the one definition of a test / internal company, read by the Worker (render/lib.js) and build_site.py. Case-insensitive, matched at the start of the employer name. Syntax must be valid in both JavaScript and Python.",
+  "name_prefix_re": "^\\s*(?:zz[\\s_-]*test\\b|test[\\s,:_-]*please[\\s_-]*ignore\\b|\\[test data\\])"
+}

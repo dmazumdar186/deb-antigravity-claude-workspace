@@ -5,6 +5,16 @@
 // as stored facets (job_facets, set at write time from taxonomy.json).
 
 import TAXONOMY from '../taxonomy.json' with { type: 'json' };
+import TEST_EMPLOYERS from '../test_employers.json' with { type: 'json' };
+
+/**
+ * Release E: a test / internal company never shows in a public tile, company list, link or company page. There is no
+ * test column on employers, so the marker is the name staff give such records: it starts with "ZZ Test",
+ * "TEST please ignore" or "[Test data]" (staging_seed.TEST_PREFIX), any case. Deliberately narrow: "Test Valley
+ * Council" stays listed. One definition (test_employers.json), shared with build_site.py.
+ */
+export const TEST_EMPLOYER_RE = new RegExp(TEST_EMPLOYERS.name_prefix_re, 'i');
+export const isTestEmployer = (name) => TEST_EMPLOYER_RE.test(String(name ?? ''));
 import { NATIONS } from '../site_assets.gen.js';
 import { displayLocations } from '../util.js';
 

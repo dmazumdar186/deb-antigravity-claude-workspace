@@ -63,3 +63,21 @@ test('Release E: liveEmployers drops test names from both lists', async () => {
   assert.deepEqual(hiring.map((e) => e.name), ['Zeta Wind Ltd']);
   assert.deepEqual(waiting.map((e) => e.name), ['Tidal Power Ltd']);
 });
+
+test('Release E: a test company has no public company page and no company link on its job page; a real one keeps both', async () => {
+  const w = await world();
+  const slugify = (s) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join('-');
+  const realId = seedJob(w, { site: 'ie', employer: 'Zeta Wind Ltd' });
+  const testId = seedJob(w, { site: 'ie', employer: 'ZZ Test GreenJobs QA' });
+  const num = (id) => id.split(':').pop();
+
+  assert.equal((await w.fetch(new Request(`${IE}/ie/employers/${slugify('Zeta Wind Ltd')}/`))).status, 200, 'the real company page is served');
+  assert.equal((await w.fetch(new Request(`${IE}/ie/employers/${slugify('ZZ Test GreenJobs QA')}/`))).status, 404, 'the test company page is a 404');
+
+  const realJob = await w.fetch(new Request(`${IE}/ie/jobs/${num(realId)}/`));
+  assert.equal(realJob.status, 200);
+  assert.match(await realJob.text(), /href="\/ie\/employers\/zeta-wind-ltd\/"/, 'a real company is linked from its job page');
+  const testJob = await w.fetch(new Request(`${IE}/ie/jobs/${num(testId)}/`));
+  assert.equal(testJob.status, 200, 'the job page itself still renders (no missing-name error)');
+  assert.doesNotMatch(await testJob.text(), /href="\/ie\/employers\/zz-test/, 'no link to a test company page');
+});

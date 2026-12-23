@@ -81,6 +81,13 @@ EDITIONS = {
 # platform Worker, the staff console and the import classifier (2026-11-20):
 # platform_worker/src/taxonomy.json. Edit that file, never a copy here.
 TAXONOMY_PATH = Path(__file__).resolve().parent / "platform_worker" / "src" / "taxonomy.json"
+# Release E: the one definition of a test / internal company (name prefix), shared with the Worker (render/lib.js).
+TEST_EMPLOYER_RE = re.compile(json.loads((TAXONOMY_PATH.parent / "test_employers.json").read_text(encoding="utf-8"))["name_prefix_re"], re.I)
+
+
+def is_test_employer(name: Any) -> bool:
+    """A test / internal company: never in a public strip, list, link or company page."""
+    return bool(TEST_EMPLOYER_RE.search(str(name or "")))
 FROZEN_TAXONOMY: dict[str, Any] = json.loads(TAXONOMY_PATH.read_text(encoding="utf-8"))
 TAXONOMY: list[tuple[str, str, bool, list[str]]] = [(s["name"], s["color"], bool(s["dark"]), list(s["keywords"])) for s in FROZEN_TAXONOMY["sectors"]]
 BUILT_ENV = "Built environment & energy efficiency"
@@ -2540,7 +2547,7 @@ def employers_strip(data: dict[str, Any], root: str, cap: int | None = 12) -> di
     page passes None so every live employer is listed. Returns html/title/sub;
     html is '' when empty."""
     live_names = {j["employer"] for j in data["jobs"]}
-    live = sorted((e for e in data["employers"] if e["name"] in live_names), key=lambda e: (not e["logo"], e["name"]))
+    live = sorted((e for e in data["employers"] if e["name"] in live_names and not is_test_employer(e["name"])), key=lambda e: (not e["logo"], e["name"]))
     if len(live) >= 6:
         mode, items = "hiring", live[:cap] if cap else live
         title, sub = "Employers hiring now", f"Organisations with live roles on {esc(data['site'])} this week."
@@ -3889,7 +3896,7 @@ def build_edition(
         # the employer's company page (written below for every employer with a live role; the Worker serves the same
         # slug, pages.js employerLink()); a slug the Worker route refuses (> 120 chars) stays plain text
         eslug = slugify(j["employer"])
-        employer_link = f'<a href="../../employers/{esc(eslug)}/index.html">{esc(j["employer"])}</a>' if len(eslug) <= 120 else esc(j["employer"])
+        employer_link = f'<a href="../../employers/{esc(eslug)}/index.html">{esc(j["employer"])}</a>' if len(eslug) <= 120 and not is_test_employer(j["employer"]) else esc(j["employer"])
         jp = page("job", 3, "jobs", f"{j['title']} — {j['employer']} | GreenJobs {ed['short']}", (j["summary"] or j["title"])[:155],
                   {
                       "jsonld": job_jsonld(j, data), "vt_name": vt_name(j["id"]), "title": esc(no_break_dash(j["title"])), "employer": esc(j["employer"]), "employer_link": employer_link, "logo": logo_img(j, "../../../", "job__logo"), "sal_caveat": sal_caveat, "closed_chip": closed_chip,
@@ -4018,6 +4025,8 @@ def build_edition(
     for j in jobs:
         by_emp.setdefault(slugify(j["employer"]), []).append(j)
     for eslug, ejobs in sorted(by_emp.items()):
+        if any(is_test_employer(j["employer"]) for j in ejobs):
+            continue  # Release E: a test company has no public page (the Worker answers 404 too)
         rel = f"employers/{eslug}/index.html"
         write(rel, employer_profile_page(page, ejobs, profiles.get(name_norm(ejobs[0]["employer"]), ""), ed, today, len(jobs), rel))
 

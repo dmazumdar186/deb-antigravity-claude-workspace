@@ -8,7 +8,7 @@ import { bannerSlots } from './brand.js';
 import {
   CONTRACT_LABEL, LOC_LABEL, SAVE_ICON, TAXONOMY, UNVERIFIED_NOTE, UNVERIFIED_SOURCE, WORKPLACE_LABEL, ago, contractRow,
   FEATURED_TAG, currencyNote, dateLong, edition, esc, isClosed, jobJsonLdPayload, jsonEmbed, jsonLd, locBadge, logoImg, noBreakDash, qs,
-  roleCard, salaryLabel, salaryStats, salaryStrip, similarJobs, isUnverified, sepPair, levelOf,
+  roleCard, salaryLabel, salaryStats, salaryStrip, similarJobs, isUnverified, sepPair, levelOf, isTestEmployer,
 } from './lib.js';
 
 export const NAV = [['jobs/index.html', 'Jobs'], ['sectors/index.html', 'Sectors'], ['insights/index.html', 'Salary explorer'],
@@ -155,7 +155,7 @@ export function sourceLine(j, domain) {
  * with a live job); a slug that route refuses (> 120 chars) stays plain text. Mirrors build_site.py. */
 export function employerLink(site, name) {
   const slug = employerSlug(name);
-  return slug.length <= 120 ? `<a href="/${site}/employers/${esc(slug)}/">${esc(name)}</a>` : esc(name);
+  return slug.length <= 120 && !isTestEmployer(name) ? `<a href="/${site}/employers/${esc(slug)}/">${esc(name)}</a>` : esc(name);
 }
 
 /** One job page: the per-job loop body of build_edition(). */
