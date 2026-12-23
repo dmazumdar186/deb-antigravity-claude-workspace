@@ -33,6 +33,9 @@
     ],
     "release/2026-12-23-erase-fix": [
       "3588272d8fe67860871cca9a52780d7fba71c77a"
+    ],
+    "release/2026-12-23-visual-fixes": [
+      "f30826ae33223760ac43ed55b22ecbf1a1e8e187"
     ]
   }
 }
