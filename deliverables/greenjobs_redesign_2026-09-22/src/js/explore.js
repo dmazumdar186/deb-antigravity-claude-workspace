@@ -22,15 +22,15 @@
     var items = data.sectors.filter(function (s) { return s.n > 0; }).map(function (s) { return { key: s.name, label: s.name, short: SHORT[s.name] || s.name.split(/[,&]/)[0].trim(), v: s.n, color: s.color }; });
     var picked = '';
     /* Release D: the rows under the chart and the lede figure use the chart's counts (they were build-time only) */
-    var sl = $('.seclist'), ns = $('[data-nsec]');
-    if (sl) sl.innerHTML = items.slice().sort(function (x, y) { return y.v - x.v; }).map(function (it) { var k = G.esc(it.key); return '<a class="secrow" data-secrow="' + k + '" href="../jobs/index.html?sector=' + encodeURIComponent(it.key) + '"><span><i style="background:' + G.esc(it.color) + '"></i>' + k + '</span><b class="num">' + it.v + '</b></a>'; }).join('');
-    if (ns) ns.textContent = items.length;
+    var sl=$('.seclist'),ns=$('[data-nsec]');
+    if(sl)sl.innerHTML=items.slice().sort(function(x,y){return y.v-x.v}).map(function(i){var k=G.esc(i.key);return'<a class="secrow" data-secrow="'+k+'" href="../jobs/index.html?sector='+encodeURIComponent(i.key)+'"><span><i style="background:'+G.esc(i.color)+'"></i>'+k+'</span><b class="num">'+i.v+'</b></a>'}).join('');
+    if(ns)ns.textContent=items.length;
     var key = doc.createElement('ul'); key.className = 'tmkey'; key.setAttribute('aria-label', 'All sectors');
     var svg = C.treemap(items, { label: 'Live roles by sector', height: 460, onPick: function (it) {
       picked = picked === it.key ? '' : it.key;
-      Array.prototype.forEach.call(tm.querySelectorAll('.cell'), function (c) { c.classList.toggle('is-on', c.getAttribute('data-key') === picked); });
-      Array.prototype.forEach.call(key.querySelectorAll('button'), function (b) { b.classList.toggle('is-on', b.getAttribute('data-key') === picked); b.setAttribute('aria-pressed', b.getAttribute('data-key') === picked ? 'true' : 'false'); });
-      Array.prototype.forEach.call(doc.querySelectorAll('[data-secrow]'), function (r) { r.classList.toggle('is-dim', !!picked && r.getAttribute('data-secrow') !== picked); });
+      [].forEach.call(tm.querySelectorAll('.cell'), function(c){c.classList.toggle('is-on',c.getAttribute('data-key')===picked)});
+      [].forEach.call(key.querySelectorAll('button'), function(b){var on=b.getAttribute('data-key')===picked;b.classList.toggle('is-on',on);b.setAttribute('aria-pressed',on)});
+      [].forEach.call(doc.querySelectorAll('[data-secrow]'), function(r){r.classList.toggle('is-dim',!!picked&&r.getAttribute('data-secrow')!==picked)});
       var n = $('[data-tm-note]'); if (n) n.textContent = picked ? 'Showing ' + picked + '. Press it again to clear.' : 'Choose a block to highlight that sector in the list below.';
     } });
     put(tm, svg);

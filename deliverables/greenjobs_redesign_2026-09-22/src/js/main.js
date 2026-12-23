@@ -266,7 +266,7 @@
     /* Mobile sticky apply bar (<=700px): removed for closed roles, hidden while the page's own Apply is in view */
     var stk = $('.job__sticky'), own = $('a[data-apply]', aside);
     if (stk && !own) stk.parentNode.removeChild(stk);
-    else if (stk) { body.classList.add('has-sticky'); /* H26: a wrapped label makes the bar taller, so reserve its real height */ var fit = function () { $('main').style.paddingBottom = stk.offsetHeight ? stk.offsetHeight + 12 + 'px' : ''; }; fit(); if (window.ResizeObserver) new ResizeObserver(fit).observe(stk); if ('IntersectionObserver' in window) new IntersectionObserver(function (es) { stk.classList.toggle('is-off', es[0].isIntersecting); }).observe(own); }
+    else if (stk) { body.classList.add('has-sticky'); if ('IntersectionObserver' in window) new IntersectionObserver(function (es) { stk.classList.toggle('is-off', es[0].isIntersecting); }).observe(own); }
   }
 
   /* ------------------------------------------------ demo forms (never a fake success) */
