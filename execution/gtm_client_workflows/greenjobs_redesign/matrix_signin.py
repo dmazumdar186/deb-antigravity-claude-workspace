@@ -1926,6 +1926,37 @@ def ci_post_006(rec):
     payload_node_tests(rec, (H21, REQ4), T_STAFF_POST)
 
 
+RELE_EMP, RELE_SAN = "release_e_test_employers.test.mjs", "sanitise.test.mjs"
+T_E_TEST_COMPANIES = (
+    "Release E: a test company is in no public employer list (waiting or hiring); real companies stay",
+    "Release E: the test-company rule is narrow",
+    "Release E: liveEmployers drops test names from both lists",
+    "Release E: a test company has no public company page and no company link on its job page; a real one keeps both",
+)
+T_E_EDITOR = (
+    "GRE-5 B: a bold line written in the editor stays bold",
+    "GRE-5 B: an editor heading keeps its h3 and a short editor paragraph is not promoted to one",
+    "GRE-5 B: bold inside a paragraph is untouched, editor or imported",
+    "GRE-5 B: unmarked HTML (imports, editor-shaped or not) still gets the old clean-up exactly",
+    "GRE-5 B: rendering is idempotent (twice gives identical HTML)",
+    "GRE-5 B: editor box -> serialiseEditor -> edited Save (mark) -> render keeps bold lines and headings",
+    "GRE-5 B: imported descriptions render byte-identical to base c3b3ca84 (frozen golden)",
+    "GRE-5 B: the editor mark never counts towards the 20-character description minimum",
+)
+
+
+def ci_search_007(rec):
+    """Release E: test companies are hidden from the public lists and pages: render/lib.js (isTestEmployer),
+    test_employers.json (the prefixes) and routes/board.js (tiles, employer lists, company page)."""
+    payload_node_tests(rec, (RELE_EMP,), T_E_TEST_COMPANIES)
+
+
+def ci_post_007(rec):
+    """Release E: editor-written descriptions keep bold lines and headings (render/sanitise.js) and the editor
+    mark never counts towards the minimum length (validate.js)."""
+    payload_node_tests(rec, (RELE_SAN,), T_E_EDITOR)
+
+
 def ci_jobs_007(rec):
     """Employer posts and edits a job in several regions through routes/employer.js (createOwn / listOwn)."""
     payload_node_tests(rec, (H21, RELC_E2E), (T_EMPLOYER, T_E2E))
@@ -1983,6 +2014,8 @@ CI = {
     "J2-JOBS-007": ci_jobs_007,
     "J1-ACCOUNTS-009": ci_accounts_009,
     "J1-ACCOUNTS-010": ci_accounts_010,
+    "J3-SEARCH-007": ci_search_007,
+    "J1-POST-007": ci_post_007,
 }
 
 

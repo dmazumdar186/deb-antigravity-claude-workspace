@@ -152,6 +152,27 @@
     "execution/gtm_client_workflows/greenjobs_redesign/deploy/*"
    ],
    "cases": []
+  },
+  "release_e_test_companies_hidden": {
+   "comment": "render/lib.js (isTestEmployer, TEST_EMPLOYER_RE), test_employers.json (the name prefixes) and routes/board.js (test companies left out of job tiles, the employer lists and the public company page). J3-SEARCH-007 requires the release's own four test-company unit tests at the release sha.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/lib.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/board.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/test_employers.json"
+   ],
+   "cases": [
+    "J3-SEARCH-007"
+   ]
+  },
+  "release_e_editor_description": {
+   "comment": "render/sanitise.js (editor mark: bold lines and headings written in the editor are kept) and validate.js (the mark never counts towards the 20-character minimum). J1-POST-007 requires the release's own eight editor-description unit tests at the release sha.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/sanitise.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/validate.js"
+   ],
+   "cases": [
+    "J1-POST-007"
+   ]
   }
  }
 }

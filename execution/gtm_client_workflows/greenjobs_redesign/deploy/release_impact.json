@@ -225,7 +225,9 @@
     "J5-NEG-005",
     "J3-SEARCH-003",
     "J6-UX-001",
-    "J6-UX-002"
+    "J6-UX-002",
+    "J3-SEARCH-007",
+    "J1-POST-007"
    ],
    "tests": [
     "tests/greenjobs_redesign/platform/sanitise.test.mjs"
@@ -316,7 +318,8 @@
     "J4-NEG-001",
     "J4-NEG-003",
     "J5-NEG-002",
-    "J5-NEG-005"
+    "J5-NEG-005",
+    "J1-POST-007"
    ],
    "tests": [
     "tests/greenjobs_redesign/platform/validate.test.mjs",
@@ -419,6 +422,7 @@
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/facets.js",
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/oldplatform.js",
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/taxonomy.json",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/test_employers.json",
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/public.js",
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/board.js",
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/landing.js",
@@ -429,7 +433,8 @@
     "J3-SEARCH-003",
     "J3-SEARCH-005",
     "J3-SEARCH-006",
-    "J1-POST-006"
+    "J1-POST-006",
+    "J3-SEARCH-007"
    ],
    "tests": [
     "tests/greenjobs_redesign/platform/live_consistency.test.mjs",
