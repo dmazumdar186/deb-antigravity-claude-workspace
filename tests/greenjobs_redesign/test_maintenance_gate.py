@@ -1204,6 +1204,34 @@ def test_real_release_impact():
     assert "legacy_domain_redirects" in imp["capabilities"] and imp["verdict"] == "FAIL"
 
 
+# Release C (staging run 51329847231): three changed files had no entry in this policy, so the maintenance gate
+# reported an [impact] problem that the scoped pre-dispatch proofs (which read the other map) had not seen.
+REL_C_BASE, REL_C_SHA = "e9533862a25feee3e4e10f7de7f9d6d8a94d376b", "bff7ad24b2913f9ba367713573802012c8bcb544"
+G = "execution/gtm_client_workflows/greenjobs_redesign/"
+
+
+def test_release_c_files_have_policy_entries():
+    feature = "deliverables/greenjobs_migration_2026-11-06/build/features/boards_current_jobs.feature"
+    assert gate.capabilities_for(feature, REAL_POLICY) == ["public_board"]
+    assert gate.capabilities_for(G + "job_classifier.py", REAL_POLICY) == ["job_classifier"]
+    cap = REAL_POLICY["capabilities"]["job_classifier"]
+    assert cap["cases"] == ["J1-ACCOUNTS-010"] and cap["tests"] and cap["tooling"] is True
+    doc = G + "platform_worker/TAXONOMY.md"
+    assert gate.capabilities_for(doc, REAL_POLICY) == [] and doc in REAL_POLICY["non_runtime"]
+    # the bundled taxonomy and the other Python runtime modules are still not non_runtime
+    assert G + "platform_worker/src/taxonomy.json" not in REAL_POLICY["non_runtime"]
+    assert G + "job_classifier.py" not in REAL_POLICY["non_runtime"] and feature not in REAL_POLICY["non_runtime"]
+
+
+def test_real_release_c_impact_has_no_unmapped_file():
+    if not gate._resolve_commit(REPO, REL_C_BASE) or not gate._resolve_commit(REPO, REL_C_SHA):
+        pytest.skip("release commits not in this clone")
+    imp = gate.compute_impact(REPO, REL_C_BASE, REL_C_SHA, REAL_POLICY, _cases()[0])
+    assert imp["unmapped"] == [] and imp["blocking"] == [] and imp["verdict"] == "PASS"
+    assert "job_classifier" in imp["capabilities"] and imp["capabilities"]["job_classifier"]["tests_ok"]
+    assert "J1-ACCOUNTS-010" in imp["required_cases"]
+
+
 # ── content-only change to a listed generated data module (content_only_data_modules) ───────────────────────────
 # site_assets.gen.js is a data module: its importers take named exports and index them by key (pages.js render(
 # TEMPLATES.<key>, ctx)). A change that only rewrites TEMPLATES text, with the same exports, keys, {{placeholders}}
