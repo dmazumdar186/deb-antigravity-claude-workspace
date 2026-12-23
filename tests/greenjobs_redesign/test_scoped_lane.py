@@ -538,3 +538,8 @@ def test_a_release_c_feature_stripped_of_its_cases_refuses():
 def test_the_release_c_branch_is_allowlisted_at_its_sha():
     rel = json.loads((GJ / "deploy/release_branches.json").read_text(encoding="utf-8"))["releases"]
     assert rel["release/2027-01-07-rel-c-on-b"] == ["bff7ad24b2913f9ba367713573802012c8bcb544"]
+
+
+def test_the_release_d_branch_is_allowlisted_at_its_sha():
+    rel = json.loads((GJ / "deploy/release_branches.json").read_text(encoding="utf-8"))["releases"]
+    assert rel["release/2026-12-23-rel-d-on-c"] == ["68c23b9472cd00e8dda93217fea0f45f4f7742c1"]
