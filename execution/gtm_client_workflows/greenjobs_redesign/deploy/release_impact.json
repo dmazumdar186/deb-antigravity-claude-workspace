@@ -198,7 +198,9 @@
     "J2-JOBS-002",
     "J2-JOBS-003",
     "J4-ONBOARD-002",
-    "J4-NEG-004"
+    "J4-NEG-004",
+    "J1-POST-006",
+    "J2-JOBS-007"
    ],
    "tests": [
     "tests/greenjobs_redesign/platform/console_desc_toolbar.test.mjs",
@@ -287,7 +289,8 @@
     "J4-ONBOARD-001",
     "J6-EMAIL-001",
     "J6-EMAIL-002",
-    "J6-EMAIL-003"
+    "J6-EMAIL-003",
+    "J3-ALERTS-004"
    ],
    "tests": [
     "tests/greenjobs_redesign/platform/mail_recipient_guard.test.mjs",
@@ -387,7 +390,10 @@
     "J1-COMPANY-005",
     "J1-COMPANY-006",
     "J1-COMPANY-007",
-    "J1-COMPANY-008"
+    "J1-COMPANY-008",
+    "J1-POST-006",
+    "J1-ACCOUNTS-009",
+    "J1-ACCOUNTS-010"
    ],
    "tests": [
     "tests/greenjobs_redesign/platform/admin_jobs_prod_p0.test.mjs",
@@ -418,7 +424,10 @@
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/logos.js"
    ],
    "cases": [
-    "J3-SEARCH-003"
+    "J3-SEARCH-003",
+    "J3-SEARCH-005",
+    "J3-SEARCH-006",
+    "J1-POST-006"
    ],
    "tests": [
     "tests/greenjobs_redesign/platform/live_consistency.test.mjs",

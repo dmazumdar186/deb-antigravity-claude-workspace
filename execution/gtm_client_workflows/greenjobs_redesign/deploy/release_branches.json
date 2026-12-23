@@ -39,6 +39,9 @@
     ],
     "release/2026-12-23-rel-b-on-vfix": [
       "e9533862a25feee3e4e10f7de7f9d6d8a94d376b"
+    ],
+    "release/2027-01-07-rel-c-on-b": [
+      "bff7ad24b2913f9ba367713573802012c8bcb544"
     ]
   }
 }

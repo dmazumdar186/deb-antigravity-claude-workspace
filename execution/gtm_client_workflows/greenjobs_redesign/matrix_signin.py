@@ -1789,9 +1789,11 @@ def _tap_count(out: str, key: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
-def payload_node_tests(rec, names: tuple) -> None:
+def payload_node_tests(rec, names: tuple, required: tuple = ()) -> None:
     """Run the payload's own node unit tests `names` and require exit 0, at least one test per file, every test
-    passed, none failed or skipped. A missing file or no node is BLOCKED (nothing ran), never a PASS."""
+    passed, none failed or skipped. A missing file or no node is BLOCKED (nothing ran), never a PASS.
+    `required`: test titles that must each be reported `ok` in the TAP output, so a release that drops or renames
+    the test of a changed code path cannot pass on the remaining tests of the file."""
     root = Path(mr._PAYLOAD)
     files = [root.joinpath(*PAYLOAD_TESTS, n) for n in names]
     missing = [f.name for f in files if not f.is_file()]
@@ -1819,6 +1821,11 @@ def payload_node_tests(rec, names: tuple) -> None:
         n is not None and ok == n and bad == 0 and skipped == 0,
         f"tests={n} pass={ok} fail={bad} skipped={skipped}",
     )
+    for title in required:
+        ran = bool(re.search(rf"^\s*ok \d+ - {re.escape(title)}\s*$", p.stdout, re.MULTILINE))
+        rec.check(
+            f"test ran and passed: {mr.short(title, 90)}", ran, "reported ok" if ran else "no ok line with this title"
+        )
     rec.notes.append(f"payload {root.name}/: node --test {', '.join(names)}: tests={n} pass={ok} fail={bad}")
 
 
@@ -1842,6 +1849,125 @@ def ci_email_003(rec):
     through the Worker's own apply handler against an in-memory database; nothing is posted to a deployed /api/apply."""
     payload_node_tests(rec, ("application_email_ticket176.test.mjs",))
 
+# ---- Release C (multi-region jobs, request 4): the candidate's own tests of each changed code path, by title.
+H21, REQ4, RELC_E2E = "multi_region_h21.test.mjs", "multi_region_req4.test.mjs", "release_c_multi_location_e2e.test.mjs"
+T_E2E = "release C: employer posts one job to two regions -> search per region -> alerts per region -> admin edit"
+T_BDD_SHAPE = "Scenario: Listed jobs have the static site's jobs.json shape"
+T_PUBLIC = (
+    (
+        "/api/jobs, /api/jobs/<id> and the export carry every region; legacy region is the first; single region is a "
+        "one-item list"
+    ),
+    "jobRegions: no facets row or an unreadable list falls back to the legacy region; repeats and blanks dropped",
+)
+T_ALERTS = "alerts: a subscriber to the second region is matched; a malformed list falls back to the raw region"
+T_STAFF_POST = (
+    "validatePicks: list rules (1..10, distinct, known names); legacy single region unchanged",  # facets.js
+    "loc class: every order of the same regions gives the same class",  # facets.js locClassForRegions
+    "admin create: multi-region stored as a list, first region in jobs.region; single-region create unchanged",
+    "admin create: bad lists are refused with 400 and nothing is stored",
+    "admin edit: remove one region keeps the rest; old clients keep or replace the list",
+    "two sites: each site keeps its own list; editing one never changes the twin",  # admin.js regions_by_site
+    "console: Edit ticks the extra regions; unticking one and saving sends the shorter list",  # console.js
+    "console: a new job with extra regions posts regions_by_site; without extras the request has no new key",
+    "console: the region and sector messages state the real caps",  # console.js saveErrorText
+)
+T_EMPLOYER = "employer API: multi-region create and edit; another company cannot change it"
+T_IMPORT = "import: a region listed twice is stored once; a single-region feed job is unchanged"
+PAYLOAD_FEATURES = ("deliverables", "greenjobs_migration_2026-11-06", "build", "features")
+PAYLOAD_GJ = ("execution", "gtm_client_workflows", "greenjobs_redesign")
+FEATURE_FIELDS_RE = re.compile(r'every listed job has exactly the fields "([^"]*)"')
+PY_PROBE_TIMEOUT_S = 120
+# Runs inside the payload's own interpreter path: 11 distinct regions must be filed under the edition's nationwide
+# bucket (the old row cut them to the first ten), ten stay as they are, repeats and blanks are dropped.
+CLASSIFIER_PROBE = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import build_site as bs
+import job_classifier as jc
+names = ["Region %02d" % i for i in range(11)]
+out = {}
+for site in ("ie", "uk"):
+    row = lambda regions: jc.facet_row(
+        {"title": "Ecologist", "employer": "Example Ltd", "description": "Survey work."},
+        site, {"taxonomy_number": 1, "regions": regions}, "feed")["regions"]
+    out[site] = {"none": bs.EDITIONS[site]["none"], "eleven": row(names), "ten": row(names[:10]),
+                 "repeat": row(["A", "B", "A", ""])}
+print("PROBE " + json.dumps(out))
+"""
+
+
+def ci_search_006(rec):
+    """Public job list shape: the release's feature file names `region` and `regions`, and its BDD runner (which
+    reads that file and compares it with the Worker's /api/jobs answer) plus the release's /api/jobs unit tests pass."""
+    root = Path(mr._PAYLOAD)
+    src = root.joinpath(*PAYLOAD_FEATURES, "boards_current_jobs.feature")
+    if not src.is_file():
+        raise Blocked(f"boards_current_jobs.feature absent from the release payload {root.name}/")
+    m = FEATURE_FIELDS_RE.search(src.read_text(encoding="utf-8"))
+    fields = [x.strip() for x in m.group(1).split(",")] if m else []
+    rec.check(
+        "the feature's field list names region and regions",
+        "region" in fields and "regions" in fields,
+        f"fields={', '.join(fields) or 'no field list step found'}",
+    )
+    payload_node_tests(rec, ("bdd_runner.test.mjs", REQ4), (T_BDD_SHAPE, *T_PUBLIC))
+
+
+def ci_alerts_004(rec):
+    """Job alerts match a job on any of its regions (listmail/alerts.js regionsOf / jobMatches / liveJobs), driven
+    through the Worker's alert run against an in-memory database; no mail leaves the process."""
+    payload_node_tests(rec, (H21, RELC_E2E), (T_ALERTS, T_E2E))
+
+
+def ci_post_006(rec):
+    """Staff post and edit a job in several regions: facets.js (validatePicks list, locClassForRegions),
+    routes/admin.js (regions, regions_by_site) and routes/console.js (extra-region boxes, messages)."""
+    payload_node_tests(rec, (H21, REQ4), T_STAFF_POST)
+
+
+def ci_jobs_007(rec):
+    """Employer posts and edits a job in several regions through routes/employer.js (createOwn / listOwn)."""
+    payload_node_tests(rec, (H21, RELC_E2E), (T_EMPLOYER, T_E2E))
+
+
+def ci_accounts_009(rec):
+    """Feed import stores a region listed twice once (routes/import.js validateImportJob)."""
+    payload_node_tests(rec, (REQ4,), (T_IMPORT,))
+
+
+def ci_accounts_010(rec):
+    """job_classifier.facet_row of the release checkout: more than ten regions go to the nationwide bucket instead of
+    being cut to the first ten; ten stay; repeats and blanks are dropped. Pure function call, no database."""
+    root = Path(mr._PAYLOAD).joinpath(*PAYLOAD_GJ)
+    if not (root / "job_classifier.py").is_file():
+        raise Blocked(f"job_classifier.py absent from the release payload {Path(mr._PAYLOAD).name}/")
+    try:
+        p = subprocess.run(
+            [sys.executable, "-c", CLASSIFIER_PROBE, str(root)],
+            capture_output=True, text=True, timeout=PY_PROBE_TIMEOUT_S, cwd=root, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise Failed(f"the classifier probe did not finish in {PY_PROBE_TIMEOUT_S}s")
+    m = re.search(r"^PROBE (\{.*\})\s*$", p.stdout, re.MULTILINE)
+    if not rec.check(
+        "the release's job_classifier builds a facets row",
+        p.returncode == 0 and bool(m),
+        f"exit {p.returncode} {mr.short(p.stderr.strip().splitlines()[-1] if p.stderr.strip() else '', 160)}",
+    ):
+        return
+    out = json.loads(m.group(1))
+    ten = [f"Region {i:02d}" for i in range(10)]
+    for site in ("ie", "uk"):
+        got = out.get(site) or {}
+        rec.check(
+            f"{site}: 11 regions are filed under the nationwide bucket, not cut to ten",
+            bool(got.get("none")) and got.get("eleven") == [got.get("none")],
+            f"got {len(got.get('eleven') or [])} region(s): {mr.short(str(got.get('eleven')), 80)}",
+        )
+        rec.check(f"{site}: ten regions are kept in order", got.get("ten") == ten, f"got {len(got.get('ten') or [])}")
+        rec.check(f"{site}: repeats and blanks are dropped", got.get("repeat") == ["A", "B"], str(got.get("repeat")))
+
 
 CI = {
     "J1-SIGNIN-013": ci_signin_013,
@@ -1851,6 +1977,12 @@ CI = {
     "J6-REGR-002": ci_regr_002,
     "J1-COMPANY-008": ci_company_008,
     "J6-EMAIL-003": ci_email_003,
+    "J3-SEARCH-006": ci_search_006,
+    "J3-ALERTS-004": ci_alerts_004,
+    "J1-POST-006": ci_post_006,
+    "J2-JOBS-007": ci_jobs_007,
+    "J1-ACCOUNTS-009": ci_accounts_009,
+    "J1-ACCOUNTS-010": ci_accounts_010,
 }
 
 

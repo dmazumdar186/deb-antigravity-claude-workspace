@@ -481,3 +481,60 @@ def test_a_release_b_feature_stripped_of_its_cases_refuses():
     imap["features"]["release_b_application_email"]["cases"] = []
     pl = g.plan([P + "platform_worker/src/mail.js"], imap, CASES)
     assert not pl["ok"] and any(r.startswith("[empty]") for r in pl["refusals"])
+
+
+# ---------------------------------------------------------------- Release C (multi-region jobs): the nine files
+FEATURE_FILE = "deliverables/greenjobs_migration_2026-11-06/build/features/boards_current_jobs.feature"
+RELEASE_C_FILES = {
+    FEATURE_FILE: ["J3-SEARCH-005", "J3-SEARCH-006"],
+    P + "platform_worker/src/routes/public.js": ["J3-SEARCH-005", "J3-SEARCH-006"],
+    P + "platform_worker/src/listmail/alerts.js": ["J3-ALERTS-004"],
+    P + "platform_worker/src/facets.js": ["J1-POST-006"],
+    P + "platform_worker/src/routes/admin.js": ["J1-POST-006"],
+    P + "platform_worker/src/routes/console.js": ["J1-POST-006"],
+    P + "platform_worker/src/routes/employer.js": ["J2-JOBS-007"],
+    P + "platform_worker/src/routes/import.js": ["J1-ACCOUNTS-009"],
+    P + "job_classifier.py": ["J1-ACCOUNTS-010"],
+}
+RELEASE_C_FEATURES = sorted(n for n in IMAP["features"] if n.startswith("release_c_"))
+
+
+def test_each_release_c_file_is_mapped_to_its_own_cases():
+    assert len(RELEASE_C_FILES) == 9
+    for path, want in RELEASE_C_FILES.items():
+        pl = plan([path])
+        assert pl["ok"] and pl["refusals"] == [] and pl["unmapped_files"] == [], path
+        assert pl["required_cases"] == want, path
+
+
+def test_the_release_c_files_resolve_to_exactly_seven_cases_and_never_post_to_apply():
+    pl = plan(list(RELEASE_C_FILES))
+    assert pl["ok"] and pl["refusals"] == [] and pl["unmapped_files"] == []
+    ci_ids = ["J1-ACCOUNTS-009", "J1-ACCOUNTS-010", "J1-POST-006", "J2-JOBS-007", "J3-ALERTS-004", "J3-SEARCH-006"]
+    assert pl["required_cases"] == sorted([*ci_ids, "J3-SEARCH-005"])
+    assert {k: sorted(v) for k, v in pl["by_needs"].items()} == {"ci": ci_ids, "live_ro": ["J3-SEARCH-005"]}
+    assert not set(pl["required_cases"]) & set(g.apply_posting_cases())
+    by_id = {c["id"]: c for c in CASES["cases"]}
+    assert all(by_id[i]["phase"] == "pre_deploy" for i in pl["required_cases"])
+
+
+def test_release_c_globs_are_exact_files_and_a_neighbour_stays_unmapped():
+    assert len(RELEASE_C_FEATURES) == 6
+    globs = [gl for n in RELEASE_C_FEATURES for gl in IMAP["features"][n]["globs"]]
+    assert sorted(globs) == sorted(RELEASE_C_FILES) and not any(ch in gl for gl in globs for ch in "*?[")
+    assert all(IMAP["features"][n]["cases"] for n in RELEASE_C_FEATURES)
+    pl = plan([P + "platform_worker/src/routes/board.js"])
+    assert not pl["ok"] and any(r.startswith("[unmapped]") for r in pl["refusals"])
+
+
+def test_a_release_c_feature_stripped_of_its_cases_refuses():
+    for name in RELEASE_C_FEATURES:
+        imap = json.loads(json.dumps(IMAP))
+        imap["features"][name]["cases"] = []
+        pl = g.plan(imap["features"][name]["globs"][:1], imap, CASES)
+        assert not pl["ok"] and any(r.startswith("[empty]") for r in pl["refusals"]), name
+
+
+def test_the_release_c_branch_is_allowlisted_at_its_sha():
+    rel = json.loads((GJ / "deploy/release_branches.json").read_text(encoding="utf-8"))["releases"]
+    assert rel["release/2027-01-07-rel-c-on-b"] == ["bff7ad24b2913f9ba367713573802012c8bcb544"]

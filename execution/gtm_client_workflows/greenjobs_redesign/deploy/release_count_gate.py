@@ -61,7 +61,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 CASES = ROOT / "tests" / "greenjobs_matrix" / "cases.json"
 EVIDENCE = ROOT / "deliverables" / "greenjobs_migration_2026-11-06" / "qa" / "evidence"
-EXPECTED_CASES = 100
+EXPECTED_CASES = 107
 SAFE_ID = re.compile(r"^[A-Za-z0-9._-]+$")
 
 

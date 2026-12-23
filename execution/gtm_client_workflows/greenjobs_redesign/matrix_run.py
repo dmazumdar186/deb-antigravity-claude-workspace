@@ -1058,6 +1058,36 @@ class SiteCfg:
         return self.www
 
 
+JOBS_SHAPE_LIMIT = 50
+JOB_LIST_FIELDS = (
+    "id", "title", "employer", "location", "region", "regions", "type", "sal_text", "sectors", "posted", "closing",
+    "summary",
+)
+MAX_JOB_REGIONS = 10  # facets.js MAX_REGIONS / job_facets.regions_json CHECK
+
+
+def job_regions_defect(job) -> str | None:
+    """Why one /api/jobs entry breaks the multi-region shape (None = fine). The pre-request-4 Worker has neither
+    `region` nor `regions`, so every one of its jobs is a defect."""
+    if not isinstance(job, dict):
+        return "not an object"
+    missing = [f for f in JOB_LIST_FIELDS if f not in job]
+    if missing:
+        return f"missing field(s) {', '.join(missing)}"
+    region, regions = job["region"], job["regions"]
+    if not isinstance(region, str):
+        return "region is not text"
+    if not isinstance(regions, list) or not all(isinstance(x, str) and x.strip() for x in regions):
+        return "regions is not a list of non-empty names"
+    if len(set(regions)) != len(regions):
+        return "regions repeats a name"
+    if len(regions) > MAX_JOB_REGIONS:
+        return f"regions lists {len(regions)} names (more than {MAX_JOB_REGIONS})"
+    if region and not regions:
+        return "region is set but regions is empty"
+    return None
+
+
 def site_cfgs(env: str, envs: dict, sites: list[str]) -> dict[str, SiteCfg]:
     out = {}
     for s in sites:
@@ -2179,6 +2209,33 @@ class Runner:
                     self.refused(
                         run, self.http.trace(base + p, cfg.hosts, anon=True), f"{host} GET {p}"
                     )
+
+    def c_J3_SEARCH_005(self, run: CaseRun, cfg: SiteCfg):
+        """The public job list (GET /api/jobs, routes/public.js listJobs -> toJobsJson) carries the legacy `region`
+        and the list `regions` on every job (request 4, multi-region). One anonymous GET per board. A list with no
+        job proves nothing about the shape: BLOCKED, never PASS."""
+        with run.sub("api"):
+            url = f"{cfg.api}/api/jobs?limit={JOBS_SHAPE_LIMIT}"
+            r = self.http.get(url, anon=True)
+            if not run.check("job list answers 200", r.status_code == 200, f"HTTP {r.status_code}", url):
+                return
+            try:
+                jobs = r.json().get("jobs")
+            except (ValueError, AttributeError):
+                jobs = None
+            if not run.check("answer is JSON with a jobs list", isinstance(jobs, list), type(jobs).__name__, url):
+                return
+            if not jobs:
+                run.error(f"{url} lists no job: the shape of a listed job cannot be checked, so the case cannot pass")
+                return
+            bad = [(j.get("id") if isinstance(j, dict) else None, why) for j in jobs if (why := job_regions_defect(j))]
+            run.check(
+                "every listed job has all 12 fields, region as text and regions as a list of distinct names",
+                not bad,
+                f"{len(bad)} of {len(jobs)} job(s) wrong; first: {bad[0][0]}: {bad[0][1]}" if bad else f"{len(jobs)} job(s)",
+                url,
+            )
+            run.note(f"{len(jobs)} job(s) checked; {sum(1 for j in jobs if len(j['regions']) > 1) if not bad else '?'} multi-region")
 
     def c_J6_SEC_003(self, run: CaseRun, cfg: SiteCfg):
         """A 304 Not Modified from the Worker must not carry the lock-down CSP (default-src 'none'): a browser applies
