@@ -21,6 +21,10 @@
   if (tm) {
     var items = data.sectors.filter(function (s) { return s.n > 0; }).map(function (s) { return { key: s.name, label: s.name, short: SHORT[s.name] || s.name.split(/[,&]/)[0].trim(), v: s.n, color: s.color }; });
     var picked = '';
+    /* Release D: the rows under the chart and the lede figure use the chart's counts (they were build-time only) */
+    var sl = $('.seclist'), ns = $('[data-nsec]');
+    if (sl) sl.innerHTML = items.slice().sort(function (x, y) { return y.v - x.v; }).map(function (it) { var k = G.esc(it.key); return '<a class="secrow" data-secrow="' + k + '" href="../jobs/index.html?sector=' + encodeURIComponent(it.key) + '"><span><i style="background:' + G.esc(it.color) + '"></i>' + k + '</span><b class="num">' + it.v + '</b></a>'; }).join('');
+    if (ns) ns.textContent = items.length;
     var key = doc.createElement('ul'); key.className = 'tmkey'; key.setAttribute('aria-label', 'All sectors');
     var svg = C.treemap(items, { label: 'Live roles by sector', height: 460, onPick: function (it) {
       picked = picked === it.key ? '' : it.key;
