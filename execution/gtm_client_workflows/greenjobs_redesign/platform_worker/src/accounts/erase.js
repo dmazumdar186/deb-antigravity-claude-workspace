@@ -77,12 +77,13 @@ async function matches(db, email) {
 
 /** The editions an account (and the address typed for it) appears on. */
 async function sitesOf(db, aid, email, apps) {
-  const siteRows = (await db.prepare(`SELECT site FROM account_sources WHERE account_id = ?1
-      UNION SELECT site FROM account_registrations WHERE account_id = ?1
-      UNION SELECT site FROM account_cv_sites WHERE account_id = ?1
-      UNION SELECT site FROM candidates WHERE email_norm = ?2
-      UNION SELECT site FROM alert_subscriptions WHERE email_norm = ?2
-      UNION SELECT site FROM newsletter_subscribers WHERE email_norm = ?2`).bind(aid, email).all()).results;
+  // One table per statement: Cloudflare D1 refuses a compound SELECT with more than 5 terms
+  // ("too many terms in compound SELECT"), and local SQLite does not, so a UNION here passes tests and fails live.
+  const byAccount = ['account_sources', 'account_registrations', 'account_cv_sites'];
+  const byEmail = ['candidates', 'alert_subscriptions', 'newsletter_subscribers'];
+  const siteRows = [];
+  for (const t of byAccount) siteRows.push(...(await db.prepare(`SELECT DISTINCT site FROM ${t} WHERE account_id = ?1`).bind(aid).all()).results);
+  for (const t of byEmail) siteRows.push(...(await db.prepare(`SELECT DISTINCT site FROM ${t} WHERE email_norm = ?1`).bind(email).all()).results);
   return [...new Set([...ids(siteRows, 'site'), ...apps.map((a) => a.site)])].filter((s) => SITES.includes(s)).sort();
 }
 
