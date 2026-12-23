@@ -2,12 +2,12 @@
 # (execution/gtm_client_workflows/greenjobs_redesign/**, tests/greenjobs_redesign/**). Everything else is stdlib.
 # Dependabot (pip, weekly, grouped) updates this file; see deploy/DEPENDENCIES.md.
 defusedxml==0.7.1
-python-dotenv==1.2.3
+python-dotenv==1.2.4
 requests==2.34.2
 jsonschema==4.26.0
-pytest==9.1.1
+pytest==9.2.0
 pillow==13.0.0
-imageio-ffmpeg==0.8.1
+imageio-ffmpeg==0.8.2
 pip-audit==2.10.1
-PyYAML==6.0.3
+PyYAML==6.0.5
 cryptography==50.0.1
