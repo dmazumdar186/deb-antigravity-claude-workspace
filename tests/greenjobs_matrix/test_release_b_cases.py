@@ -5,7 +5,6 @@ J1-COMPANY-008 / J6-EMAIL-003 (ci): the release checkout's own node unit tests, 
 Each runner has a positive test and a negative test on the behaviour it must catch.
 """
 
-import contextlib
 import shutil
 import sys
 from pathlib import Path
@@ -312,8 +311,7 @@ def test_no_release_b_runner_can_post_an_application():
     assert (
         not {"J1-COMPANY-008", "J6-EMAIL-003", "J6-SEC-003"} & g.apply_posting_cases()
     )
-    with contextlib.suppress(Exception):
+    with pytest.raises(RuntimeError, match="write method"):
         mr.Http.get(
             object.__new__(mr.Http), "https://b.example/api/apply", method="POST"
         )
-        raise AssertionError("the read-only client sent a POST")
