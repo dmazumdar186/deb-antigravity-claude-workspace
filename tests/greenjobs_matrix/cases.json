@@ -632,6 +632,42 @@
    ]
   },
   {
+   "id": "J1-POST-006",
+   "journey": "J1",
+   "spec": "1.2",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "Staff post and edit a job in several regions (list rules, per-site lists, console boxes and messages)",
+   "pos_neg": "pos",
+   "role": "R01",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts; the named tests reported ok",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "the staff console and admin API as served by a deployed Worker: they need a staff Access session, which the read-only lane does not hold; the release's unit tests drive the Worker's admin handler and the console script against an in-memory database instead",
+   "steps": [
+    "Run tests/greenjobs_redesign/platform/multi_region_h21.test.mjs and tests/greenjobs_redesign/platform/multi_region_req4.test.mjs of the release checkout with node --test",
+    "Require the named tests of facets.js (validatePicks list rules, location class in any order), routes/admin.js (create, bad lists, edit, two sites) and routes/console.js (edit boxes, create request, messages)"
+   ],
+   "expected": [
+    "node --test exits 0 with at least one test per file, every test passed, none failed or skipped, and each named test is reported ok",
+    "A release that drops or renames one of the nine named tests fails the case"
+   ]
+  },
+  {
    "id": "J1-LIST-001",
    "journey": "J1",
    "spec": "1.3",
@@ -1321,6 +1357,77 @@
    ]
   },
   {
+   "id": "J1-ACCOUNTS-009",
+   "journey": "J1",
+   "spec": "1.5",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "Feed import stores a region listed twice once; a single-region feed job is unchanged",
+   "pos_neg": "pos",
+   "role": "R02",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts; the named tests reported ok",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "an import batch posted to a deployed Worker (a write, service token); the release's unit test drives validateImportJob and the import handler against an in-memory database instead",
+   "steps": [
+    "Run tests/greenjobs_redesign/platform/multi_region_req4.test.mjs of the release checkout with node --test",
+    "Require the named import test"
+   ],
+   "expected": [
+    "node --test exits 0 with at least one test per file, every test passed, none failed or skipped, and each named test is reported ok"
+   ]
+  },
+  {
+   "id": "J1-ACCOUNTS-010",
+   "journey": "J1",
+   "spec": "1.5",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "Classifier files a job matched to more than ten regions under the nationwide bucket instead of cutting the list",
+   "pos_neg": "pos",
+   "role": "R02",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "the regions of each facets row returned by the release's job_classifier",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "the importer run end to end against a database: only job_classifier.facet_row of the release checkout is called, with synthetic region names",
+   "steps": [
+    "Call job_classifier.facet_row of the release checkout for each board with 11 distinct regions, with 10, and with a repeated and a blank name"
+   ],
+   "expected": [
+    "11 regions give exactly the edition's nationwide bucket (never the first ten)",
+    "10 regions are kept in order",
+    "Repeats and blanks are dropped"
+   ]
+  },
+  {
    "id": "J1-PERM-001",
    "journey": "J1",
    "spec": "1.6",
@@ -1871,6 +1978,41 @@
    ]
   },
   {
+   "id": "J2-JOBS-007",
+   "journey": "J2",
+   "spec": "2.3",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "Employer posts and edits a job in several regions through the employer API; another company cannot change it",
+   "pos_neg": "pos",
+   "role": "R08",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts; the named tests reported ok",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "the employer console on a deployed Worker (needs an employer session and a write; J2-JOBS-005 is that end-to-end case); the release's unit tests drive the Worker's employer handler against an in-memory database instead",
+   "steps": [
+    "Run tests/greenjobs_redesign/platform/multi_region_h21.test.mjs and tests/greenjobs_redesign/platform/release_c_multi_location_e2e.test.mjs of the release checkout with node --test",
+    "Require the named employer API test and the release C end-to-end test"
+   ],
+   "expected": [
+    "node --test exits 0 with at least one test per file, every test passed, none failed or skipped, and each named test is reported ok"
+   ]
+  },
+  {
    "id": "J2-ISOLATION-001",
    "journey": "J2",
    "spec": "2.4",
@@ -2231,6 +2373,78 @@
    ]
   },
   {
+   "id": "J3-SEARCH-005",
+   "journey": "J3",
+   "spec": "3.2",
+   "priority": "P1",
+   "needs": "live_ro",
+   "needs_reason": "runner checks run anonymously and read-only",
+   "phase": "pre_deploy",
+   "phase_reason": "read-only checks of the Worker and boards; matrix_run.py runs them on staging (--env staging/staging-gj)",
+   "use_case": "Public job list carries every region of a job (region and regions on each listed job)",
+   "pos_neg": "pos",
+   "role": "R03",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "count of listed jobs checked; first defect if any",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "that a job posted to two regions lists both: the read-only lane posts no job, so it checks the shape of whatever jobs the board holds (J3-SEARCH-006 and J1-POST-006 post multi-region jobs offline)",
+   "steps": [
+    "GET /api/jobs?limit=50 anonymously on each board"
+   ],
+   "expected": [
+    "HTTP 200 with a jobs list; a list with no job is BLOCKED, never PASS",
+    "Every listed job has the 12 list fields, region as text, regions as a list of at most 10 distinct non-empty names, and regions is not empty when region is set"
+   ]
+  },
+  {
+   "id": "J3-SEARCH-006",
+   "journey": "J3",
+   "spec": "3.2",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "Job list shape in the acceptance feature names region and regions and matches the Worker's answer",
+   "pos_neg": "pos",
+   "role": "R03",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "the feature's field list; node --test counts; the named tests reported ok",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "the deployed Worker's answer (J3-SEARCH-005 reads it); here the release's feature file, its BDD runner and its /api/jobs unit tests run against an in-memory database",
+   "steps": [
+    "Read deliverables/greenjobs_migration_2026-11-06/build/features/boards_current_jobs.feature of the release checkout",
+    "Run tests/greenjobs_redesign/platform/bdd_runner.test.mjs and tests/greenjobs_redesign/platform/multi_region_req4.test.mjs of the release checkout with node --test"
+   ],
+   "expected": [
+    "The feature's field list for a listed job names region and regions",
+    "node --test exits 0 with at least one test per file, every test passed, none failed or skipped, and each named test is reported ok"
+   ]
+  },
+  {
    "id": "J3-ALERTS-001",
    "journey": "J3",
    "spec": "3.3",
@@ -2332,6 +2546,41 @@
    ],
    "expected": [
     "Refused safely: HTTP 400; no list_mail_ledger row"
+   ]
+  },
+  {
+   "id": "J3-ALERTS-004",
+   "journey": "J3",
+   "spec": "3.3",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "Job alert matches a job on any of its regions; a malformed region list falls back to the single region",
+   "pos_neg": "pos",
+   "role": "R22; R23",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts; the named tests reported ok",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "an alert email sent by a deployed Worker to a real inbox (J3-ALERTS-001); the release's unit tests drive the Worker's alert run against an in-memory database and a recording transport",
+   "steps": [
+    "Run tests/greenjobs_redesign/platform/multi_region_h21.test.mjs and tests/greenjobs_redesign/platform/release_c_multi_location_e2e.test.mjs of the release checkout with node --test",
+    "Require the named alerts test and the release C end-to-end test"
+   ],
+   "expected": [
+    "node --test exits 0 with at least one test per file, every test passed, none failed or skipped, and each named test is reported ok"
    ]
   },
   {

@@ -560,7 +560,7 @@ def test_complete_evidence_passes_and_reports_all_97(repo):
         pol,
     )
     assert rep["verdict"] == "PASS", rep["problems"]
-    assert rep["cases_total"] == 100 and sum(rep["counts"].values()) == 100
+    assert rep["cases_total"] == 107 and sum(rep["counts"].values()) == 107
     for p in PROTECTED:
         assert rep["cases"][p]["status"] == "PROTECTED_NOT_VERIFIED"
         assert (
@@ -686,7 +686,7 @@ def test_missing_evidence_fails(repo):
     assert (
         rep["verdict"] == "FAIL"
         and "missing" in rep["classes"]
-        and rep["cases_total"] == 100
+        and rep["cases_total"] == 107
     )
 
 

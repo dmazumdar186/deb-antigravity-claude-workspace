@@ -1,5 +1,5 @@
 {
- "version": "2026-12-23.2",
+ "version": "2026-12-23.3",
  "note": "path glob -> feature -> case ids. A changed file matching no glob requires ALL cases. Globs use fnmatch on repo-relative paths. Scoped lane (operator 22 Dec 2026, release_impact_gate.py plan/scoped): an unmapped file REFUSES the lane; only the mapped cases run and all of them must PASS. Known gap (23 Dec 2026): the presentation cases check mobile layout, public counts and page timing; none asserts a logo, footer or badge. A presentation release therefore also needs a real-browser look at the changed pages after it is live.",
  "features": {
   "presentation": {
@@ -86,6 +86,64 @@
    ],
    "cases": [
     "J6-EMAIL-003"
+   ]
+  },
+  "release_c_public_job_list": {
+   "comment": "routes/public.js builds /api/jobs (LIVE_SQL joins job_facets, jobRegions, toJobsJson region + regions) and boards_current_jobs.feature states that shape. J3-SEARCH-005 reads /api/jobs from the deployed staging Worker on both boards and refuses a job without region / regions (BLOCKED, never PASS, on an empty list). J3-SEARCH-006 (ci) checks the release's feature field list and runs its BDD runner and /api/jobs unit tests.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/public.js",
+    "deliverables/greenjobs_migration_2026-11-06/build/features/boards_current_jobs.feature"
+   ],
+   "cases": [
+    "J3-SEARCH-005",
+    "J3-SEARCH-006"
+   ]
+  },
+  "release_c_alerts_regions": {
+   "comment": "listmail/alerts.js matches an alert on any region of a job (regionsOf, jobMatches, liveJobs join). J3-ALERTS-004 runs the release's alert-run unit tests by title (ci, in-memory database, recording transport). Not read from a deployed Worker: the alert run is a scheduled job that sends mail.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/listmail/alerts.js"
+   ],
+   "cases": [
+    "J3-ALERTS-004"
+   ]
+  },
+  "release_c_staff_multi_region": {
+   "comment": "facets.js (validatePicks regions list, locClassForRegions), routes/admin.js (regions, regions_by_site on create and edit) and routes/console.js (extra-region boxes, request body, messages). J1-POST-006 requires the nine release unit tests of those paths by title (ci). The staff console needs a staff Access session, which the lane does not always hold.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/facets.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/admin.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/console.js"
+   ],
+   "cases": [
+    "J1-POST-006"
+   ]
+  },
+  "release_c_employer_multi_region": {
+   "comment": "routes/employer.js createOwn / listOwn accept and return regions. J2-JOBS-007 requires the release's employer API unit test and its end-to-end test by title (ci); an employer session and a write are needed on a deployed Worker.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/employer.js"
+   ],
+   "cases": [
+    "J2-JOBS-007"
+   ]
+  },
+  "release_c_import_regions": {
+   "comment": "routes/import.js validateImportJob stores a region listed twice once. J1-ACCOUNTS-009 requires the release's import unit test by title (ci); a deployed import is a service-token write.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/import.js"
+   ],
+   "cases": [
+    "J1-ACCOUNTS-009"
+   ]
+  },
+  "release_c_classifier_regions": {
+   "comment": "job_classifier.py facet_regions / facet_row: more than ten regions go to the nationwide bucket. J1-ACCOUNTS-010 calls the release checkout's facet_row (ci, pure function).",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/job_classifier.py"
+   ],
+   "cases": [
+    "J1-ACCOUNTS-010"
    ]
   },
   "deploy_tooling": {
