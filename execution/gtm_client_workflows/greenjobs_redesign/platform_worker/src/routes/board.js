@@ -266,13 +266,9 @@ export const EMPLOYER_INDEX_MAX = 500;
 export const HOME_LATEST_N = 8;
 export const HOME_EMPLOYERS_MAX = 24;
 
-/**
- * Release E: a test / internal company never shows in a public tile or company list. There is no test column on
- * employers, so the marker is the name staff give such records: it starts with "ZZ Test", "TEST please ignore" or
- * "[Test data]" (staging_seed.TEST_PREFIX), any case. Deliberately narrow: "Test Valley Council" stays listed.
- */
-export const TEST_EMPLOYER_RE = /^\s*(?:zz[\s_-]*test\b|test[\s,:_-]*please[\s_-]*ignore\b|\[test data\])/i;
-export const isTestEmployer = (name) => TEST_EMPLOYER_RE.test(String(name ?? ''));
+// Release E: the test-company rule lives in render/lib.js (one definition, test_employers.json).
+import { TEST_EMPLOYER_RE, isTestEmployer } from '../render/lib.js';
+export { TEST_EMPLOYER_RE, isTestEmployer };
 
 /**
  * F25 A/F/G: the site's employers from the live job set (same liveJobs, same employerSlug as employerRoute, so a count
@@ -347,6 +343,8 @@ async function employerRoute(env, site, slug, jobs, { today, origin, indexable, 
      WHERE e.site = ?1 AND e.name LIKE ?2 ORDER BY e.source = 'strategies' DESC, e.id LIMIT 2000`,
   ).bind(site, employerLikePattern(slug)).all();
   const rows = (results || []).filter((r) => employerSlug(r.name) === slug);
+  // Release E: a test company has no public page (a 404, like any other employer that is not public)
+  if (own.some((j) => isTestEmployer(j.employer)) || rows.some((r) => isTestEmployer(r.name))) return notFound();
   const profile = (rows.find((r) => r.profile_text) || {}).profile_text || '';
   // F25 E: an approved console company (staff-created, or a registration staff approved) with no live job is a 200
   // (noindex) page, not a 404; any other employer with no live job and no profile text stays a 404.
