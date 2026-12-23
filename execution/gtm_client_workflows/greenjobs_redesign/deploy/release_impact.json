@@ -239,7 +239,9 @@
    "paths": [
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/security_headers.js"
    ],
-   "cases": [],
+   "cases": [
+    "J6-SEC-003"
+   ],
    "tests": [
     "tests/greenjobs_redesign/platform/b3_r2_security.test.mjs",
     "tests/greenjobs_redesign/platform/qa_2026_11_22.test.mjs"
@@ -284,7 +286,8 @@
     "J3-ALERTS-003",
     "J4-ONBOARD-001",
     "J6-EMAIL-001",
-    "J6-EMAIL-002"
+    "J6-EMAIL-002",
+    "J6-EMAIL-003"
    ],
    "tests": [
     "tests/greenjobs_redesign/platform/mail_recipient_guard.test.mjs",
@@ -383,7 +386,8 @@
     "J1-COMPANY-004",
     "J1-COMPANY-005",
     "J1-COMPANY-006",
-    "J1-COMPANY-007"
+    "J1-COMPANY-007",
+    "J1-COMPANY-008"
    ],
    "tests": [
     "tests/greenjobs_redesign/platform/admin_jobs_prod_p0.test.mjs",

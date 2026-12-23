@@ -437,3 +437,47 @@ def test_apply_detection_follows_helpers_and_late_registrations(tmp_path):
         "def d(c): _apply(c)\nRUN = {'X-1': a, 'X-2': b}\nRUN['X-3'] = d\n"
     )
     assert g.apply_posting_cases(src) == {"X-1", "X-3"}
+
+
+# ---------------------------------------------------------------- Release B (23 Dec): the four Worker files
+RELEASE_B_FILES = {
+    "platform_worker/src/security_headers.js": ["J6-SEC-001", "J6-SEC-003"],
+    "platform_worker/src/accounts/companies.js": ["J1-COMPANY-008"],
+    "platform_worker/src/mail.js": ["J6-EMAIL-003"],
+    "platform_worker/src/routes/apply.js": ["J6-EMAIL-003"],
+}
+
+
+def test_each_release_b_file_is_mapped_to_its_own_cases():
+    for rel, want in RELEASE_B_FILES.items():
+        pl = plan([P + rel])
+        assert pl["ok"] and pl["refusals"] == [] and pl["unmapped_files"] == [], rel
+        assert pl["required_cases"] == want, rel
+
+
+def test_the_release_b_files_resolve_to_exactly_four_cases_and_never_post_to_apply():
+    pl = plan([P + rel for rel in RELEASE_B_FILES])
+    assert pl["ok"] and pl["refusals"] == [] and pl["unmapped_files"] == []
+    assert pl["required_cases"] == ["J1-COMPANY-008", "J6-EMAIL-003", "J6-SEC-001", "J6-SEC-003"]
+    assert {k: sorted(v) for k, v in pl["by_needs"].items()} == {
+        "ci": ["J1-COMPANY-008", "J6-EMAIL-003"],
+        "live_ro": ["J6-SEC-001", "J6-SEC-003"],
+    }
+    assert not set(pl["required_cases"]) & set(g.apply_posting_cases())
+    by_id = {c["id"]: c for c in CASES["cases"]}
+    assert all(by_id[i]["phase"] == "pre_deploy" for i in pl["required_cases"])
+
+
+def test_release_b_globs_are_exact_files_and_a_neighbour_stays_unmapped():
+    for name in ("release_b_security_headers", "release_b_companies_console", "release_b_application_email"):
+        f = IMAP["features"][name]
+        assert f["cases"] and not any(ch in gl for gl in f["globs"] for ch in "*?[")
+    pl = plan([P + "platform_worker/src/routes/applications.js"])
+    assert not pl["ok"] and any(r.startswith("[unmapped]") for r in pl["refusals"])
+
+
+def test_a_release_b_feature_stripped_of_its_cases_refuses():
+    imap = json.loads(json.dumps(IMAP))
+    imap["features"]["release_b_application_email"]["cases"] = []
+    pl = g.plan([P + "platform_worker/src/mail.js"], imap, CASES)
+    assert not pl["ok"] and any(r.startswith("[empty]") for r in pl["refusals"])

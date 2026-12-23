@@ -1,5 +1,5 @@
 {
- "version": "2026-12-23.1",
+ "version": "2026-12-23.2",
  "note": "path glob -> feature -> case ids. A changed file matching no glob requires ALL cases. Globs use fnmatch on repo-relative paths. Scoped lane (operator 22 Dec 2026, release_impact_gate.py plan/scoped): an unmapped file REFUSES the lane; only the mapped cases run and all of them must PASS. Known gap (23 Dec 2026): the presentation cases check mobile layout, public counts and page timing; none asserts a logo, footer or badge. A presentation release therefore also needs a real-browser look at the changed pages after it is live.",
  "features": {
   "presentation": {
@@ -57,6 +57,35 @@
     "J1-PERM-003",
     "J1-PERM-004",
     "J1-SIGNIN-013"
+   ]
+  },
+  "release_b_security_headers": {
+   "comment": "security_headers.js stamps every Worker response. J6-SEC-003 obtains a real 304 from the deployed staging Worker on both boards and refuses the lock-down CSP on it (BLOCKED, never PASS, when no 304 is obtained); J6-SEC-001 keeps the headers of the ordinary 200 / redirect answers.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/security_headers.js"
+   ],
+   "cases": [
+    "J6-SEC-003",
+    "J6-SEC-001"
+   ]
+  },
+  "release_b_companies_console": {
+   "comment": "accounts/companies.js is the staff companies console script. J1-COMPANY-008 checks the source and runs its unit test at the release sha (ci). It is NOT read from the deployed Worker: /admin/companies.js needs a staff Access session, which the lane does not always hold.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/companies.js"
+   ],
+   "cases": [
+    "J1-COMPANY-008"
+   ]
+  },
+  "release_b_application_email": {
+   "comment": "mail.js builds the application email and routes/apply.js deliverApplication selects its fields. J6-EMAIL-003 runs the release's own unit test through the apply handler against an in-memory database (ci). No required case posts to a deployed /api/apply (apply budget); on staging the smoke's apply[email] / browser_apply post one application per board, but delivery runs after the answer and its failure is not visible to the smoke.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/mail.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/apply.js"
+   ],
+   "cases": [
+    "J6-EMAIL-003"
    ]
   },
   "deploy_tooling": {

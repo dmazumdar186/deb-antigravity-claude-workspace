@@ -80,6 +80,7 @@ LIVE_RO = [
     "J6-PERF-001",
     "J6-SEC-001",
     "J6-SEC-002",
+    "J6-SEC-003",
     "J6-UX-001",
     "J6-UX-002",
     "J6-SMOKE-001",
@@ -114,7 +115,7 @@ def mr():
 
 
 def test_exactly_97_cases(cases):
-    assert len(cases) == 97
+    assert len(cases) == 100  # 97 + 3 Release B cases (23 Dec): J1-COMPANY-008, J6-EMAIL-003, J6-SEC-003
 
 
 def test_ids_unique_and_well_formed(cases):
@@ -147,22 +148,22 @@ def test_schema(cases):
 
 def test_journey_and_status_counts(cases):
     assert collections.Counter(c["journey"] for c in cases) == {
-        "J1": 41,
+        "J1": 42,
         "J2": 14,
         "J3": 11,
         "J4": 8,
         "J5": 9,
-        "J6": 14,
+        "J6": 16,
     }
     assert collections.Counter(c["matrix_status"] for c in cases) == {
         # 15 Dec held-case triage (qa/acceptance_coverage_map_2026-12-15.md): all 13 expected-fails of base cc88cd1
         # obsolete (8 OTP sign-in J1-SIGNIN-001..006/009/010, J1-LIST-002/003, J2-JOBS-003, J3-SEARCH-004, J6-UX-002;
         # fixed at release 3914b230915c) and 3 of 12 NOT-BUILT built (J1-COMPANY-005/006/007) -> OPEN.
         # 9 NOT-BUILT remain real.
-        "OPEN": 88,
+        "OPEN": 91,
         "NOT-BUILT": 9,
     }
-    assert sum(c["executions"] for c in cases) == 270
+    assert sum(c["executions"] for c in cases) == 274
 
 
 def test_needs_counts(cases):
@@ -170,8 +171,8 @@ def test_needs_counts(cases):
         "staging_write": 40,
         "inbox": 19,
         "live_signin": 18,
-        "live_ro": 13,
-        "ci": 5,
+        "live_ro": 14,
+        "ci": 7,
         "live_write": 2,
     }
     assert sorted(c["id"] for c in cases if c["needs"] == "live_ro") == sorted(LIVE_RO)
@@ -325,8 +326,8 @@ def test_not_automated_reasons(mr, cases):
 def test_plan_offline(mr, capsys):
     assert mr.main(["--plan"]) == 0
     out = json.loads(capsys.readouterr().out)
-    assert out["cases"] == 97 and sorted(out["runnable_live_ro"]) == sorted(LIVE_RO)
-    assert out["rows"] == 97 * 2 - sum(
+    assert out["cases"] == 100 and sorted(out["runnable_live_ro"]) == sorted(LIVE_RO)
+    assert out["rows"] == 100 * 2 - sum(
         1
         for c in json.loads(CASES.read_text(encoding="utf-8"))["cases"]
         if c["sites"] == ["-"]
