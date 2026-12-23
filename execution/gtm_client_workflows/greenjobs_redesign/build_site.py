@@ -4634,6 +4634,8 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
     pages = len(list(out.rglob("*.html")))
     try:
         csp_extra = analytics_csp(src, ga)
+        if ga:  # the live zones: Cloudflare Web Analytics injects its beacon <script> there (Release E)
+            csp_extra["script-src-elem"] = [CF_INSIGHTS_ORIGIN]
         if API_BASE:
             csp_extra["connect-src"] = sorted(set(csp_extra.get("connect-src", [])) | {API_BASE})
             csp_extra["form-action"] = [API_BASE]  # the apply form posts to the Worker origin (no-JS fallback, eye r2 N1)
@@ -4670,6 +4672,9 @@ API_BASE = ""  # set by --api-base: the Worker's origin when it is NOT the board
 API_BASE_RE = re.compile(r"^https://[a-z0-9.-]+$")
 EDITION_ORIGINS: dict[str, str] = {}  # set by --edition-origin ED=URL: each edition's board origin ("https://host/")
 GA_CSP_DIRECTIVES = ("script-src", "connect-src", "img-src")
+# Cloudflare Web Analytics: the zone injects <script src="https://static.cloudflareinsights.com/beacon.min.js/...">, which
+# reports to the page's own origin (/cdn-cgi/rum). Only this exact origin, only for script elements (script-src-elem).
+CF_INSIGHTS_ORIGIN = "https://static.cloudflareinsights.com"
 # Google's documented GA4 endpoints (gtag.js loader + collection). Nothing wider: no wildcard, no *.google.com.
 GA4_CSP_ORIGINS = frozenset(
     {
@@ -4828,8 +4833,12 @@ def pages_headers(
     build; the Worker origin when the API is on another host). Nothing else is ever widened."""
     ex = extra or {}
     add = lambda d: "".join(" " + h for h in ex.get(d, []))  # noqa: E731
+    hashes = " ".join(inline_script_hashes(out, allowed_scripts))
+    # script-src-elem (only when asked for): script-src's own sources plus the extra origin(s), so <script> elements may
+    # also load from there while script-src itself (the fallback for everything else) stays exactly as it was.
+    elem = ["script-src-elem 'self'" + add("script-src") + add("script-src-elem") + " " + hashes] if ex.get("script-src-elem") else []
     csp = "; ".join([
-        "default-src 'self'", "script-src 'self'" + add("script-src") + " " + " ".join(inline_script_hashes(out, allowed_scripts)), "style-src 'self' 'unsafe-inline'",
+        "default-src 'self'", "script-src 'self'" + add("script-src") + " " + hashes, *elem, "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data:" + add("img-src"), "font-src 'self'", "media-src 'self'", "connect-src 'self'" + add("connect-src"), "manifest-src 'self'",
         "form-action 'self'" + add("form-action"), "frame-ancestors 'none'", "base-uri 'self'", "object-src 'none'", "upgrade-insecure-requests",
     ])

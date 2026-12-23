@@ -240,3 +240,22 @@ def test_old_staff_admin_bookmarks_redirect_to_the_console(tmp_path: Path) -> No
     rules = [ln for ln in (tmp_path / "_redirects").read_text(encoding="utf-8").splitlines() if ln and not ln.startswith("#")]
     assert "/jobboard/admin/* /admin/ 301" in rules and "/jobboard/admin /admin/ 301" in rules
     assert rules.index("/jobboard/admin/* /admin/ 301") == len(rules) - 1  # the splat is last: exact rules win
+
+
+def test_release_e_cloudflare_beacon_origin_only_in_script_src_elem(tmp_path: Path) -> None:
+    """Release E: the Cloudflare Web Analytics beacon <script> was blocked by the CSP on every page load. The live
+    build allows exactly its origin for script elements; script-src and every other directive stay as they were,
+    and a build without the extra (staging) has the policy it always had."""
+    cf = "https://static.cloudflareinsights.com"
+    assert b.CF_INSIGHTS_ORIGIN == cf
+    line = lambda h: re.search(r"Content-Security-Policy: (.*)", h).group(1)  # noqa: E731
+    parse = lambda c: {d.split()[0]: d.split()[1:] for d in c.split("; ")}  # noqa: E731
+    ga = {"script-src": ["https://www.googletagmanager.com"]}
+    before = line(b.pages_headers(tmp_path, robots_index=True, extra=ga))
+    after = line(b.pages_headers(tmp_path, robots_index=True, extra={**ga, "script-src-elem": [cf]}))
+    assert "script-src-elem" not in before and cf not in before
+    pb, pa = parse(before), parse(after)
+    assert pa["script-src-elem"] == pb["script-src"][:2] + [cf] + pb["script-src"][2:]
+    assert {k: v for k, v in pa.items() if k != "script-src-elem"} == pb, "nothing else changes"
+    assert after.count(cf) == 1 and "*" not in after
+    assert "script-src-elem" not in line(b.pages_headers(tmp_path, robots_index=False))

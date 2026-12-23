@@ -69,12 +69,19 @@ export async function inlineScriptHashes(html) {
   return [...out].sort();
 }
 
+// Cloudflare Web Analytics: the zone injects <script src="https://static.cloudflareinsights.com/beacon.min.js/...">,
+// which reports to the page's own origin (/cdn-cgi/rum). Only this exact origin, only in script-src-elem.
+export const CF_INSIGHTS_ORIGIN = 'https://static.cloudflareinsights.com';
+
 export async function htmlCsp(html) {
   const ga = (d) => GA4_CSP[d].map((h) => ` ${h}`).join('');
   const hashes = await inlineScriptHashes(html);
+  const inline = hashes.length ? ` ${hashes.join(' ')}` : '';
   return [
     "default-src 'self'",
-    `script-src 'self'${ga('script-src')}${hashes.length ? ` ${hashes.join(' ')}` : ''}`,
+    `script-src 'self'${ga('script-src')}${inline}`,
+    // script-src's own sources plus the beacon origin: script-src (the fallback for everything else) is unchanged
+    `script-src-elem 'self'${ga('script-src')} ${CF_INSIGHTS_ORIGIN}${inline}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data:${ga('img-src')}`,
     "font-src 'self'", "media-src 'self'",
