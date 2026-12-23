@@ -55,11 +55,11 @@ def _check(ev, cases, cases_sha, **kw):
 
 def test_all_97_cases_have_a_phase_and_reason():
     cases, _ = _real()
-    assert len(cases) == 107 and len({c["id"] for c in cases}) == 107
+    assert len(cases) == 109 and len({c["id"] for c in cases}) == 109
     assert all(c.get("phase") in gate.PHASES and str(c.get("phase_reason", "")).strip() for c in cases)
-    assert len(gate.phase_ids(cases, "pre_deploy")) + len(gate.phase_ids(cases, "production_only")) == 107
+    assert len(gate.phase_ids(cases, "pre_deploy")) + len(gate.phase_ids(cases, "production_only")) == 109
     # 15 Dec review: J2-SIGNIN-002 moved to pre_deploy (staging seed accounts reproduce each pattern) -> 93 / 4
-    assert len(gate.phase_ids(cases, "pre_deploy")) == 103 and len(gate.phase_ids(cases, "production_only")) == 4
+    assert len(gate.phase_ids(cases, "pre_deploy")) == 105 and len(gate.phase_ids(cases, "production_only")) == 4
     by_id = {c["id"]: c for c in cases}
     assert by_id["J2-SIGNIN-002"]["phase"] == "pre_deploy"
     # J1-SIGNIN-006: the 4 Dec expected-fail (Access OTP mail intermittent) was re-checked on 15 Dec and is obsolete

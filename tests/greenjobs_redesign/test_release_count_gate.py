@@ -56,13 +56,13 @@ def run(tmp_path):
 
 
 def test_97_cases_registered():
-    assert len(_ids()) == 107
+    assert len(_ids()) == 109
 
 
 def test_passes_97_of_97(run):
     rep = run()
     assert (
-        rep["verdict"] == "PASS" and rep["cases_pass"] == 107 and rep["problems"] == []
+        rep["verdict"] == "PASS" and rep["cases_pass"] == 109 and rep["problems"] == []
     )
     ev = json.loads((run.tmp / "ev" / f"release_gate_{RUN}.json").read_text())
     assert ev["run_id"] == RUN and len(ev["cases_json_sha256"]) == 64

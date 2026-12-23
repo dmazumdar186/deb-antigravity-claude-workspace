@@ -49,6 +49,25 @@ Secrets `GREENJOBS_STAGING_GJ_STAFF_SESSION` / `GREENJOBS_STAGING_GJ_NONSTAFF_SE
    `matrix_signin.py` checks aud/issuer/expiry (<= 120 min left) and wipes the files after each invocation.
 3. `if: always()` step removes both files at job end.
 
+## Release checklist for a scoped release (added 23 Dec after 3 lost runs on Release D)
+Run in this order; each step is checked before the next. `R` = `repos/dmazumdar186/deb-antigravity-claude-workspace`.
+1. Candidate is built on the live sha: `git merge-base --is-ancestor <live_sha> <candidate_sha>` exits 0.
+2. Offline gates at the pinned tooling sha: scope planner, maintenance impact check, branch gate, full test suite.
+3. CI on the exact candidate sha: `gh api -X POST $R/actions/workflows/425130901/dispatches -f ref=release/<name>`;
+   wait for success on that sha. Staging refuses a candidate with no green CI run (run 51408877844).
+4. Read the staging sign-in counter for the 3 test addresses (hour and day). If the run does not fit, apply the
+   operator-approved reset (those 3 test hashes, staging database only, before dispatch, never during a run).
+5. Seed both sessions (`--role staff`, `--role nonstaff`, `--sink r2`).
+6. Staging: `gh api -X POST $R/actions/workflows/425884927/dispatches -f ref=main -f 'inputs[sha]=<SHA>'
+   -f 'inputs[release_branch]=<branch>' -f 'inputs[baseline_sha]=<live sha>' -f 'inputs[lane]=scoped'`.
+7. Promote, always all five inputs (runs 51421317412 and 51422316349 failed without them):
+   `gh api -X POST $R/actions/workflows/425884928/dispatches -f ref=main -f 'inputs[sha]=<SHA>'
+   -f 'inputs[release_branch]=<branch>' -f 'inputs[tooling_sha]=<tooling sha the staging run recorded>'
+   -f 'inputs[lane]=scoped' -f 'inputs[baseline_sha]=<live sha the release was built on>'`.
+8. After promote: IE and UK staff sign-in at the same moment (operator's own test address only), `/api/admin/jobs`
+   200 on both, a real application with a CV on both boards, both mails seen in the inbox, each fix measured on the
+   live page (file content, desktop, phone). Any failed live check: roll back first.
+
 ## Edge Cases
 1. Access app session is 2 h; an expired or over-bound session is BLOCKED by `matrix_signin.py`, never used.
 2. `debolshop@gmail.com` must never be on `STAFF_EMAILS`: the script refuses (exit 2) if it is on any staff list.

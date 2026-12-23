@@ -3736,6 +3736,76 @@
    "expected": [
     "Refused safely: blocked CI run id; alert message id"
    ]
+  },
+  {
+   "id": "J3-SEARCH-007",
+   "journey": "J3",
+   "spec": "3.2",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "Test companies stay out of the public employer lists, job tiles and company pages; real companies stay listed",
+   "pos_neg": "pos",
+   "role": "R03",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts; the named tests reported ok",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "What the deployed Worker and a browser show is not exercised; in-memory unit tests of the Worker source only",
+   "steps": [
+    "Run tests/greenjobs_redesign/platform/release_e_test_employers.test.mjs of the release checkout with node --test"
+   ],
+   "expected": [
+    "node --test exits 0 with at least one test, every test passed, none failed or skipped, and each named test is reported ok",
+    "A release that drops or renames one of the four named test-company tests fails the case"
+   ]
+  },
+  {
+   "id": "J1-POST-007",
+   "journey": "J1",
+   "spec": "1.2",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "A description written in the staff editor keeps its bold lines and headings; imported descriptions render as before; the editor mark does not count towards the minimum length",
+   "pos_neg": "pos",
+   "role": "R01",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts; the named tests reported ok",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "The editor in a real browser and the deployed Worker are not exercised; in-memory unit tests of the Worker source only",
+   "steps": [
+    "Run tests/greenjobs_redesign/platform/sanitise.test.mjs of the release checkout with node --test"
+   ],
+   "expected": [
+    "node --test exits 0 with at least one test, every test passed, none failed or skipped, and each named test is reported ok",
+    "A release that drops or renames one of the eight named editor-description tests fails the case"
+   ]
   }
  ]
 }

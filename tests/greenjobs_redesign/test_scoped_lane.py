@@ -523,7 +523,7 @@ def test_release_c_globs_are_exact_files_and_a_neighbour_stays_unmapped():
     globs = [gl for n in RELEASE_C_FEATURES for gl in IMAP["features"][n]["globs"]]
     assert sorted(globs) == sorted(RELEASE_C_FILES) and not any(ch in gl for gl in globs for ch in "*?[")
     assert all(IMAP["features"][n]["cases"] for n in RELEASE_C_FEATURES)
-    pl = plan([P + "platform_worker/src/routes/board.js"])
+    pl = plan([P + "platform_worker/src/routes/landing.js"])
     assert not pl["ok"] and any(r.startswith("[unmapped]") for r in pl["refusals"])
 
 
@@ -543,3 +543,53 @@ def test_the_release_c_branch_is_allowlisted_at_its_sha():
 def test_the_release_d_branch_is_allowlisted_at_its_sha():
     rel = json.loads((GJ / "deploy/release_branches.json").read_text(encoding="utf-8"))["releases"]
     assert rel["release/2026-12-23-rel-d-on-c"] == ["68c23b9472cd00e8dda93217fea0f45f4f7742c1"]
+
+
+# ---------------------------------------------------------------- Release E (test companies hidden, editor text): five files
+RELEASE_E_FILES = {
+    P + "platform_worker/src/render/lib.js": ["J3-SEARCH-007"],
+    P + "platform_worker/src/routes/board.js": ["J3-SEARCH-007"],
+    P + "platform_worker/src/test_employers.json": ["J3-SEARCH-007"],
+    P + "platform_worker/src/render/sanitise.js": ["J1-POST-007"],
+    P + "platform_worker/src/validate.js": ["J1-POST-007"],
+}
+RELEASE_E_FEATURES = sorted(n for n in IMAP["features"] if n.startswith("release_e_"))
+
+
+def test_each_release_e_file_is_mapped_to_its_own_case():
+    assert len(RELEASE_E_FILES) == 5
+    for path, want in RELEASE_E_FILES.items():
+        pl = plan([path])
+        assert pl["ok"] and pl["refusals"] == [] and pl["unmapped_files"] == [], path
+        assert pl["required_cases"] == want, path
+
+
+def test_the_release_e_files_resolve_to_exactly_two_ci_cases_and_never_post_to_apply():
+    pl = plan(list(RELEASE_E_FILES))
+    assert pl["ok"] and pl["refusals"] == [] and pl["unmapped_files"] == []
+    ids = ["J1-POST-007", "J3-SEARCH-007"]
+    assert pl["required_cases"] == ids
+    assert {k: sorted(v) for k, v in pl["by_needs"].items()} == {"ci": ids}
+    assert not set(ids) & set(g.apply_posting_cases())
+    by_id = {c["id"]: c for c in CASES["cases"]}
+    assert all(by_id[i]["phase"] == "pre_deploy" for i in ids)
+
+
+def test_release_e_globs_are_exact_files():
+    assert len(RELEASE_E_FEATURES) == 2
+    globs = [gl for n in RELEASE_E_FEATURES for gl in IMAP["features"][n]["globs"]]
+    assert sorted(globs) == sorted(RELEASE_E_FILES) and not any(ch in gl for gl in globs for ch in "*?[")
+    assert all(IMAP["features"][n]["cases"] for n in RELEASE_E_FEATURES)
+
+
+def test_a_release_e_feature_stripped_of_its_cases_refuses():
+    for name in RELEASE_E_FEATURES:
+        imap = json.loads(json.dumps(IMAP))
+        imap["features"][name]["cases"] = []
+        pl = g.plan(imap["features"][name]["globs"][:1], imap, CASES)
+        assert not pl["ok"] and any(r.startswith("[empty]") for r in pl["refusals"]), name
+
+
+def test_the_release_e_branch_is_allowlisted_at_its_sha():
+    rel = json.loads((GJ / "deploy/release_branches.json").read_text(encoding="utf-8"))["releases"]
+    assert rel["release/2026-12-23-rel-e-on-d"] == ["3bfc9093dedf15dbded73739f9ca6cc767ad2803"]

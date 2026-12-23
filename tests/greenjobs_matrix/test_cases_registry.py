@@ -116,7 +116,7 @@ def mr():
 
 
 def test_exactly_97_cases(cases):
-    assert len(cases) == 107  # 97 + 3 Release B cases (23 Dec): J1-COMPANY-008, J6-EMAIL-003, J6-SEC-003
+    assert len(cases) == 109  # +2 Release E ci cases (23 Dec); before: 97 + 3 Release B cases (23 Dec): J1-COMPANY-008, J6-EMAIL-003, J6-SEC-003
 
 
 def test_ids_unique_and_well_formed(cases):
@@ -149,9 +149,9 @@ def test_schema(cases):
 
 def test_journey_and_status_counts(cases):
     assert collections.Counter(c["journey"] for c in cases) == {
-        "J1": 45,
+        "J1": 46,
         "J2": 15,
-        "J3": 14,
+        "J3": 15,
         "J4": 8,
         "J5": 9,
         "J6": 16,
@@ -161,10 +161,10 @@ def test_journey_and_status_counts(cases):
         # obsolete (8 OTP sign-in J1-SIGNIN-001..006/009/010, J1-LIST-002/003, J2-JOBS-003, J3-SEARCH-004, J6-UX-002;
         # fixed at release 3914b230915c) and 3 of 12 NOT-BUILT built (J1-COMPANY-005/006/007) -> OPEN.
         # 9 NOT-BUILT remain real.
-        "OPEN": 98,
+        "OPEN": 100,
         "NOT-BUILT": 9,
     }
-    assert sum(c["executions"] for c in cases) == 282
+    assert sum(c["executions"] for c in cases) == 284
 
 
 def test_needs_counts(cases):
@@ -173,7 +173,7 @@ def test_needs_counts(cases):
         "inbox": 19,
         "live_signin": 18,
         "live_ro": 15,
-        "ci": 13,
+        "ci": 15,
         "live_write": 2,
     }
     assert sorted(c["id"] for c in cases if c["needs"] == "live_ro") == sorted(LIVE_RO)
@@ -327,8 +327,8 @@ def test_not_automated_reasons(mr, cases):
 def test_plan_offline(mr, capsys):
     assert mr.main(["--plan"]) == 0
     out = json.loads(capsys.readouterr().out)
-    assert out["cases"] == 107 and sorted(out["runnable_live_ro"]) == sorted(LIVE_RO)
-    assert out["rows"] == 107 * 2 - sum(
+    assert out["cases"] == 109 and sorted(out["runnable_live_ro"]) == sorted(LIVE_RO)
+    assert out["rows"] == 109 * 2 - sum(
         1
         for c in json.loads(CASES.read_text(encoding="utf-8"))["cases"]
         if c["sites"] == ["-"]
