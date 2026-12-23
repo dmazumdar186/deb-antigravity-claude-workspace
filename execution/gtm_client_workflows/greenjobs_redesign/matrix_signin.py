@@ -41,6 +41,7 @@ import datetime as dt
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -1773,12 +1774,83 @@ def ci_regr_002(rec):
     )
 
 
+# Candidate-checkout unit tests (scoped lane): the Worker source under test is the release payload
+# (GREENJOBS_PAYLOAD_DIR, the candidate sha in greenjobs_cd_staging.yml), never this tooling tree's copy. Offline:
+# node --test against the in-memory world of tests/greenjobs_redesign/platform/helpers.mjs; no request leaves the box.
+PAYLOAD_TESTS = ("tests", "greenjobs_redesign", "platform")
+PAYLOAD_WORKER_SRC = ("execution", "gtm_client_workflows", "greenjobs_redesign", "platform_worker", "src")
+NODE_TEST_TIMEOUT_S = 300
+COMPANY_ROW_ID_RE = re.compile(r"c\.name\s*\+\s*'\s*\('\s*\+\s*c\.id")  # the old row: c.name + ' (' + c.id + ')'
+COMPANY_ROW_NAME_RE = re.compile(r"cell\(\s*tr\s*,\s*c\.name\s*\)")
+
+
+def _tap_count(out: str, key: str) -> int | None:
+    m = re.search(rf"^# {key} (\d+)\s*$", out, re.M)
+    return int(m.group(1)) if m else None
+
+
+def payload_node_tests(rec, names: tuple) -> None:
+    """Run the payload's own node unit tests `names` and require exit 0, at least one test per file, every test
+    passed, none failed or skipped. A missing file or no node is BLOCKED (nothing ran), never a PASS."""
+    root = Path(mr._PAYLOAD)
+    files = [root.joinpath(*PAYLOAD_TESTS, n) for n in names]
+    missing = [f.name for f in files if not f.is_file()]
+    if missing:
+        raise Blocked(f"unit test file(s) absent from the release payload {root.name}/: {', '.join(missing)}")
+    node = shutil.which("node")
+    if not node:
+        raise Blocked("node is not installed: the Worker unit tests cannot run")
+    try:
+        p = subprocess.run(
+            [node, "--test", "--test-reporter=tap", *[str(f) for f in files]],
+            capture_output=True, text=True, timeout=NODE_TEST_TIMEOUT_S, cwd=root,
+        )
+    except subprocess.TimeoutExpired:
+        raise Failed(f"node --test did not finish in {NODE_TEST_TIMEOUT_S}s")
+    n, ok, bad, skipped = (_tap_count(p.stdout, k) for k in ("tests", "pass", "fail", "skipped"))
+    rec.check("node --test exits 0", p.returncode == 0, f"exit {p.returncode} {mr.short(p.stderr or p.stdout[-300:], 160)}")
+    rec.check(
+        f"at least one test per file ran ({len(files)} file(s))",
+        n is not None and n >= len(files),
+        f"tests={n}",
+    )
+    rec.check(
+        "every test passed, none failed or skipped",
+        n is not None and ok == n and bad == 0 and skipped == 0,
+        f"tests={n} pass={ok} fail={bad} skipped={skipped}",
+    )
+    rec.notes.append(f"payload {root.name}/: node --test {', '.join(names)}: tests={n} pass={ok} fail={bad}")
+
+
+def ci_company_008(rec):
+    """The staff companies console script lists a company by name only (no internal id beside it)."""
+    src = Path(mr._PAYLOAD).joinpath(*PAYLOAD_WORKER_SRC, "accounts", "companies.js")
+    if not src.is_file():
+        raise Blocked(f"accounts/companies.js absent from the release payload {Path(mr._PAYLOAD).name}/")
+    text = src.read_text(encoding="utf-8")
+    rec.check(
+        "companies row no longer appends the id to the name",
+        not COMPANY_ROW_ID_RE.search(text),
+        "found c.name + ' (' + c.id" if COMPANY_ROW_ID_RE.search(text) else "absent",
+    )
+    rec.check("companies row renders the name cell", bool(COMPANY_ROW_NAME_RE.search(text)), "cell(tr, c.name)")
+    payload_node_tests(rec, ("companies_row_no_id_h8.test.mjs",))
+
+
+def ci_email_003(rec):
+    """The application email (mail.js) and the SELECT that feeds it (routes/apply.js deliverApplication), driven
+    through the Worker's own apply handler against an in-memory database; nothing is posted to a deployed /api/apply."""
+    payload_node_tests(rec, ("application_email_ticket176.test.mjs",))
+
+
 CI = {
     "J1-SIGNIN-013": ci_signin_013,
     "J6-SMOKE-002": ci_smoke_002,
     "J6-SANITY-002": ci_sanity_002,
     "J6-REGR-001": ci_regr_001,
     "J6-REGR-002": ci_regr_002,
+    "J1-COMPANY-008": ci_company_008,
+    "J6-EMAIL-003": ci_email_003,
 }
 
 

@@ -1011,6 +1011,42 @@
    ]
   },
   {
+   "id": "J1-COMPANY-008",
+   "journey": "J1",
+   "spec": "1.company",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "Companies console lists each company by name only, without its internal id",
+   "pos_neg": "pos",
+   "role": "R01",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts; source check of accounts/companies.js",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "the script as served by a deployed Worker at /admin/companies.js: the route needs a staff Access session (the service token is not scoped to it); the source and its unit test at the release sha are checked instead",
+   "steps": [
+    "Read platform_worker/src/accounts/companies.js of the release checkout",
+    "Run tests/greenjobs_redesign/platform/companies_row_no_id_h8.test.mjs of the release checkout with node --test"
+   ],
+   "expected": [
+    "The row renders cell(tr, c.name) and nowhere appends ' (' + c.id + ')' to the name",
+    "node --test exits 0 with at least one test, every test passed, none failed or skipped"
+   ]
+  },
+  {
    "id": "J1-ACCOUNTS-001",
    "journey": "J1",
    "spec": "1.5",
@@ -2954,6 +2990,40 @@
    ]
   },
   {
+   "id": "J6-EMAIL-003",
+   "journey": "J6",
+   "spec": "6.email",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "Application email to the employer carries every field of the old email (job reference, date sent, greeting, HTML body)",
+   "pos_neg": "pos",
+   "role": "R02",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "delivery by the deployed Worker and the query on the real database: the unit test drives the Worker's apply handler against an in-memory database; nothing is posted to a deployed /api/apply (apply budget)",
+   "steps": [
+    "Run tests/greenjobs_redesign/platform/application_email_ticket176.test.mjs of the release checkout with node --test (it drives the apply handler, the deliverApplication SELECT in routes/apply.js and buildApplicationEmail in mail.js)"
+   ],
+   "expected": [
+    "node --test exits 0 with at least one test, every test passed, none failed or skipped"
+   ]
+  },
+  {
    "id": "J6-PERF-001",
    "journey": "J6",
    "spec": "6.perf",
@@ -3094,6 +3164,43 @@
    "expected": [
     "Every plain-HTTP request answers 301/308 to the https:// URL, never 200",
     "CV and application routes answer 401/403 anonymously"
+   ]
+  },
+  {
+   "id": "J6-SEC-003",
+   "journey": "J6",
+   "spec": "6.sec",
+   "priority": "P1",
+   "needs": "live_ro",
+   "needs_reason": "runner checks run anonymously and read-only",
+   "phase": "pre_deploy",
+   "phase_reason": "read-only checks of the Worker and boards; matrix_run.py runs them on staging (--env staging/staging-gj)",
+   "use_case": "A 304 Not Modified answer carries no lock-down CSP that would blank the cached page",
+   "pos_neg": "neg",
+   "role": "R03",
+   "types": [
+    "security",
+    "regression"
+   ],
+   "dimensions": "ie,uk",
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "executions": 2,
+   "method": "API",
+   "evidence_to_store": "response headers of the 304",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "full",
+   "not_covered": null,
+   "steps": [
+    "GET the employers board page anonymously until the answer carries Last-Modified or ETag (at most 4 GETs)",
+    "Repeat the GET with If-Modified-Since / If-None-Match (at most 3 times) and take the 304"
+   ],
+   "expected": [
+    "The page is rendered by the Worker (x-gj-render: worker) and a 304 is obtained; without a 304 the case is BLOCKED, never PASS",
+    "The 304 has no Content-Security-Policy containing default-src 'none'"
    ]
   },
   {

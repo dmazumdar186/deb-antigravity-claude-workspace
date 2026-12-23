@@ -36,6 +36,9 @@
     ],
     "release/2026-12-23-visual-fixes": [
       "f30826ae33223760ac43ed55b22ecbf1a1e8e187"
+    ],
+    "release/2026-12-23-rel-b-on-vfix": [
+      "e9533862a25feee3e4e10f7de7f9d6d8a94d376b"
     ]
   }
 }

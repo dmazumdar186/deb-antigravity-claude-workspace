@@ -670,6 +670,21 @@ class Pacer:
         self.count += 1
 
 
+COND_PRIME_TRIES = 4  # GETs allowed to obtain a cache validator (floor 1): the first one only fills the edge cache
+COND_TRIES = 3  # conditional GETs allowed to obtain a 304 (floor 1)
+LOCKDOWN_CSP_RE = re.compile(r"default-src\s+['\"]none['\"]", re.I)
+
+
+def conditional_headers(headers) -> dict:
+    """The request headers that revalidate a response carrying `headers`: If-Modified-Since from Last-Modified, else
+    If-None-Match from ETag. {} = the response has no validator."""
+    lm = (headers.get("Last-Modified") or "").strip()
+    if lm:
+        return {"If-Modified-Since": lm}
+    et = (headers.get("ETag") or "").strip()
+    return {"If-None-Match": et} if et else {}
+
+
 class Http:
     def __init__(
         self,
@@ -2164,6 +2179,54 @@ class Runner:
                     self.refused(
                         run, self.http.trace(base + p, cfg.hosts, anon=True), f"{host} GET {p}"
                     )
+
+    def c_J6_SEC_003(self, run: CaseRun, cfg: SiteCfg):
+        """A 304 Not Modified from the Worker must not carry the lock-down CSP (default-src 'none'): a browser applies
+        the headers of a 304 to the page it already holds, so that policy blanks a revalidated board page
+        (security_headers.js withSecurityHeaders returns a 304 untouched). Anonymous GETs only. The case passes only
+        on a real 304: no validator, no 304 or a page the Worker did not render is BLOCKED, never a PASS."""
+        with run.sub("www"):
+            url = f"{cfg.www}/{cfg.ed}/employers/"
+            first, cond, tries = None, {}, 0
+            for tries in range(1, COND_PRIME_TRIES + 1):  # the first GET fills the edge cache; a HIT carries the validator
+                first = self.http.get(url, anon=True)
+                if first.status_code != 200:
+                    break
+                cond = conditional_headers(first.headers)
+                if cond:
+                    break
+            if not run.check("board page answers 200", first.status_code == 200, f"HTTP {first.status_code}", url):
+                return
+            if (first.headers.get("x-gj-render") or "").strip().lower() != "worker":
+                run.error(
+                    f"{url} is not marked x-gj-render: worker (got {first.headers.get('x-gj-render')!r}): the 304 would "
+                    "not come from the Worker's security-header wrapper, so the changed code is not exercised"
+                )
+                return
+            if not cond:
+                run.error(
+                    f"no Last-Modified or ETag on {url} after {tries} GETs: no conditional request can be made, "
+                    "so no 304 was observed and the case cannot pass"
+                )
+                return
+            r = None
+            for _ in range(COND_TRIES):
+                r = self.http.get(url, headers=cond, anon=True)
+                if r.status_code == 304:
+                    break
+            if r.status_code != 304:
+                run.error(
+                    f"conditional GET ({', '.join(sorted(cond))}) answered HTTP {r.status_code} {COND_TRIES} times, "
+                    "never 304: the 304 path was not exercised and the case cannot pass"
+                )
+                return
+            csp = r.headers.get("Content-Security-Policy") or ""
+            run.check(
+                "304 carries no lock-down CSP (default-src 'none')",
+                not LOCKDOWN_CSP_RE.search(csp),
+                f"HTTP 304, content-security-policy={short(csp, 90)!r}",
+                url,
+            )
 
     def c_J6_UX_001(self, run: CaseRun, cfg: SiteCfg):
         for host in ("www", "apex"):
