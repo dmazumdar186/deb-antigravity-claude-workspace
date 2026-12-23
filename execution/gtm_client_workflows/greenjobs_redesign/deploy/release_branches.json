@@ -30,6 +30,9 @@
       "906b33c5b2be70051a32dff878d20f0fa92da33c",
       "b690acbb066f2b5f14f0a68a430763b4e5fdaff2",
       "3e14b529914f332073870449295acf7aa32cbe7b"
+    ],
+    "release/2026-12-23-erase-fix": [
+      "3588272d8fe67860871cca9a52780d7fba71c77a"
     ]
   }
 }
