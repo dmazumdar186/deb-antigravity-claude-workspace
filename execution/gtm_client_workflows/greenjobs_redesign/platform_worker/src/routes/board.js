@@ -267,6 +267,14 @@ export const HOME_LATEST_N = 8;
 export const HOME_EMPLOYERS_MAX = 24;
 
 /**
+ * Release E: a test / internal company never shows in a public tile or company list. There is no test column on
+ * employers, so the marker is the name staff give such records: it starts with "ZZ Test", "TEST please ignore" or
+ * "[Test data]" (staging_seed.TEST_PREFIX), any case. Deliberately narrow: "Test Valley Council" stays listed.
+ */
+export const TEST_EMPLOYER_RE = /^\s*(?:zz[\s_-]*test\b|test[\s,:_-]*please[\s_-]*ignore\b|\[test data\])/i;
+export const isTestEmployer = (name) => TEST_EMPLOYER_RE.test(String(name ?? ''));
+
+/**
  * F25 A/F/G: the site's employers from the live job set (same liveJobs, same employerSlug as employerRoute, so a count
  * here equals the employer page's), plus approved console companies with no live job yet (site-scoped, LIMIT 500).
  * -> { hiring: [{ name, slug, n, logo, lw, lh }] by name, waiting: [{ name, slug, n: 0, logo, lw, lh }] by name }
@@ -274,6 +282,7 @@ export const HOME_EMPLOYERS_MAX = 24;
 export async function liveEmployers(env, site, jobs) {
   const by = new Map();
   for (const j of jobs) {
+    if (isTestEmployer(j.employer)) continue;
     const slug = employerSlug(j.employer);
     if (!EMPLOYER_SLUG_RE.test(slug)) continue; // its page would be a 404: never link to it
     let e = by.get(slug);
@@ -290,7 +299,7 @@ export async function liveEmployers(env, site, jobs) {
   const seen = new Set(by.keys());
   for (const r of results || []) {
     const slug = employerSlug(r.name);
-    if (!EMPLOYER_SLUG_RE.test(slug) || seen.has(slug)) continue;
+    if (!EMPLOYER_SLUG_RE.test(slug) || seen.has(slug) || isTestEmployer(r.name)) continue;
     seen.add(slug);
     // a staff-uploaded logo (employers.logo_key) wins over the BRAND capture, same as the employer page
     waiting.push({ name: r.name, slug, n: 0, ...employerLogo(site, '', r.name_norm, r.name, r.logo_key) });
