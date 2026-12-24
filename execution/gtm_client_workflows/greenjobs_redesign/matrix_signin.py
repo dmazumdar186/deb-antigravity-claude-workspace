@@ -1789,6 +1789,28 @@ def _tap_count(out: str, key: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
+NODE_TEST_ENV_KEEP = ("PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT")
+
+
+def node_test_env(environ=None) -> dict:
+    """The only variables the candidate's own unit tests may see. The tests are code from the release under test, so
+    they get no token, cookie, session path or CI credential of the runner: an allowlist, never a denylist."""
+    src = os.environ if environ is None else environ
+    env = {k: src[k] for k in NODE_TEST_ENV_KEEP if src.get(k)}
+    env["NODE_ENV"] = "test"
+    return env
+
+
+def scrub_env_values(text: str, environ=None) -> str:
+    """Replace the value of every runner variable outside the allowlist (8+ characters) with its name, so candidate
+    test output copied into a check detail or a log cannot carry a runner secret."""
+    src = os.environ if environ is None else environ
+    for k, v in sorted(src.items(), key=lambda kv: -len(kv[1] or "")):
+        if k not in NODE_TEST_ENV_KEEP and v and len(v) >= 8 and v in text:
+            text = text.replace(v, f"<{k}>")
+    return text
+
+
 def payload_node_tests(rec, names: tuple, required: tuple = ()) -> None:
     """Run the payload's own node unit tests `names` and require exit 0, at least one test per file, every test
     passed, none failed or skipped. A missing file or no node is BLOCKED (nothing ran), never a PASS.
@@ -1805,10 +1827,11 @@ def payload_node_tests(rec, names: tuple, required: tuple = ()) -> None:
     try:
         p = subprocess.run(
             [node, "--test", "--test-reporter=tap", *[str(f) for f in files]],
-            capture_output=True, text=True, timeout=NODE_TEST_TIMEOUT_S, cwd=root,
+            capture_output=True, text=True, timeout=NODE_TEST_TIMEOUT_S, cwd=root, env=node_test_env(),
         )
     except subprocess.TimeoutExpired:
         raise Failed(f"node --test did not finish in {NODE_TEST_TIMEOUT_S}s")
+    p.stdout, p.stderr = scrub_env_values(p.stdout or ""), scrub_env_values(p.stderr or "")
     n, ok, bad, skipped = (_tap_count(p.stdout, k) for k in ("tests", "pass", "fail", "skipped"))
     rec.check("node --test exits 0", p.returncode == 0, f"exit {p.returncode} {mr.short(p.stderr or p.stdout[-300:], 160)}")
     rec.check(
