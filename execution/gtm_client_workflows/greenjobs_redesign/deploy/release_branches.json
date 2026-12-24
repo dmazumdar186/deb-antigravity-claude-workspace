@@ -48,6 +48,9 @@
     ],
     "release/2026-12-23-rel-e-on-d": [
       "3bfc9093dedf15dbded73739f9ca6cc767ad2803"
+    ],
+    "release/2026-12-24-compat-date": [
+      "936626240716519fe7a45d9b0a1331de55c1727b"
     ]
   }
 }
