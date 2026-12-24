@@ -4575,9 +4575,11 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
                 "background_color": "#f6f0e6", "theme_color": "#f6f0e6", "icons": [{"src": "assets/favicon.svg", "sizes": "any", "type": "image/svg+xml"}]}
     (out / "manifest.webmanifest").write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
     if site_base:
-        urls = "".join(f"<url><loc>{esc(site_base)}{ed_key}/{p}</loc></url>" for ed_key in data_by_ed for p in PAGES_FOR_SITEMAP)
-        urls += "".join(f"<url><loc>{esc(site_base)}{ed_key}/{slug}/index.html</loc></url>" for ed_key, d in data_by_ed.items() for slug in d.get("landings") or [])
-        jobs_urls = "".join(f"<url><loc>{esc(site_base)}{ed_key}/jobs/{j['href']}</loc></url>" for ed_key, d in data_by_ed.items() for j in d["jobs"])
+        # F28: a board build (--board-site) is served on that board's own host, so its sitemaps list that board only
+        sm_eds = {k: d for k, d in data_by_ed.items() if not board_site or k == board_site} or data_by_ed
+        urls = "".join(f"<url><loc>{esc(site_base)}{ed_key}/{p}</loc></url>" for ed_key in sm_eds for p in PAGES_FOR_SITEMAP)
+        urls += "".join(f"<url><loc>{esc(site_base)}{ed_key}/{slug}/index.html</loc></url>" for ed_key, d in sm_eds.items() for slug in d.get("landings") or [])
+        jobs_urls = "".join(f"<url><loc>{esc(site_base)}{ed_key}/jobs/{j['href']}</loc></url>" for ed_key, d in sm_eds.items() for j in d["jobs"])
     else:
         urls = jobs_urls = ""
     (out / "sitemap-jobs.xml").write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{jobs_urls}</urlset>\n', encoding="utf-8")

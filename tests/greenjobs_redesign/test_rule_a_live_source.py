@@ -240,3 +240,36 @@ def test_eciu_staff_posted_job_gets_the_client_logo_in_the_build(ed, name):
 def test_board_serves_its_build_id_marker(live_board):
     """Operator 4 Dec race fix: /gj-build.txt carries the id release.py waits for after the Pages deploy."""
     assert (live_board / bs.BUILD_ID_FILE).read_text(encoding="utf-8").strip() == BUILD_ID
+
+
+@pytest.mark.parametrize("board,other", [("ie", "uk"), ("uk", "ie")])
+def test_board_sitemaps_list_only_their_own_board(tmp_path, board, other):
+    # F28: each board host served the other board's pages in its sitemap under its own host
+    data = REPO / ".tmp" / f"test_f28_data_{board}"
+    site = REPO / ".tmp" / f"test_f28_board_{board}"
+    shutil.rmtree(data, ignore_errors=True)
+    shutil.rmtree(site, ignore_errors=True)
+    write_live(data)
+    base = "https://board.example/"
+    try:
+        assert (
+            bs.build(
+                SRC,
+                site,
+                editions=["ie", "uk"],
+                data_dir=data,
+                today=TODAY,
+                board_site=board,
+                site_base=base,
+                build_id=BUILD_ID,
+            )
+            == 0
+        )
+        for name in ("sitemap.xml", "sitemap-jobs.xml"):
+            xml = (site / name).read_text(encoding="utf-8")
+            assert xml.count(f"<loc>{base}{board}/") > 0, name
+            assert xml.count(f"<loc>{base}{other}/") == 0, name
+            assert xml.count("<loc>") == xml.count(f"<loc>{base}{board}/"), name
+    finally:
+        shutil.rmtree(data, ignore_errors=True)
+        shutil.rmtree(site, ignore_errors=True)
