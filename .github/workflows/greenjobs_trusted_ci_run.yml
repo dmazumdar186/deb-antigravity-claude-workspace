@@ -267,7 +267,7 @@ jobs:
 
       - name: Upload trusted-CI evidence, raw logs, reports and manifests
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: greenjobs-trusted-ci-${{ needs.resolve.outputs.sha }}
           overwrite: true
@@ -337,7 +337,7 @@ jobs:
 
       - name: Upload the verdict
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: greenjobs-trusted-ci-verdict-${{ needs.resolve.outputs.sha }}
           path: _verify/
@@ -423,7 +423,7 @@ jobs:
 
       - name: Upload the control results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: greenjobs-trusted-ci-controls-${{ needs.resolve.outputs.sha }}
           path: |

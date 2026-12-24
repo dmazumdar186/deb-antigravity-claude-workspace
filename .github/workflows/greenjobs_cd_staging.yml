@@ -341,7 +341,7 @@ jobs:
 
       - name: Upload trusted-CI evidence, raw logs, reports and manifests
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: greenjobs-trusted-ci-${{ github.event.workflow_run.head_sha || inputs.sha }}
           overwrite: true
@@ -411,7 +411,7 @@ jobs:
           grep -vi 'R12' new.fail > new_non_screenshot.fail || true
           echo "baseline failures $(wc -l < baseline.fail); candidate $(wc -l < payload.fail); new non-screenshot $(wc -l < new_non_screenshot.fail); screenshot deltas for review $(wc -l < screenshot_review.txt)"
           [ ! -s new_non_screenshot.fail ] || { cat new_non_screenshot.fail; echo "::error::new failures vs baseline"; exit 1; }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: greenjobs-presentation-scope-${{ inputs.sha }}
@@ -804,7 +804,7 @@ jobs:
 
       - name: Upload staging evidence artifact (read by greenjobs-promote for exactly this sha)
         if: always() && steps.evidence.outcome != 'skipped'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: greenjobs-staging-evidence-${{ github.event.workflow_run.head_sha || inputs.sha }}
           overwrite: true  # a re-run of failed jobs re-uploads in the same run (audit LOW 1)
@@ -845,7 +845,7 @@ jobs:
 
       - name: Upload deploy ledger artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: greenjobs-staging-ledger-${{ github.event.workflow_run.head_sha || inputs.sha }}
           overwrite: true  # a re-run of failed jobs re-uploads in the same run (audit LOW 1)

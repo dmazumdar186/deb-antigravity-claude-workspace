@@ -541,7 +541,7 @@ jobs:
 
       - name: "Upload deploy ledger artifact (no member data: the runner never exports D1)"
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: greenjobs-production-ledger-${{ inputs.sha }}-${{ github.run_attempt }}
           path: |
