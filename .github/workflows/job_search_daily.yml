@@ -117,7 +117,7 @@ jobs:
       - name: Restore persistent dedup DB across runs
         # Save with a unique-per-run key so every run writes a fresh snapshot; restore
         # from the most recent snapshot via restore-keys so cross-day dedup actually works.
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .tmp/job_search_v2/seen.db
           key: job-search-v2-seen-db-${{ github.workflow }}-${{ steps.cache_keys.outputs.month }}-${{ steps.cache_keys.outputs.run_key }}
