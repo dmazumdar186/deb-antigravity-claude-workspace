@@ -626,3 +626,8 @@ def test_a_row_for_an_unregistered_site_or_without_a_case_id_blocks():
 def test_the_sitemap_host_branch_is_allowlisted_at_its_sha():
     rel = json.loads((GJ / "deploy/release_branches.json").read_text(encoding="utf-8"))["releases"]
     assert rel["release/2026-12-24-sitemap-host"] == ["747aa0745c68cf586816344b4aeb0267cdd7f10c"]
+
+
+def test_the_alert_wording_branch_is_allowlisted_at_its_sha():
+    rel = json.loads((GJ / "deploy/release_branches.json").read_text(encoding="utf-8"))["releases"]
+    assert rel["release/2026-12-24-alert-wording"] == ["f4fee8e852772f6838ac986695c277f60ffe7a4e"]
