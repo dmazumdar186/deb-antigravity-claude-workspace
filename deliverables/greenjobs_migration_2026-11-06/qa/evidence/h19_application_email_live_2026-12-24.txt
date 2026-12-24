@@ -1,0 +1,16 @@
+H19 (ticket 176) application email layout: live check, 24 Dec 2026
+
+1. Code: platform_worker/src/mail.js lines 134-175 at the live sha f4fee8e8 hold the HTML layout
+   (heading, "Dear Recruitment Team,", two intro sentences, bold-label table, covering note).
+2. Real mail: the post-release apply check on the live IE board (real application with a CV)
+   produced a mail received in the operator's test inbox at 16:04 UTC 24 Dec 2026
+   (Gmail message id 1a2a8cbd390fcba7, sender the site's own no-reply address).
+   Read in full this turn. The HTML body shows: heading "Job Application"; greeting
+   "Dear Recruitment Team,"; the two intro sentences with a GreenJobs link; a table with
+   bold labels Job / Date Sent ("Thursday 24th December 2026") / Member's Name / Email
+   (mailto link) / Tel ("NA"); "The member left the following covering note:" and the note;
+   "CV attached." One attachment: cv.pdf (application/pdf). A plain-text alternative is present.
+3. Not shown: the "Job Reference" row. The test listing has no reference, and the row is
+   left out when empty (as built). A mail for a job WITH a reference was not observed.
+4. Not checked: the UK board's mail; how the mail renders in Outlook or other mail programs;
+   Rashieda's own confirmation.
