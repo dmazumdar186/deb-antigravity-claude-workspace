@@ -178,7 +178,7 @@ Status values: OPEN, IN-PROGRESS, NEEDS-OPERATOR, NEEDS-CLIENT, CLOSED.
 Sources: CLIENT_EMAIL_LEDGER_2026-12-04.md items 1-35 (origin/claude/wonderful-dirac-f887yk), Rashieda's 6 points 4 Dec (msg 1a241dba88b7d84e, Keith agreed 1a241de8575f0d24) = "the 41 points"; plus a Gmail sweep 7 Dec of greenjobs.ie / greenjobs.co.uk / gaiatalent.com / strategies.co.uk since 4 Dec (25 threads, 1 page; 6 client threads, rest system mail) adding G42-G48. "Answered" = our reply is quoted in a client mail; it is NOT "done" unless the status says so with evidence. Matrix row = PRIORITY_MATRIX_2026-12-03.md section A.
 | ID | Who, date (UTC) | Msg id | Ask | Status | Matrix row | Tracker |
 |---|---|---|---|---|---|---|
-| G1 | Keith 2 Dec 16:55 | 1a237af6e268d1c0 | AWS yes: step-by-step backup guide for Diana | OPEN (promised 1 Dec, not sent) | 43 | A10 |
+| G1 | Keith 2 Dec 16:55 | 1a237af6e268d1c0 | AWS yes: step-by-step backup guide for Diana | SUPERSEDED by A10 (24 Dec: same ask, one ticket kept). Before: OPEN (promised 1 Dec, not sent) | 43 | A10 |
 | G2 | Diana 2 Dec 16:57 | 1a237b1353284455 | Details to log in and post jobs | ANSWERED S1 2 Dec | 2 | - |
 | G3 | Diana 3 Dec 09:17 | 1a23b321f7049605 | Still choose categories and sectors? | ANSWERED S2 | 15 | - |
 | G4 | Diana 3 Dec 10:17 | 1a23b68cfbfcec01 | How jobs reach the 9 sector websites | ANSWERED S4 pt 1 | 44 | - |
@@ -210,18 +210,18 @@ Sources: CLIENT_EMAIL_LEDGER_2026-12-04.md items 1-35 (origin/claude/wonderful-d
 | G30 | Keith 3 Dec 16:47 | 1a23cceb8498f5c9 | Answers B-H (build list) | ACKNOWLEDGED S5 pt 7; OPEN | 55 | A11 |
 | G31 | Keith 3 Dec 16:47 | 1a23cceb8498f5c9 | Direct payment link | NEEDS-CLIENT (provider question S5 pt 8) | 56 | A12 |
 | G32 | Rashieda 3 Dec 19:54 | 1a23d798708e1aed | No verification code for UK admin sign-in | UNANSWERED per ledger; email-code route live (D2) | 57 | D2, B5 |
-| G33 | Rashieda 3 Dec 19:54 | 1a23d798708e1aed | CVs delivered to client email inbox | UNANSWERED per ledger | 58 | A4 |
+| G33 | Rashieda 3 Dec 19:54 | 1a23d798708e1aed | CVs delivered to client email inbox | SUPERSEDED by A4 (24 Dec: same ask, one ticket kept). Before: UNANSWERED per ledger | 58 | A4 |
 | G34 | Rashieda 3 Dec 19:54 | 1a23d798708e1aed | Aether: how to log in / details | SUPERSEDED by B3 (same ask, one ticket kept). Before: UNANSWERED per ledger | 59 | B3 |
 | G35 | Rashieda 3 Dec 19:54 | 1a23d798708e1aed | Answer A: expired jobs must close | UNANSWERED (decision not acknowledged); row 38 fixed closing time | 38 | - |
 | G36 | Rashieda 4 Dec | 1a241dba88b7d84e | One font family, 2-3 sizes, spacing | OPEN | 60 | A8 |
-| G37 | Rashieda 4 Dec | 1a241dba88b7d84e | JD editor cursor jumps to end | OPEN | 61 | A2 |
-| G38 | Rashieda 4 Dec | 1a241dba88b7d84e | JD paragraph/heading spacing | OPEN | 62 | A3 |
-| G39 | Rashieda 4 Dec | 1a241dba88b7d84e | CV attached to all application emails incl client | IN-PROGRESS (on-site form verified 4 Dec) | 58 | A4 |
+| G37 | Rashieda 4 Dec | 1a241dba88b7d84e | JD editor cursor jumps to end | SUPERSEDED by A2 (24 Dec: same ask, one ticket kept). Before: OPEN | 61 | A2 |
+| G38 | Rashieda 4 Dec | 1a241dba88b7d84e | JD paragraph/heading spacing | SUPERSEDED by A3 (24 Dec: same ask, one ticket kept). Before: OPEN | 62 | A3 |
+| G39 | Rashieda 4 Dec | 1a241dba88b7d84e | CV attached to all application emails incl client | SUPERSEDED by A4 (24 Dec: same ask, one ticket kept). Before: IN-PROGRESS (on-site form verified 4 Dec) | 58 | A4 |
 | G40 | Rashieda 4 Dec (Keith OK 1a241de8575f0d24) | 1a241dba88b7d84e | New footer text | OPEN | 63 | A6 |
 | G41 | Rashieda 4 Dec | 1a241dba88b7d84e | Bigger B Corp logo, right corner, link to B Lab | NEEDS-CLIENT (B Lab URL) | 51 | A7 |
 | G42 | Rashieda 4 Dec | 1a241dba88b7d84e | Logo/branding refresh (LinkedIn, signature, newsletter) | NEEDS-OPERATOR | 64 | A9 |
-| G43 | Rashieda 4 Dec 09:48 | 1a24074d9acdc0da | Gold Tap logo missing | Logo_83526.png 200 rechecked 6 Dec; reply NOT sent | 54 | A5 |
-| G44 | Rashieda 4 Dec 09:48 | 1a24074d9acdc0da | CVs on email applications | see G39; reply NOT sent | 58 | A5 |
+| G43 | Rashieda 4 Dec 09:48 | 1a24074d9acdc0da | Gold Tap logo missing | SUPERSEDED by A5 (24 Dec: same ask, one ticket kept). Before: Logo_83526.png 200 rechecked 6 Dec; reply NOT sent | 54 | A5 |
+| G44 | Rashieda 4 Dec 09:48 | 1a24074d9acdc0da | CVs on email applications | SUPERSEDED by A5 (24 Dec: same ask, one ticket kept). Before: see G39; reply NOT sent | 58 | A5 |
 | G45 | Rashieda 4 Dec 09:48 | 1a24074d9acdc0da | Is a CV visible in account if candidate attached none? | OPEN; reply NOT sent (F14 wording failed redteam) | 65 | A5, F14 |
 | G46 | Rashieda 4 Dec 11:36 | 1a240d7b3301763c | How do I register a client account (create accounts, upload logos) | ANSWERED 4 Dec 14:59 (quoted in 1a2412bd79e36479); staff create + logo upload not built | 2 | A11 |
 | G47 | Rashieda 4 Dec 13:08 / 13:53 | 1a2412bd79e36479, 1a241555cd7fa60c | Load ECIU (UK) and ELVES (IE) accounts + logos so she can post | NOT VERIFIED here (no confirmation reply found); live logo check pending | 54 | B10 |
