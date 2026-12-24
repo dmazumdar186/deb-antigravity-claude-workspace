@@ -196,8 +196,18 @@ def scoped_judge(pl: dict, release: list[dict], sha: str, baseline_sha: str | No
     rows: dict[str, dict[str, str]] = {}
     for d in release:
         for r in d.get("rows") or []:
-            if r.get("case_id"):
-                rows.setdefault(r["case_id"], {})[str(r.get("site"))] = str(r.get("status"))
+            if not isinstance(r, dict) or not r.get("case_id"):
+                blocking.append(f"[rows] a result row without a case id: {str(r)[:80]}")
+                continue
+            cid, site = r["case_id"], str(r.get("site"))
+            if site in rows.get(cid, {}):
+                # last-row-wins let a later PASS hide an earlier FAIL of the same case and site
+                blocking.append(f"[rows] duplicate result row for {cid} on site {site!r}")
+                if RANK.get(str(r.get("status")), RANK["FAIL"]) <= RANK.get(rows[cid][site], RANK["FAIL"]):
+                    continue  # keep the worse of the two
+            elif cid in pl["sites"] and site not in (pl["sites"][cid] or ["-"]):
+                blocking.append(f"[rows] unexpected site {site!r} for {cid} (registered: {pl['sites'][cid]})")
+            rows.setdefault(cid, {})[site] = str(r.get("status"))
     cases = {}
     for cid in pl["required_cases"]:
         got = rows.get(cid) or {}

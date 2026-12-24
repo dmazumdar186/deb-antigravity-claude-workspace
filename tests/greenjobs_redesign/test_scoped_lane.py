@@ -593,3 +593,31 @@ def test_a_release_e_feature_stripped_of_its_cases_refuses():
 def test_the_release_e_branch_is_allowlisted_at_its_sha():
     rel = json.loads((GJ / "deploy/release_branches.json").read_text(encoding="utf-8"))["releases"]
     assert rel["release/2026-12-23-rel-e-on-d"] == ["3bfc9093dedf15dbded73739f9ca6cc767ad2803"]
+
+
+# ---------------------------------------------------------------- R18: duplicate / unexpected result rows
+def test_a_duplicate_row_cannot_hide_an_earlier_failure():
+    pl = plan()
+    cid = "J3-PROFILE-002"
+    site = (pl["sites"][cid] or ["-"])[0]
+    for first, second in (("FAIL", "PASS"), ("PASS", "FAIL"), ("PASS", "PASS")):
+        m = matrices(pl, {cid: first})
+        m.append({"rows": [{"case_id": cid, "site": site, "status": second}]})
+        rec = g.scoped_judge(pl, m, SHA, BASE)
+        assert rec["verdict"] == "FAIL", (first, second)
+        assert any(b.startswith("[rows] duplicate") and cid in b for b in rec["blocking"])
+        worst = "FAIL" if "FAIL" in (first, second) else "PASS"
+        assert rec["cases"][cid]["sites"][site] == worst, (first, second)
+        assert g.verify_scoped_record(rec, SHA, IMAP, CASES)
+
+
+def test_a_row_for_an_unregistered_site_or_without_a_case_id_blocks():
+    pl = plan()
+    m = matrices(pl)
+    m[0]["rows"].append({"case_id": "J3-PROFILE-002", "site": "zz", "status": "PASS"})
+    rec = g.scoped_judge(pl, m, SHA, BASE)
+    assert rec["verdict"] == "FAIL" and any("unexpected site 'zz'" in b for b in rec["blocking"])
+    m = matrices(pl)
+    m[0]["rows"].append({"site": "ie", "status": "PASS"})
+    rec = g.scoped_judge(pl, m, SHA, BASE)
+    assert rec["verdict"] == "FAIL" and any("without a case id" in b for b in rec["blocking"])
