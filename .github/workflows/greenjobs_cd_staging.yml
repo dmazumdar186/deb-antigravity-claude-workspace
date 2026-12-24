@@ -695,7 +695,7 @@ jobs:
           # each matrix_signin invocation wipes its session files when it ends, so they are re-staged (0600, RUNNER_TEMP,
           # never echoed) before each invocation that uses them; live_signin runs LAST and is marked --session-final so
           # the staff sign-out case (J1-SIGNIN-007) runs after every other identity case. No secret = no file = BLOCKED.
-          # The secrets are written ONCE to a 0700 stash, then unset, so no matrix_run.py child inherits them.
+          # The secrets are written ONCE to a 0700 stash, then unset, so no child of the matrix runner inherits them.
           SRC="$RUNNER_TEMP/gj_session_src"
           ( umask 077; mkdir -p "$SRC"
             [ -n "$STAFF_SESSION" ] && printf '%s\n' "$STAFF_SESSION" > "$SRC/staff"
