@@ -75,8 +75,16 @@ echo "== 2b/6 DPA guards: run folder + stale sweep + deletion log, member-data p
 
 echo "== 3/6 Worker unit tests + BDD features + D1-rendered board: parity with build_site.py and the E2E deploy gate (node --test)"
 node --no-warnings --test 'tests/greenjobs_redesign/platform/*.test.mjs' || fail=1
-# live figures on the static pages (live.js) and the KPI dashboard's /api/stats refresh (dashboard.js)
-(cd deliverables/greenjobs_redesign_2026-09-22/src/js && node --test live.test.js dashboard.test.js api.test.js) || fail=1
+# js-suites begin
+# Every browser-script suite in src/js runs (a new *.test.js is picked up without editing this file), and a suite
+# on the required list that has gone missing fails the run instead of being skipped silently.
+JS_DIR=deliverables/greenjobs_redesign_2026-09-22/src/js
+JS_REQUIRED="live.test.js dashboard.test.js api.test.js main.test.js adbuilder.test.js lib.test.js"
+for f in $JS_REQUIRED; do
+  [ -f "$JS_DIR/$f" ] || { echo "::error::[js-suites] required suite missing: $f"; fail=1; }
+done
+(cd "$JS_DIR" && node --test ./*.test.js) || fail=1
+# js-suites end
 
 echo "== 4/6 ops: redirects, DNS watcher, probe + incidents, metrics + status page, backups, acceptance, reports"
 "$PY" -m pytest -q tests/greenjobs_redesign/ops || fail=1
