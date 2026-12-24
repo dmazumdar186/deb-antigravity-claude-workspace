@@ -123,7 +123,7 @@ Status values: OPEN, IN-PROGRESS, NEEDS-OPERATOR, NEEDS-CLIENT, CLOSED.
 |---|---|---|---|---|
 | D1 | HTTPS-only on all zones | P0 | CLOSED 4 Dec ~18:00Z | http -> 301 https verified on jobs, API, apex |
 | D2 | Cloudflare PIN codes missing (15:17Z, 15:19Z); our email-code route is live as the fix | P1 | IN-PROGRESS | cause found or PIN route removed by decision |
-| D3 | Google Analytics on verify page can leak the one-time token | P1 | OPEN | GA removed from token pages, test |
+| D3 | Google Analytics on verify page can leak the one-time token | P1 | DONE 24 Dec (checked on live 16:15 UTC). Code at live sha 747aa074: accounts/routes.js:116 renders every account page with the no-tracking shell (reqHost empty). Test tests/greenjobs_redesign/platform/account_token_no_analytics.test.mjs run locally at 747aa074: 2 pass, 0 fail. Live, anonymous GET with a dummy t= value, both boards, 3 token paths each (account/verify, account/register/verify, account/): 6 of 6 returned 200 with 0 matches for the GA tag, googletagmanager, gtag or js/analytics.js. Control on live: a job page does carry js/analytics.js. Not tested: a real valid sign-in link. | GA removed from token pages, test |
 | D4 | DMARC p=none, no reporting | P2 | OPEN | rua set, then quarantine after reports |
 | D5 | SPF/DKIM/DMARC pass not verified from message headers | P2 | OPEN | Authentication-Results recorded |
 | D6 | Spam check for client mailboxes (greenjobs.ie via webhostingireland) | P1 | NEEDS-CLIENT | their admin allowlists senders, test delivered |
