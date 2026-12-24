@@ -78,7 +78,7 @@ jobs:
             --persist-to .tmp/security_qa/state --port 8787 > "$RUNNER_TEMP/wrangler-dev.log" 2>&1 &
           for i in $(seq 1 60); do curl -fsS http://localhost:8787/api/health >/dev/null 2>&1 && break; sleep 1; done
           set -o pipefail
-          node --no-warnings --test --test-reporter=tap \
+          node --no-warnings --test --test-concurrency=1 --test-reporter=tap \
             tests/greenjobs_redesign/security/security_routes*.test.mjs | tee "$RUNNER_TEMP/security.tap"
           if grep -Eq '^# (skipped|todo) [1-9]|# SKIP' "$RUNNER_TEMP/security.tap"; then
             echo "::error::security test skipped"; exit 1
