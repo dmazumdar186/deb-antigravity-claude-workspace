@@ -621,3 +621,8 @@ def test_a_row_for_an_unregistered_site_or_without_a_case_id_blocks():
     m[0]["rows"].append({"site": "ie", "status": "PASS"})
     rec = g.scoped_judge(pl, m, SHA, BASE)
     assert rec["verdict"] == "FAIL" and any("without a case id" in b for b in rec["blocking"])
+
+
+def test_the_sitemap_host_branch_is_allowlisted_at_its_sha():
+    rel = json.loads((GJ / "deploy/release_branches.json").read_text(encoding="utf-8"))["releases"]
+    assert rel["release/2026-12-24-sitemap-host"] == ["747aa0745c68cf586816344b4aeb0267cdd7f10c"]
