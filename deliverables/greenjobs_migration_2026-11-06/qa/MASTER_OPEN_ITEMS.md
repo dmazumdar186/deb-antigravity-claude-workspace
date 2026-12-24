@@ -332,3 +332,4 @@ Operator confirmed in session on 24 Dec that the release-notes email (live items
 3. Asked of client: whether to delete the closed internal test listings and test applications. Awaiting reply.
 4. Stated open, no date given: 3 "Ireland (nationwide)" jobs under "UK-wide / remote"; analytics script blocked by content policy (fix prepared, not live); older imported CVs not shown on the candidate account page (Keith, 17 Dec).
 5. Stated in the mail: newsletter list not checked for either candidate.
+6. Mail sweep 24 Dec 19:20 UTC (four client domains, mail dated 24 Dec): one client reply, Keith, 10:50 UTC, Gmail message 1a2a7ace8c0e0c8b: a thank-you, no ask and no answer to points 1 to 3 above, which stay awaiting reply. No mail from Diana or Rashieda on 24 Dec.
