@@ -94,6 +94,9 @@ jobs:
   production-regression:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -121,6 +124,12 @@ jobs:
           name: greenjobs-production-regression
           path: ${{ runner.temp }}/prod_regression/
           retention-days: 30
+
+      - name: Alert on failure
+        if: failure()
+        run: |
+          python execution/gtm_client_workflows/greenjobs_redesign/ops/telegram_alert.py --send \
+            --message "GreenJobs nightly production check FAILED $(date -u +%F): see Actions run ${{ github.run_id }}"
 
   performance:
     runs-on: ubuntu-latest
