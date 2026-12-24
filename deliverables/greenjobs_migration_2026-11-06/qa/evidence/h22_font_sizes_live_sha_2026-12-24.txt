@@ -1,0 +1,9 @@
+H22 (request 8 of H18, consistent font sizes): check at the live sha, 24 Dec 2026, 19:15 UTC
+Where it ran: code at the live production sha f4fee8e8 (stylesheet deliverables/greenjobs_redesign_2026-09-22/src/css/styles.css, 91,957 bytes). Not a rendered-page check.
+Method: every line added by commit 1c6f917 (41 lines) compared with the live-sha stylesheet; for the lines not found word for word, the font-size value per selector compared.
+Result:
+- 29 of 41 added lines are in the live-sha stylesheet word for word.
+- 6 more selectors carry the commit's font size, the line differs for other reasons: h4 1rem; .logo small .85rem; .edsw a .85rem; .pal__in input 1rem; .cookie .85rem; the phone-width rule 1rem.
+- 6 selectors carry the older size, not the commit's: .nav a .95rem (commit .9rem); .btn .98rem (.9rem); .btn--big 1.08rem (1rem); .search .btn 1.05rem (1rem); .ta button .95rem (.9rem); .job__aside .btn--lime 1.05rem (1rem).
+Total: 35 of 41 size changes are in the live version, 6 are not (navigation links and buttons).
+Not proven: rendered sizes on the live pages (desktop and phone); why the 6 differ (a later change or never merged) was not traced.
