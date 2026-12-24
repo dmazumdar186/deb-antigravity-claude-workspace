@@ -140,7 +140,7 @@ jobs:
           path: _tooling
 
       - name: Set up Python 3.11 (sast) and 3.13 (default, the pytest jobs), as greenjobs_ci.yml
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: |
             3.11
@@ -384,7 +384,7 @@ jobs:
         with: { ref: "${{ inputs.baseline_sha }}", path: baseline }
       - uses: actions/checkout@v4
         with: { ref: "${{ needs.authorize.outputs.tooling_sha }}", path: _tooling }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
@@ -489,7 +489,7 @@ jobs:
             --sha "$SHA" --branch "$BR" --repo .
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
