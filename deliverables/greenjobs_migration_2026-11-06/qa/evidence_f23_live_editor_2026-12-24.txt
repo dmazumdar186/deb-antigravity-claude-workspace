@@ -1,0 +1,12 @@
+F23 / GRE-5 live editor check, 24 Dec 2026 ~13:00 UTC, production (www.greenjobs.ie/admin/), Release E 3bfc9093.
+Method: real Chromium, operator's own staff session, script evidence_f23_live_editor_2026-12-24.cjs.
+Read-only: every non-GET request was set to abort; 0 were attempted; nothing saved.
+Jobs opened with Edit: list positions 0, 7, 19 (1366 px) and 3, 31 (390 px). Typing started inside a normal paragraph.
+Result per job (5 of 5 the same on the four reported faults):
+  raw codes visible in the box ............ no  (5/5)
+  caret stays where typing started ........ yes (5/5)
+  Enter starts a new block ................ yes (5/5)
+  two spaces in a row kept ................ yes (5/5)
+  Ctrl+Z removes everything typed ......... yes (5/5), no typed text left
+Side observation, not one of the four faults: the Ctrl+B check registered bold on 3 of 5 jobs; cause on the other 2 not examined.
+Not covered: saving an edit on production (no write made); the client's own confirmation (ticket GRE-5 stays open for that).
