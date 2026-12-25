@@ -631,3 +631,8 @@ def test_the_sitemap_host_branch_is_allowlisted_at_its_sha():
 def test_the_alert_wording_branch_is_allowlisted_at_its_sha():
     rel = json.loads((GJ / "deploy/release_branches.json").read_text(encoding="utf-8"))["releases"]
     assert rel["release/2026-12-24-alert-wording"] == ["f4fee8e852772f6838ac986695c277f60ffe7a4e"]
+
+
+def test_the_font_sizes_branch_is_allowlisted_at_its_sha():
+    rel = json.loads((GJ / "deploy/release_branches.json").read_text(encoding="utf-8"))["releases"]
+    assert rel["release/2026-12-25-font-sizes"] == ["ab5554e71f53b2944668f08e8ecda6cd82db18ab"]
