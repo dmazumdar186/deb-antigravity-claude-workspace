@@ -1,0 +1,74 @@
+name: ProdCraft ticket dashboard release
+on:
+  push:
+    branches: ['release/pt-roster-63f9857']
+    paths: ['.github/workflows/prodcraft-ticket-release.yml']
+permissions:
+  contents: read
+concurrency: prodcraft-tickets-production
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: execution/crm_and_pm/prodcraft_tickets
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 63f9857f143c749c021333752dc86451213b1037
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          node --check public/app.js
+          node --check src/worker.js
+          node <<'TEST'
+          const {readFileSync}=require('node:fs'), assert=require('node:assert/strict'),{DatabaseSync}=require('node:sqlite')
+          const w=readFileSync('src/worker.js','utf8'),a=readFileSync('public/app.js','utf8')
+          const db=new DatabaseSync(':memory:')
+          db.exec("CREATE TABLE users(name,tenant_id,role,disabled); INSERT INTO users VALUES ('Diana Lupu',1,'client',0),('Keith Molony',1,'client',0),('Inactive',1,'client',1),('Other',2,'client',0),('Staff',1,'staff',0)")
+          const api=new Function('currentUser','json','HttpError',w.slice(w.indexOf('async function api(req'),w.indexOf('export default'))+';return api')(async(req,env)=>env.me,x=>x,class extends Error{constructor(code){super();this.code=code}})
+          const read=(me,id)=>api({url:'https://test/api/reporters?tenant='+id,method:'GET'},{me,DB:{prepare:q=>({bind:n=>({all:()=>({results:db.prepare(q).all(n)})})})}},null,'/api/reporters')
+          ;(async()=>{
+          const roster=await read({role:'client',tenant_id:1},2)
+          assert.deepEqual(roster,['Diana Lupu','Keith Molony'])
+          assert.deepEqual(await read({role:'staff'},2),['Other'])
+          await assert.rejects(read(null,1),{code:401})
+          await assert.rejects(read({role:'staff'},''),{code:400})
+          await assert.rejects(read({role:'client',tenant_id:1,must_change_pw:1},1),{code:403})
+          const options=new Function('roster','records','k',a.slice(a.indexOf(' const choices=[...new Set'),a.indexOf(' let value=filters[k]'))+';return choices')
+          assert.deepEqual(options(roster,()=>[{by:'Internal'},{by:'Diana Lupu'},{by:'Rashieda Ely'}],'by'),['Diana Lupu','Internal','Keith Molony','Rashieda Ely'])
+          console.log('6 reporter checks passed')
+          })()
+          TEST
+          npm ci --ignore-scripts
+          npm install --prefix "$RUNNER_TEMP/cli" wrangler@4
+      - name: Verify live deployment and publish to existing Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PRODCRAFT_CF_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 73dea59c7990683c97cd52038111916c
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/prodcraft-tickets"
+          get() { curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/$1"; }
+          prior=$(get deployments | jq -er '.result.deployments|max_by(.created_on)|.versions|select(length==1 and .[0].percentage==100)|.[0].version_id')
+          echo "Rollback version $prior"
+          [[ "$prior" == 2535690b-97ad-4fe1-aab1-9e4fe92475e8 ]]
+          get settings | jq -e '.result.bindings|any(.name=="DB" and .type=="d1" and .id=="2c279c0b-f89f-4d43-90bc-f15b22b5d1f0")'
+          "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" deploy --keep-vars --name prodcraft-tickets --message "Ticket dashboard 63f9857"
+      - name: Verify published assets and both sign-in routes
+        run: |
+          set -eu
+          sleep 15
+          url=https://prodcraft-tickets.prodcraft.workers.dev
+          for file in app.js style.css; do
+            curl --retry 3 -fsSL "$url/$file?release=63f9857" | cmp - "public/$file"
+          done
+          for path in / /c/greenjobs; do
+            curl -fsSL "$url$path" | grep -F '/app.js'
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$url/api/me")" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$url/api/reporters")" = 401
