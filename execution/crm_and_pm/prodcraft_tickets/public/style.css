@@ -83,3 +83,36 @@ img.thumb { max-width:120px; max-height:90px; border-radius:6px; border:1px soli
 .fmain { flex:1; min-width:0; overflow-wrap:anywhere; }
 .fremove { margin-left:auto; white-space:nowrap; }
 img.thumb { max-width:72px; max-height:56px; }
+
+body{background:#f5f7fa;color:#18243a;font-size:14px}
+main{max-width:1400px;width:96%}
+.banner{background:#101f37;min-height:68px;padding:10px 4%}
+button,input,select,.card,textarea,a.primary,a.ghost,button.primary,button.ghost,.tablewrap,.pill,.menubtn,.menu,.brand img{border-radius:2px}
+.desk{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+.desk button{font:inherit;cursor:pointer;color:inherit;padding:7px 10px;background:white;border:1px solid #dce1e9}
+.desk button.quiet,.desk button.funnel{background:transparent;border:0}
+.desk button:hover,.desk button.selected{background:#e4edff;color:#2049bc}
+.desk button.primary{color:white;background:#315ee7}
+.desk h1,.desk h2{margin:0 auto 0 0;letter-spacing:-.5px}
+.desk h2{font-size:17px}
+.tools,.legend,.chips,.donut{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tools select,.tools input{width:auto;max-width:100%;margin:0;font-size:14px}
+.tools input{flex:1;min-width:140px}
+.topnav button:last-child{margin-left:auto}
+.metrics,.graphs{display:grid;gap:16px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.metrics button,.panel{border:1px solid #dfe4ec;padding:20px;background:white;text-align:left;min-width:0}
+.metrics strong{display:block;font-size:32px}
+.metrics .active{box-shadow:inset 0 -3px #315ee7;border-color:#315ee7;background:#f9fbff}
+.graphs{grid-template-columns:1.8fr 1fr}.legend{gap:6px;margin:14px 0;font-size:12px}
+.donut{flex-direction:row-reverse;justify-content:space-around;margin-top:24px}
+.donut .legend{flex-direction:column;align-items:stretch}.donut svg{width:53%}.bars svg{width:100%}
+.desk svg [role=button]{cursor:pointer}.desk svg [role=button]:hover{opacity:.75}
+.tip{position:fixed;z-index:10;background:#101f37;color:white;padding:10px;pointer-events:none}
+.desk .tablewrap{overflow:auto;margin-top:14px}.desk th{white-space:nowrap}.desk th button{padding:4px}
+.desk td{font-size:13px;vertical-align:middle}.desk td a{font-weight:550}
+.desk dialog{width:min(410px,94vw);border:1px solid #dfe4ec;padding:22px}
+.desk dialog::backdrop{background:#10203966}.desk .check{display:flex;align-items:center;gap:12px}.check input{width:auto}
+.chips button{font-size:12px;color:#2857c6}.badge{padding:3px 7px;font-weight:600;font-size:12px}
+.Open{background:#e8efff;color:#254cb4}.Fixed{background:#f2ebff;color:#7334b7}.Closed{background:#ddf6ef;color:#046c55}
+@media(max-width:960px){.graphs{grid-template-columns:1fr}.donut svg{max-width:215px}.donut{justify-content:center}}
+@media(max-width:650px){.metrics{grid-template-columns:1fr 1fr;gap:8px}.panel,.metrics button{padding:12px}main{width:100%;padding:0 10px}.banner{flex-wrap:wrap}.desk .tools{gap:6px}.desk .topnav select{width:100%}.desk .topnav button{padding:6px}.desk h1{font-size:22px}}
