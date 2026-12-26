@@ -24,6 +24,9 @@ async function api(path, opts = {}) {
   const init = { method: opts.method || 'GET', headers: { 'x-pt': '1' }, credentials: 'same-origin' };
   if (opts.body) { init.method = opts.method || 'POST'; init.headers['content-type'] = 'application/json'; init.body = JSON.stringify(opts.body); }
   const r = await fetch(path, init);
+  if(r.ok && init.method!=='GET' && path.startsWith('/api/tickets')){
+    try{localStorage.setItem('pt-ticket-change',String(Date.now()))}catch{}
+  }
   const data = await r.json().catch(() => ({}));
   if (r.status === 401 && path !== '/api/login' && path !== '/api/me') { ME = null; route(); throw new Error(data.error || 'Please sign in.'); }
   if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
@@ -86,12 +89,14 @@ function renderChrome() {
 async function logout() {
   closeMenu();
   await api('/api/logout', { body: {} }).catch(() => {});
-  const slug = ME && ME.tenant_slug; ME = null;
+  const slug = ME && ME.tenant_slug; ME = null; TENANTS=[]; deskTenant="";
   go(slug ? `/c/${slug}` : '/');
 }
 
 // ---------- router ----------
 async function route() {
+  deskEpoch++;deskRefresh=null
+  if(deskVoice){const stopped=deskVoice;deskVoice=null;stopped.abort()}
   PASTE_TO = null;
   const path = location.pathname;
   if (!ME) {
@@ -99,7 +104,7 @@ async function route() {
   }
   renderChrome();
   if (!ME) {
-    const m = path.match(/^\/c\/([a-z0-9-]+)\/?$/);
+    const m = path.match(/^\/c\/([a-z0-9-]+)\/?$/) || (path === '/greenjobs' ? [path,'greenjobs'] : null);
     // A client whose session expired on another page goes back to their own link.
     const saved = localStorage.getItem('pt_slug');
     if (!m && saved && /^[a-z0-9-]+$/.test(saved)) { history.replaceState({}, '', `/c/${saved}`); return viewLogin(saved); }
@@ -143,6 +148,7 @@ function pwField(autocomplete) {
 }
 
 function viewLogin(slug) {
+  TENANTS=[];deskTenant=''
   const email = h('input', { type: 'email', autocomplete: 'username', required: true });
   const pw = pwField('current-password');
   const msg = h('div');
@@ -209,43 +215,168 @@ function viewPassword(forced) {
 }
 
 // ---------- list ----------
-async function viewList() {
-  const q = new URLSearchParams(location.search);
-  const status = q.get('status') || 'open'; const type = q.get('type') || ''; const tenant = q.get('tenant') || ''; const mine = q.get('mine') || '';
-  if (ME.role === 'staff' && !TENANTS.length) TENANTS = await api('/api/tenants');
-  const rows = await api(`/api/tickets?${new URLSearchParams({ status, type, tenant, mine })}`);
-  const setQ = (k, v) => { const p = new URLSearchParams(location.search); if (v) p.set(k, v); else p.delete(k); go(`/?${p}`); };
-  const sel = (k, val, opts) => h('select', { onchange: (e) => setQ(k, e.target.value) },
-    ...opts.map(([v, t]) => h('option', { value: v, selected: v === val }, t)));
-  const filters = h('div', { class: 'filters' },
-    sel('mine', mine, [['', ME.role === 'staff' ? 'Everyone' : `Everyone at ${ME.tenant}`], ['1', 'Raised by me']]),
-    sel('status', status, [['open', 'Open'], ['done', 'Fixed & closed'], ['all', 'Everything']]),
-    sel('type', type, [['', 'Problems & suggestions'], ['bug', 'Problems'], ['suggestion', 'Suggestions']]),
-    ME.role === 'staff' ? sel('tenant', tenant, [['', 'All clients'], ...TENANTS.map((t) => [String(t.id), t.name])]) : null);
-  const urgency = (t) => (isProblem(t.type) ? pill(`p-${t.priority}`, PRI_SHORT[t.priority]) : '–');
-  const table = rows.length ? h('div', { class: 'tablewrap' }, h('table', {},
-    h('thead', {}, h('tr', {}, h('th', { class: 'opt' }, 'ID'), ME.role === 'staff' ? h('th', { class: 'opt' }, 'Client') : null, h('th', {}, 'Title'),
-      h('th', { class: 'opt' }, 'Raised by'), h('th', { class: 'opt' }, 'Type'), h('th', {}, 'Urgency'), h('th', {}, 'Status'), h('th', { class: 'opt' }, 'Updated'))),
-    h('tbody', {}, ...rows.map((t) => h('tr', { class: 'click', onclick: () => go(`/t/${t.id}`) },
-      h('td', { class: 'opt' }, h('a', { href: `/t/${t.id}`, 'data-nav': '' }, t.key)), ME.role === 'staff' ? h('td', { class: 'opt' }, t.tenant_name) : null,
-      h('td', {}, h('a', { href: `/t/${t.id}`, 'data-nav': '' }, t.title)), h('td', { class: 'opt' }, t.reporter_name), h('td', { class: 'opt' }, TYPE(t.type)), h('td', {}, urgency(t)),
-      h('td', {}, pill(`st-${t.status}`, STATUS[t.status] || t.status)), h('td', { class: 'small muted opt' }, fmt(t.updated_at)))))))
-    : h('div', { class: 'card muted' }, status === 'open' ? 'Nothing open. 🎉' : 'Nothing here yet.');
-  show(
-    h('div', { class: 'actions' }, h('h1', {}, 'Tickets'),
-      h('a', { class: 'primary', href: '/new', 'data-nav': '' }, '+ Report a problem'),
-      h('a', { class: 'ghost', href: '/new?type=suggestion', 'data-nav': '' }, '💡 Make a suggestion')),
-    h('details', { class: 'card help', open: !rows.length && status === 'open' }, h('summary', {}, 'How it works'),
-      h('ol', {},
-        h('li', {}, 'Something wrong? Press "Report a problem". An idea or feedback? Press "Make a suggestion".'),
-        h('li', {}, 'Add screenshots, videos or logs (up to 25 MB each) with "Add files", or paste a screenshot.'),
-        h('li', {}, 'Prodcraft is alerted at once. Follow it here: New → In progress → Fixed – please check.'),
-        h('li', {}, 'When it says "Fixed – please check", try it and press "Yes, it\'s fixed" or "Still broken".'),
-        h('li', {}, 'Use the first filter to see everyone\'s tickets or only the ones you raised.'))),
-    filters, table);
+// Authenticated dashboard. All project and ticket data comes from the existing Worker.
+let deskEpoch=0,deskVoice=null,deskTenant=''
+async function viewList(){
+ const epoch=deskEpoch, staff=ME.role==='staff', q=new URLSearchParams(location.search)
+ if(staff){const choices=await api('/api/tenants');if(epoch!==deskEpoch)return;TENANTS=choices}
+ if(epoch!==deskEpoch)return
+ const projects=staff?TENANTS:[{slug:ME.tenant_slug,name:ME.tenant}]
+ const selected=projects.find(x=>'/'+x.slug===location.pathname||String(x.id)===q.get('tenant'))||projects.find(x=>String(x.id)===deskTenant)||projects.find(x=>x.slug==='greenjobs')||projects[0]
+ if(!selected)return show(h('a',{href:'/admin','data-nav':''},'Create a project'))
+ deskTenant=staff?String(selected.id):''
+ const params=new URLSearchParams({status:'all',tenant:deskTenant,mine:q.get('mine')||'',type:q.get('type')||''})
+ const read=()=>api('/api/tickets?'+params)
+ let rows=await read()
+ if(epoch!==deskEpoch)return
+ const label={key:'ID',title:'Ticket',state:'Status',severity:'Severity',priority:'Priority',by:'Raised by',created:'Raised',kind:'Issue type'}
+ const states=['Open','Fixed','Closed'],groups={Status:'state',Severity:'severity',Priority:'priority'}
+ const cats={state:states,severity:[...Object.values(SEV_SHORT),'N/A'],priority:[...Object.values(PRI_SHORT),'N/A']}
+ const tones={state:['#3768ee','#9662df','#149779'],severity:['#dd4654','#e98a28','#5379f3','#209c8e','#98a4b8']}
+ tones.priority=tones.severity
+ const local=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
+ function normalize(t){
+ const d=new Date(t.created_at.replace(' ','T')+'Z')
+ return {...t,state:t.status==='resolved'?'Fixed':['closed','wont_fix'].includes(t.status)?'Closed':'Open',
+ severity:isProblem(t.type)?SEV_SHORT[t.severity]||'N/A':'N/A',priority:isProblem(t.type)?PRI_SHORT[t.priority]||'N/A':'N/A',
+ by:t.number<0?'Internal':t.reporter_name||'Unknown',kind:TYPE(t.type),created:local(d),time:d.getTime()}
+ }
+ const pref='pt-columns:'+ME.role+':'+selected.slug
+ let hidden=new Set()
+ try{hidden=new Set(JSON.parse(localStorage.getItem(pref)||'[]'))}catch{}
+ let tab='Dashboard',scope=q.get('status')==='open'?'Open':'',days=14,stack='Severity',ring='Status',sort='created',dir=-1,filters={},search=''
+ const button=(text,click,cls='quiet')=>h('button',{type:'button',class:cls,onclick:click},text)
+ const select=(name,values,current,fn)=>h('select',{'aria-label':name,onchange:e=>fn(e.target.value)},values.map(v=>h('option',{value:v,selected:v===current},v||'Any')))
+ const root=h('section',{class:'desk'}),table=h('section',{class:'panel'}),tooltip=h('aside',{class:'tip',hidden:true,role:'tooltip'})
+ function apply(k,v){if(v)filters[k]=v;else delete filters[k];drawTable()}
+ function pop(name,...kids){
+ const dialog=h('dialog',{},h('div',{class:'tools'},h('h2',{},name),button('Close',()=>dialog.close())),...kids)
+ dialog.onclose=()=>dialog.remove();root.append(dialog);dialog.showModal();return dialog
+ }
+ function columns(){
+ const choices=Object.keys(label).map(k=>h('input',{type:'checkbox',value:k,disabled:k==='title',checked:k==='title'||!hidden.has(k)}))
+ const dialog=pop('Visible columns',...choices.map(el=>h('label',{class:'check'},el,label[el.value])),button('Apply',()=>{
+ hidden=new Set(choices.filter(el=>!el.checked).map(el=>el.value))
+ try{localStorage.setItem(pref,JSON.stringify([...hidden]))}catch{}
+ dialog.close();drawTable()
+ },'primary'))
+ }
+ function filter(k){
+ let value=filters[k]||''
+ const el=['key','title','created'].includes(k)?h('input',{type:k==='created'?'date':'search',value,placeholder:'Contains…'}):select(label[k],['',...new Set(records().map(r=>r[k]))],value,()=>{})
+ const dialog=pop('Filter by '+label[k],h('label',{},label[k],el),h('div',{class:'tools'},button('Clear',()=>{dialog.close();apply(k,'')}),button('Apply filter',()=>{dialog.close();apply(k,el.value.trim())},'primary')))
+ el.focus()
+ }
+ function records(){return rows.map(normalize)}
+ function range(){let d=new Date();d.setDate(d.getDate()-days+1);return records().filter(r=>tab==='Tickets'||r.created>=local(d))}
+ function subset(){return range().filter(r=>!scope||scope===r.state)}
+ function drawTable(){
+ const cols=Object.keys(label).filter(k=>!hidden.has(k))
+ const matches=subset().filter(r=>Object.keys(filters).every(k=>['key','title'].includes(k)?r[k].toLowerCase().includes(filters[k].toLowerCase()):r[k]===filters[k])&&[r.key,r.title,r.by].join(' ').toLowerCase().includes(search.toLowerCase()))
+ matches.sort((a,b)=>dir*(sort==='created'?a.time-b.time:cats[sort]?cats[sort].indexOf(a[sort])-cats[sort].indexOf(b[sort]):a[sort].localeCompare(b[sort],undefined,{numeric:true})))
+ const head=h('tr',{},cols.map(k=>h('th',{},button(label[k]+(sort===k?(dir===1?' ↑':' ↓'):' ↕'),()=>{dir=k===sort?-dir:1;sort=k;drawTable()}),h('button',{class:'funnel'+(filters[k]?' selected':''),title:'Filter '+label[k],'aria-label':'Filter '+label[k],onclick:()=>filter(k)},'▾'))))
+ const items=matches.slice(0,tab==='Dashboard'?5:matches.length).map(r=>h('tr',{class:'click',onclick:e=>{if(!e.target.closest('a'))go('/t/'+r.id)}},cols.map(k=>h('td',{},k==='title'?h('a',{href:'/t/'+r.id,'data-nav':''},r.title):k==='state'?h('span',{class:'badge '+r.state,title:STATUS[r.status]},r.state,['need_info','in_progress','wont_fix'].includes(r.status)?' · '+STATUS[r.status]:''):k==='created'?fmt(r.created_at):r[k]))))
+ table.replaceChildren(h('div',{class:'tools'},h('h2',{},(tab==='Dashboard'?'Recent tickets':'Tickets')+' ('+matches.length+')'),button('Columns',columns,'ghost'),tab==='Dashboard'?button('View all tickets →',()=>{tab='Tickets';draw()}):null),
+ h('div',{class:'chips'},Object.entries(filters).map(([k,v])=>button(label[k]+' · '+v+' ×',()=>apply(k,'')))),
+ matches.length?h('div',{class:'tablewrap'},h('table',{},h('thead',{},head),h('tbody',{},items))):h('p',{class:'muted'},'No matching tickets.'))
+ }
+ function plotNode(tag,props){
+ const el=document.createElementNS('http://www.w3.org/2000/svg',tag)
+ for(const [k,v] of Object.entries(props))el.setAttribute(k,v)
+ return el
+ }
+ function mark(el,tip,click){
+ el.setAttribute('tabindex','0');el.setAttribute('role','button');el.setAttribute('aria-label',tip)
+ el.onclick=click;el.onkeydown=e=>{if(e.key==='Enter')click()}
+ el.onpointermove=e=>{tooltip.textContent=tip;tooltip.hidden=false;tooltip.style.left=Math.max(4,Math.min(innerWidth-tooltip.offsetWidth-8,e.clientX+10))+'px';tooltip.style.top=Math.max(4,e.clientY-tooltip.offsetHeight-10)+'px'}
+ el.onpointerleave=()=>tooltip.hidden=true
+ return el
+ }
+ function graph(round){
+ const dimension=round?ring:stack,k=groups[dimension],names=cats[k],data=subset()
+ const svg=plotNode('svg',{viewBox:round?'0 0 120 120':'0 0 620 215'})
+ const legend=h('div',{class:'legend'})
+ names.forEach((v,i)=>{
+ const count=data.filter(r=>r[k]===v).length
+ if(!count&&v==='N/A')return
+ const open=()=>{filters={[k]:v};tab='Timeline';draw()}
+ const btn=button(v+' '+count,open);btn.style.borderLeft='4px solid '+tones[k][i];legend.append(btn)
+ })
+ if(round){
+ let offset=0
+ names.forEach((v,i)=>{
+ const n=data.filter(r=>r[k]===v).length
+ if(!n)return
+ const pct=100*n/data.length
+ svg.append(mark(plotNode('circle',{cx:60,cy:60,r:48,fill:'none',stroke:tones[k][i],'stroke-width':16,pathLength:100,'stroke-dasharray':Math.max(.05,pct-.35)+' 100','stroke-dashoffset':-offset,transform:'rotate(-90 60 60)'}),v+' · '+n+' of '+data.length+' ('+Math.round(pct)+'%)',()=>{filters={[k]:v};tab='Timeline';draw()}))
+ offset+=pct
+ })
+ const num=plotNode('text',{x:60,y:66,'text-anchor':'middle','font-size':18});num.textContent=data.length;svg.append(num)
+ }else{
+ const buckets=Array.from({length:days},(_,i)=>{let d=new Date();d.setDate(d.getDate()-days+1+i);return [local(d),data.filter(r=>r.created===local(d))]})
+ const step=Math.max(1,Math.ceil(Math.max(...buckets.map(b=>b[1].length))/4))
+ for(let j=0;j<5;j++){
+ const y=186-43*j;svg.append(plotNode('line',{x1:30,x2:620,y1:y,y2:y,stroke:'#e0e6ef'}))
+ const tick=plotNode('text',{x:0,y:y+4,'font-size':12});tick.textContent=step*j;svg.append(tick)
+ }
+ buckets.forEach(([date,list],i)=>{
+ const width=584/days,x=30+i*width
+ let y=186
+ names.forEach((v,j)=>{
+ const n=list.filter(r=>r[k]===v).length
+ if(!n)return
+ const height=43*n/step;y-=height
+ svg.append(mark(plotNode('rect',{x:x+width*.14,y,width:width*.72,height,fill:tones[k][j]}),date+' · '+v+' · '+n+' of '+list.length,()=>{filters={created:date,[k]:v};tab='Timeline';draw()}))
+ })
+ if(i%Math.ceil(days/7)===0){const tick=plotNode('text',{x,y:207,'font-size':12});tick.textContent=date.slice(5).split('-').reverse().join('/');svg.append(tick)}
+ })
+ }
+ return h('section',{class:'panel'},h('div',{class:'tools'},h('h2',{},round?'Breakdown':'Tickets raised'),select(round?'Breakdown by':'Stack by',Object.keys(groups),dimension,v=>{if(round)ring=v;else stack=v;draw()})),h('div',{class:round?'donut':'bars'},legend,svg))
+ }
+ function draw(){
+ tooltip.hidden=true
+ const navigation=h('div',{class:'tools topnav'},select('Project',projects.map(p=>p.name),selected.name,name=>go('/'+projects.find(p=>p.name===name).slug)),...['Dashboard','Tickets','Timeline'].map(v=>button(v,()=>{tab=v;scope='';filters={};search='';draw()},tab===v?'selected':'quiet')),button('Refresh',refresh))
+ const cards=h('div',{class:'metrics'},['',...states].map(v=>button(h('span',{},v||'Total tickets',h('strong',{},range().filter(r=>!v||r.state===v).length)),()=>{scope=v;filters={};search='';ring=v?'Severity':'Status';draw()},scope===v?'active':'metric')))
+ const tools=h('div',{class:'tools'},h('h1',{},scope?scope+' tickets':tab),tab!=='Tickets'?select('Period',[7,14,30,90].map(n=>'Last '+n+' days'),'Last '+days+' days',v=>{days=Number(v.split(' ')[1]);draw()}):null,h('a',{href:'/new','data-nav':'',class:'primary'},'+ Report a problem'),h('a',{href:'/new?type=suggestion','data-nav':'',class:'ghost'},'Make a suggestion'))
+ root.replaceChildren(navigation,tools)
+ if(rows.length>=500)root.append(h('p',{},'Showing the first 500 results returned by the server. Use the menu export for the full history.'))
+ if(tab!=='Tickets')root.append(cards,h('div',{class:'graphs'},graph(false),graph(true)))
+ root.append(h('div',{class:'tools'},h('input',{type:'search',placeholder:'Search tickets or reporter',value:search,oninput:e=>{search=e.target.value;drawTable()}}),button('Clear filters',()=>{filters={};search='';scope='';draw()})),table,tooltip)
+ drawTable()
+ }
+ async function refresh(){
+ if(epoch!==deskEpoch||root.querySelector('dialog[open]'))return
+ try{const result=await read();if(epoch===deskEpoch){rows=result;draw()}}catch(e){if(epoch===deskEpoch)root.prepend(errBox(e.message))}
+ }
+ draw();show(root)
+ deskRefresh=refresh
+}
+let deskRefresh=null
+window.addEventListener('focus',()=>deskRefresh?.())
+window.addEventListener('storage',e=>{if(e.key==='pt-ticket-change')deskRefresh?.()})
+function voiceInput(field){
+ const note=h('span',{class:'hint'},'Review before sending. Your browser may process speech online.')
+ const button=h('button',{type:'button',class:'ghost',onclick:()=>{
+ if(deskVoice){deskVoice.stop();return}
+ const Rec=window.SpeechRecognition||window.webkitSpeechRecognition
+ if(!Rec){note.textContent='Use your keyboard microphone or type in this browser.';return}
+ const rec=new Rec(),start=field.value.trim()
+ rec.lang=navigator.languages.find(l=>/^en-/i.test(l))||'en';rec.interimResults=true;rec.continuous=true
+ let words='',failed=false
+ rec.onresult=e=>{words=Array.from(e.results,r=>r[0].transcript).join(' ');field.value=[start,words].filter(Boolean).join('\n')}
+ rec.onerror=()=>{failed=true;note.textContent='Could not finish dictation. Review the text or type.'}
+ rec.onend=()=>{
+ if(deskVoice!==rec)return
+ deskVoice=null;field.readOnly=false;button.textContent='Dictate'
+ const cleaned=words.replace(/\b(u+m+|h+m+|u+h+|e+rm+)\b[, ]*/gi,'').trim().split(/(?<=[.!?])\s+/).filter(Boolean)
+ field.value=[start,cleaned.length>1?cleaned.map(v=>'• '+v).join('\n'):cleaned.join('')].filter(Boolean).join('\n')
+ if(!failed)note.textContent=words?'Review the transcript before sending.':'No speech detected.'
+ }
+ try{rec.start();deskVoice=rec;field.readOnly=true;button.textContent='Stop dictation';note.textContent='Listening…'}catch{note.textContent='Microphone unavailable.'}
+ }},'Dictate')
+ return h('div',{class:'tools'},button,note)
 }
 
-// ---------- new ticket ----------
 async function viewNew(preset) {
   if (ME.role === 'staff' && !TENANTS.length) TENANTS = await api('/api/tenants');
   const type = preset === 'suggestion' ? 'suggestion' : 'bug';
@@ -290,10 +421,12 @@ async function viewNew(preset) {
   const drawQueue = () => qlist.replaceChildren(...queued.map((f, i) => h('li', {}, `${f.name} · ${fsize(f.size)} `,
     h('button', { type: 'button', class: 'linkbtn', onclick: () => { queued.splice(i, 1); drawQueue(); } }, 'Remove'))));
   const files = h('label', {}, 'Screenshots, videos or logs (optional)', fileBox((list) => { queued.push(...list); drawQueue(); }), qlist);
-  parts.push(files);
+  if(F.tenant_id && deskTenant)F.tenant_id.value=deskTenant
+  parts.push(voiceInput(F.steps),files);
   const btn = h('button', { class: 'primary', type: 'submit' }, 'Send');
   show(h('form', { class: 'card', novalidate: true, onsubmit: async (e) => {
     e.preventDefault(); msg.replaceChildren();
+    if(deskVoice){deskVoice.stop();msg.append(errBox('Review your dictation before sending.'));return}
     const data = { type }; for (const [k, el] of Object.entries(F)) data[k] = el.value;
     let first = null;
     for (const [k, el] of Object.entries(F)) {
