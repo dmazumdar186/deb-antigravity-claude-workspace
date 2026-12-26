@@ -26,26 +26,14 @@ jobs:
           node --check src/worker.js
           npm ci --ignore-scripts
           npm install --prefix "$RUNNER_TEMP/cli" wrangler@4
-      - name: Verify live deployment and publish to existing Worker
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.PRODCRAFT_CF_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: 73dea59c7990683c97cd52038111916c
-        run: |
-          set -euo pipefail
-          test -n "$CLOUDFLARE_API_TOKEN"
-          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/prodcraft-tickets"
-          get() { curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/$1"; }
-          prior=$(get deployments | jq -er '.result.deployments|max_by(.created_on)|.versions|select(length==1 and .[0].percentage==100)|.[0].version_id')
-          echo "Rollback version $prior"
-          [[ "$prior" == 50e27390-* ]]
-          get settings | jq -e '.result.bindings|any(.name=="DB" and .type=="d1" and .id=="2c279c0b-f89f-4d43-90bc-f15b22b5d1f0")'
-          "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" deploy --keep-vars --name prodcraft-tickets --message "Ticket dashboard 6e89ede"
       - name: Verify published assets and both sign-in routes
         run: |
           set -eu
           url=https://prodcraft-tickets.prodcraft.workers.dev
           for file in app.js style.css; do
-            curl --retry 3 -fsSL "$url/$file?release=6e89ede" | cmp - "public/$file"
+            curl --retry 3 -fsSL "$url/$file?verify=$GITHUB_RUN_ID" -o /tmp/served
+            sha256sum /tmp/served "public/$file"
+            cmp /tmp/served "public/$file"
           done
           for path in / /c/greenjobs; do
             curl -fsSL "$url$path" | grep -F '/app.js'
