@@ -261,10 +261,18 @@ async function viewList(){
  dialog.close();drawTable()
  },'primary'))
  }
- function filter(k){
+ async function filter(k){
+ let roster=[], warning=''
+ if(k==='by'){
+   try{roster=await api('/api/reporters?tenant='+encodeURIComponent(deskTenant))}
+   catch{warning='Team list unavailable. Showing existing reporters only.'}
+   if(epoch!==deskEpoch || root.querySelector('dialog[open]'))return
+ }
+ const choices=[...new Set([...roster,...records().map(r=>r[k])])]
+ if(k==='by')choices.sort((a,b)=>a.localeCompare(b))
  let value=filters[k]||''
- const el=['key','title','created'].includes(k)?h('input',{type:k==='created'?'date':'search',value,placeholder:'Contains…'}):select(label[k],['',...new Set(records().map(r=>r[k]))],value,()=>{})
- const dialog=pop('Filter by '+label[k],h('label',{},label[k],el),h('div',{class:'tools'},button('Clear',()=>{dialog.close();apply(k,'')}),button('Apply filter',()=>{dialog.close();apply(k,el.value.trim())},'primary')))
+ const el=['key','title','created'].includes(k)?h('input',{type:k==='created'?'date':'search',value,placeholder:'Contains…'}):select(label[k],['',...choices],value,()=>{})
+ const dialog=pop('Filter by '+label[k],warning?errBox(warning):"",h('label',{},label[k],el),h('div',{class:'tools'},button('Clear',()=>{dialog.close();apply(k,'')}),button('Apply filter',()=>{dialog.close();apply(k,el.value.trim())},'primary')))
  el.focus()
  }
  function records(){return rows.map(normalize)}
@@ -278,7 +286,7 @@ async function viewList(){
  const items=matches.slice(0,tab==='Dashboard'?5:matches.length).map(r=>h('tr',{class:'click',onclick:e=>{if(!e.target.closest('a'))go('/t/'+r.id)}},cols.map(k=>h('td',{},k==='title'?h('a',{href:'/t/'+r.id,'data-nav':''},r.title):k==='state'?h('span',{class:'badge '+r.state,title:STATUS[r.status]},r.state,['need_info','in_progress','wont_fix'].includes(r.status)?' · '+STATUS[r.status]:''):k==='created'?fmt(r.created_at):r[k]))))
  table.replaceChildren(h('div',{class:'tools'},h('h2',{},(tab==='Dashboard'?'Recent tickets':'Tickets')+' ('+matches.length+')'),button('Columns',columns,'ghost'),tab==='Dashboard'?button('View all tickets →',()=>{tab='Tickets';draw()}):null),
  h('div',{class:'chips'},Object.entries(filters).map(([k,v])=>button(label[k]+' · '+v+' ×',()=>apply(k,'')))),
- matches.length?h('div',{class:'tablewrap'},h('table',{},h('thead',{},head),h('tbody',{},items))):h('p',{class:'muted'},'No matching tickets.'))
+ matches.length?h('div',{class:'tablewrap'},h('table',{},h('thead',{},head),h('tbody',{},items))):h('p',{class:'muted'},filters.by?'No matching tickets raised by '+filters.by+'.':'No matching tickets.'))
  }
  function plotNode(tag,props){
  const el=document.createElementNS('http://www.w3.org/2000/svg',tag)
