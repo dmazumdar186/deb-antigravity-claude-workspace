@@ -683,6 +683,15 @@ async function api(req, env, ctx, path) {
   if (path === '/api/me') return json({ name: me.name, email: me.email, role: me.role, tenant: me.tenant_name, tenant_slug: me.tenant_slug, must_change_pw: !!me.must_change_pw });
   if (path === '/api/password' && req.method === 'POST') return changePassword(req, env, me, ctx);
   if (me.must_change_pw) throw new HttpError(403, 'Please set a new password first.');
+  if (path === '/api/reporters' && req.method === 'GET') {
+    // Client scope is derived exclusively from the authenticated session.
+    const tenant = me.role === 'staff' ? Number(new URL(req.url).searchParams.get('tenant')) : Number(me.tenant_id);
+    if (!Number.isSafeInteger(tenant) || tenant < 1) throw new HttpError(400, 'Choose a project.');
+    const { results } = await env.DB.prepare(
+      "SELECT DISTINCT name FROM users WHERE tenant_id = ? AND role = 'client' AND disabled = 0 ORDER BY name COLLATE NOCASE"
+    ).bind(tenant).all();
+    return json(results.map(row => row.name));
+  }
   if (path === '/api/tickets' && req.method === 'GET') return listTickets(req, env, me);
   if (path === '/api/tickets' && req.method === 'POST') return createTicket(req, env, me, ctx);
   let m;
