@@ -1,6 +1,6 @@
 ---
 id: 2026-11-24-handing-client-text-operator-run-operator-constraints
-triggers: client email, client text, operator constraints, skeptic, sceptic
+triggers: client text for operator, client-bound text, operator constraints, skeptic, sceptic
 scope: all
 strength: 3
 status: active
