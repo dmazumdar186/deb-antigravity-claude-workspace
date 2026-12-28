@@ -68,6 +68,7 @@ const MESSAGES = {
   company_sent: 'If we can deliver to that address, an email from GreenJobs is on its way: a link to confirm your company registration (it works once, for 15 minutes), or what to do next. Nothing within 5 minutes? Check your spam or junk folder.',
   registered: 'Your account is ready. Add your details and upload your CV below.',
   company_registered: 'Thank you, your email address is confirmed. GreenJobs staff review every new company and email you when yours is approved. Posting a job also needs job credits: a new company starts with 0, and GreenJobs adds credits with your advertising package.',
+  company_exists: 'This email address already has a company on GreenJobs, so we did not create a second one. If it is waiting for approval, staff email you when it is approved. To add a different company, or if you cannot see yours, email {help}.',
   signed_out: 'You are signed out.',
   link_invalid: 'That sign-in link is not valid, has expired or was already used. Ask for a new one below.',
   password_wrong: 'That email address or username and password do not match. Try again, or email yourself a sign-in link below.',
