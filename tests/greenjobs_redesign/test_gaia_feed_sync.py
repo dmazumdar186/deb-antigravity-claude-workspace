@@ -484,6 +484,17 @@ def test_board_advert_copied_from_one_job_is_not_dup_of_another():
     assert v[1]["verdict"] == "not" and "already a copy of gaia:1" in v[1]["reason"]
 
 
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16"])
+def test_rss_board_loader_refuses_entity_definitions(tmp_path, encoding):
+    p = tmp_path / "bomb.xml"
+    p.write_text(
+        '<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "x"><!ENTITY b "&a;&a;">]><rss><channel><item><title>&b;</title></item></channel></rss>',
+        encoding=encoding,
+    )
+    with pytest.raises(ValueError, match="document type definition"):
+        gfs.load_board(p, "ie")
+
+
 def test_rss_board_loader(tmp_path):
     p = tmp_path / "gj.xml"
     p.write_text(

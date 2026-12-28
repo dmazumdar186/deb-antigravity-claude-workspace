@@ -753,7 +753,12 @@ def is_gaia(employer: str | None) -> bool | None:
 def load_board(path: Path, site: str | None = None) -> list[dict]:
     """Board jobs from scrape_greenjobs JSON ({site, jobs}), a plain list, or a GreenJobs RSS file."""
     if path.suffix.lower() == ".xml":
-        root = ET.parse(path).getroot()
+        data = path.read_bytes()
+        # a jobs RSS never defines a document type; one that does could expand entities without limit. The zero bytes
+        # of a UTF-16 or UTF-32 file are dropped first, so another encoding cannot hide it.
+        if b"<!DOCTYPE" in data.replace(b"\0", b"").upper():
+            raise ValueError(f"{path.name}: XML with a document type definition is refused")
+        root = ET.fromstring(data)
         out = []
         for it in root.iter("item"):
             link = it.findtext("link") or ""
