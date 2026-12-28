@@ -22,8 +22,9 @@ import {
   endSession, issueToken, keepVersions, noAccountEmail, accountHelpEmail, randomToken, sameOrigin, sessionCookie, signInEmail,
   SIGNIN_HELP, staffAddress,
 } from './core.js';
+import { checkForm, AGAIN_NOTE, guardFields } from './formguard.js';
 import { linkApplication } from './member_apply.js';
-import { candidateFormHtml, ipDayLimit, mailAnswer, registerCandidate, registerCompany, registerPage, registerVerify, registerVerifyPage, registrationsOf } from './register.js';
+import { candidateFormHtml, formAgain, ipDayLimit, mailAnswer, registerCandidate, registerCompany, registerPage, registerVerify, registerVerifyPage, registrationsOf } from './register.js';
 import { clientIp, err, intVar, json, nowIso, safeEqual, sha256Hex, SECURITY_HEADERS, todayUtc } from '../util.js';
 import { cvKey, isValidEmail, normEmail, safeParam, sniffCv, validateApplication } from '../validate.js';
 import { shellCtx, shellPage } from '../render/pages.js';
@@ -161,7 +162,8 @@ const audit = (env, now, actor, action, entityId, requestId, detail) =>
 
 // ---------- sign-in ----------
 
-function signInForm(c, note = '') {
+// typedEmail: the sign-in link form shown again (formguard.js 'again')
+async function signInForm(c, note = '', typedEmail = '') {
   const pw = passwordSignInEnabled(c.env);
   return `<h1>Sign in to your account</h1>
 <p class="note">New here? <a href="/${c.site}/account/register">Create an account</a>. Registering a company? <a href="/${c.site}/account/register-company">Register your company</a>.</p>
@@ -176,13 +178,14 @@ ${pw ? `<form method="post" action="/${c.site}/account/password" class="account_
 </form>
 <h2>Or sign in with an email link</h2>` : ''}
 <form method="post" action="/${c.site}/account/sign-in" class="account__form">
-<div class="field"><label for="ac-email">Email address</label><input class="in" id="ac-email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
+<div class="field"><label for="ac-email">Email address</label><input class="in" id="ac-email" name="email" type="email" required maxlength="254" autocomplete="email"${typedEmail ? ` value="${esc(typedEmail)}"` : ''}></div>
+${await guardFields(c, 'signin', !!typedEmail)}
 <button class="btn btn--lime" type="submit">Email me a sign-in link</button>
 </form>
 ${helpHtml(c.site)}
 <h2 id="register">New to GreenJobs? Create an account</h2>
 <p>Save jobs, set up job alerts, store your CV and apply in one click.</p>
-${candidateFormHtml(c.site)}
+${await candidateFormHtml(c)}
 <h2>Hiring?</h2>
 <p><a class="btn" href="/${c.site}/account/register-company">Register your company</a> to post and manage your own jobs. Already registered? Sign in above with your email address.</p>
 <h2>Job alerts, saved jobs and leaving GreenJobs</h2>
@@ -203,6 +206,9 @@ async function signIn(c) {
   if (!b.ok) return fail(c, 'invalid_form', b.status);
   const raw = str(b.get('email'), 300);
   if (!isValidEmail(raw)) return fail(c, 'invalid_input', 400, 'Please enter a valid email address.');
+  const bot = await checkForm(c, b, 'signin');
+  if (bot === 'again') return formAgain(c, 'signin', async () => htmlPage(env, site, c.url, now, 'Sign in', await signInForm(c, AGAIN_NOTE, raw), 400));
+  if (bot) return done(c, 'sent', {}, 200);
   const email = normEmail(raw);
   const acct = await env.DB.prepare("SELECT id FROM accounts WHERE email_norm = ?1 AND status = 'active'").bind(email).first();
   const t = await issueToken(env, { email, accountId: acct ? acct.id : null, site, now });
@@ -268,9 +274,9 @@ async function passwordSignIn(c) {
   if (!b.ok) return fail(c, 'invalid_form', b.status);
   const login = str(b.get('login'), 254).toLowerCase();
   const password = typeof b.get('password') === 'string' ? b.get('password') : '';
-  const wrong = (status = 401, key = 'password_wrong') => (wantsJson(request)
+  const wrong = async (status = 401, key = 'password_wrong') => (wantsJson(request)
     ? json({ error: key }, status)
-    : htmlPage(env, site, c.url, now, 'Sign in', signInForm(c, messageText(key, site)), status));
+    : htmlPage(env, site, c.url, now, 'Sign in', await signInForm(c, messageText(key, site)), status));
   if (!login || !password || password.length > PASSWORD_MAX) return wrong(400);
   // Keyed on the typed identifier, known or not: a locked and an unknown login look the same.
   const identHash = await sha256Hex(`gj-pw|${login}`);
@@ -334,7 +340,7 @@ async function verify(c) {
   const r = await consumeToken(env, str(b.get('t'), 600), now);
   if (!r.ok) {
     if (wantsJson(request)) return json({ error: 'link_invalid', reason: r.reason }, 400);
-    return htmlPage(env, site, c.url, now, 'Sign in', signInForm(c, MESSAGES.link_invalid), 400);
+    return htmlPage(env, site, c.url, now, 'Sign in', await signInForm(c, MESSAGES.link_invalid), 400);
   }
   if (r.purpose === 'recover') {
     const rv = await recoverVerified(env, r.recoveryId, r.accountId, now);
@@ -439,7 +445,7 @@ async function home(c) {
   const m = messageText(url.searchParams.get('m') || '', site);
   if (!sess) {
     if (wantsJson(request)) return json({ signed_in: false }, 200);
-    return htmlPage(env, site, url, now, 'Sign in', signInForm(c, m));
+    return htmlPage(env, site, url, now, 'Sign in', await signInForm(c, m));
   }
   const s = await summary(env, sess.account, site, now);
   const csrf = await csrfFor(env, sess.sessionHash);

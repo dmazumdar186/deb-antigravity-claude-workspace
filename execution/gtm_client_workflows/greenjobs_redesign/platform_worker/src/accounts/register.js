@@ -11,6 +11,8 @@
 //                                            to write. Throttled (3 links per address per hour, 6 a day, shared with
 //                                            sign-in): nothing is mailed and the answer says which cap (the same for
 //                                            every address). Global: ACCOUNT_MAIL_DAILY_CAP (mail.js) + per-IP day cap.
+//                                            Both carry a bot check (formguard.js): a caught bot gets the same
+//                                            answer and nothing is stored or mailed.
 //   GET  /{site}/account/register/verify?t=  a button page (a mail scanner's GET never spends the link)
 //   POST /{site}/account/register/verify     {t}: signature, expiry, then ONE D1 batch: single-use claim (UPDATE ...
 //                                            WHERE used_at IS NULL, payload cleared) + every write below, so a failed
@@ -52,6 +54,7 @@ import { esc } from '../render/lib.js';
 import { nameNorm, readJson, SQL_AUDIT } from '../routes/admin.js';
 import { done, fail, htmlPage, readBody, str, wantsJson } from './routes.js';
 import { TICKET_RE } from './admin.js';
+import { checkForm, AGAIN_NOTE, formToken, guardFields } from './formguard.js';
 
 const SITES = new Set(['ie', 'uk', 'both']);
 const PHONE_RE = /^[+()0-9 .\-/]{5,40}$/;
@@ -114,47 +117,55 @@ export async function ipDayLimit(c) {
 
 // ---------- forms ----------
 
-const privacyField = (site, id) => `<label class="check" for="${id}"><input type="checkbox" id="${id}" name="privacy" value="yes" required> I have read the <a href="/${site}/privacy/index.html">privacy notice</a></label>`;
+const privacyField = (site, id, on = false) => `<label class="check" for="${id}"><input type="checkbox" id="${id}" name="privacy" value="yes" required${on ? ' checked' : ''}> I have read the <a href="/${site}/privacy/index.html">privacy notice</a></label>`;
 
 // One purpose only (gate MAJOR 4): the box subscribes to the newsletter and nothing else. Job alerts are created per
 // search on the board, never from this box.
 export const CONSENT_LABEL = 'Email me the GreenJobs newsletter (optional; you can unsubscribe at any time)';
 
-export function candidateFormHtml(site) {
+// typed: the form shown again (formguard.js 'again') with what the person typed (null = a new form)
+const val = (typed, k) => (typed && typed[k] ? ` value="${esc(typed[k])}"` : '');
+const againNote = (typed) => (typed ? `<p class="note" role="alert">${esc(AGAIN_NOTE)}</p>\n` : '');
+
+export async function candidateFormHtml(c, typed = null) {
+  const { site } = c;
   return `<form method="post" action="/${site}/account/register" class="account__form">
-<div class="field"><label for="rg-name">Your name</label><input class="in" id="rg-name" name="name" type="text" required maxlength="120" autocomplete="name"></div>
-<div class="field"><label for="rg-email">Email address</label><input class="in" id="rg-email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
-<label class="check" for="rg-consent"><input type="checkbox" id="rg-consent" name="consent" value="yes"> ${CONSENT_LABEL}</label>
-${privacyField(site, 'rg-privacy')}
+<div class="field"><label for="rg-name">Your name</label><input class="in" id="rg-name" name="name" type="text" required maxlength="120" autocomplete="name"${val(typed, 'name')}></div>
+<div class="field"><label for="rg-email">Email address</label><input class="in" id="rg-email" name="email" type="email" required maxlength="254" autocomplete="email"${val(typed, 'email')}></div>
+<label class="check" for="rg-consent"><input type="checkbox" id="rg-consent" name="consent" value="yes"${typed && typed.consent ? ' checked' : ''}> ${CONSENT_LABEL}</label>
+${privacyField(site, 'rg-privacy', !!typed)}
+${await guardFields(c, 'register', !!typed)}
 <button class="btn btn--lime" type="submit">Create my account</button>
 </form>`;
 }
 
-function candidatePage(c) {
+async function candidatePage(c, typed = null, status = 200) {
   return htmlPage(c.env, c.site, c.url, c.now, 'Create an account', `<h1>Create an account</h1>
-<p class="lede">Save jobs, set up job alerts, store your CV and apply in one click. We email you a link to finish creating your account.</p>
-${candidateFormHtml(c.site)}
+${againNote(typed)}<p class="lede">Save jobs, set up job alerts, store your CV and apply in one click. We email you a link to finish creating your account.</p>
+${await candidateFormHtml(c, typed)}
 <p class="note">Already have an account? <a href="/${c.site}/account/">Sign in</a>. Hiring? <a href="/${c.site}/account/register-company">Register your company</a>.</p>
 <h2>Used GreenJobs before?</h2>
-<p>If you registered on the old GreenJobs site, you probably already have an account under the email address you used there: <a href="/${c.site}/account/">sign in</a> with that address instead of creating a new account. No longer use that address? Email <a href="mailto:${esc(SIGNIN_HELP[c.site] || SIGNIN_HELP.ie)}">${esc(SIGNIN_HELP[c.site] || SIGNIN_HELP.ie)}</a> from the address you use now, with your name, and staff will move your account to it.</p>`);
+<p>If you registered on the old GreenJobs site, you probably already have an account under the email address you used there: <a href="/${c.site}/account/">sign in</a> with that address instead of creating a new account. No longer use that address? Email <a href="mailto:${esc(SIGNIN_HELP[c.site] || SIGNIN_HELP.ie)}">${esc(SIGNIN_HELP[c.site] || SIGNIN_HELP.ie)}</a> from the address you use now, with your name, and staff will move your account to it.</p>`, status);
 }
 
-function companyPage(c) {
+async function companyPage(c, typed = null, status = 200) {
   const s = c.site;
+  const board = (v, label) => `<option value="${v}"${v === ((typed && typed.sites) || s) ? ' selected' : ''}>${label}</option>`;
   return htmlPage(c.env, c.site, c.url, c.now, 'Register your company', `<h1>Register your company</h1>
-<p class="lede">Post and manage your own jobs on GreenJobs. We email you a link to confirm your address; GreenJobs staff then review every new company and email you when yours is approved.</p>
+${againNote(typed)}<p class="lede">Post and manage your own jobs on GreenJobs. We email you a link to confirm your address; GreenJobs staff then review every new company and email you when yours is approved.</p>
 <p class="note">You can post on the board or boards you choose below. A new company starts with 0 job credits: GreenJobs adds credits with your advertising package (rates from the team).</p>
 <form method="post" action="/${s}/account/register-company" class="account__form">
-<div class="field"><label for="rc-company">Company name</label><input class="in" id="rc-company" name="company_name" type="text" required maxlength="200" autocomplete="organization"></div>
-<div class="field"><label for="rc-contact">Contact name</label><input class="in" id="rc-contact" name="contact_name" type="text" required maxlength="120" autocomplete="name"></div>
-<div class="field"><label for="rc-email">Work email address</label><input class="in" id="rc-email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
-<div class="field"><label for="rc-phone">Phone</label><input class="in" id="rc-phone" name="phone" type="tel" required maxlength="40" autocomplete="tel"></div>
-<div class="field"><label for="rc-web">Website (optional)</label><input class="in" id="rc-web" name="website" type="text" maxlength="200" autocomplete="url" placeholder="https://"></div>
-<div class="field"><label for="rc-sites">Advertise on</label><select class="in" id="rc-sites" name="sites"><option value="${s}" selected>${s === 'uk' ? 'greenjobs.co.uk' : 'greenjobs.ie'}</option><option value="${s === 'uk' ? 'ie' : 'uk'}">${s === 'uk' ? 'greenjobs.ie' : 'greenjobs.co.uk'}</option><option value="both">Both boards</option></select></div>
-${privacyField(s, 'rc-privacy')}
+<div class="field"><label for="rc-company">Company name</label><input class="in" id="rc-company" name="company_name" type="text" required maxlength="200" autocomplete="organization"${val(typed, 'company_name')}></div>
+<div class="field"><label for="rc-contact">Contact name</label><input class="in" id="rc-contact" name="contact_name" type="text" required maxlength="120" autocomplete="name"${val(typed, 'contact_name')}></div>
+<div class="field"><label for="rc-email">Work email address</label><input class="in" id="rc-email" name="email" type="email" required maxlength="254" autocomplete="email"${val(typed, 'email')}></div>
+<div class="field"><label for="rc-phone">Phone</label><input class="in" id="rc-phone" name="phone" type="tel" required maxlength="40" autocomplete="tel"${val(typed, 'phone')}></div>
+<div class="field"><label for="rc-web">Website (optional)</label><input class="in" id="rc-web" name="website" type="text" maxlength="200" autocomplete="url" placeholder="https://"${val(typed, 'website')}></div>
+<div class="field"><label for="rc-sites">Advertise on</label><select class="in" id="rc-sites" name="sites">${board(s, s === 'uk' ? 'greenjobs.co.uk' : 'greenjobs.ie')}${board(s === 'uk' ? 'ie' : 'uk', s === 'uk' ? 'greenjobs.ie' : 'greenjobs.co.uk')}${board('both', 'Both boards')}</select></div>
+${privacyField(s, 'rc-privacy', !!typed)}
+${await guardFields(c, 'company', !!typed)}
 <button class="btn btn--lime" type="submit">Register my company</button>
 </form>
-<p class="note">Already registered? <a href="/${s}/account/">Sign in</a>. Rather talk to us? Email <a href="mailto:${esc(s === 'uk' ? 'info@greenjobs.co.uk' : 'info@greenjobs.ie')}">${esc(s === 'uk' ? 'info@greenjobs.co.uk' : 'info@greenjobs.ie')}</a>.</p>`);
+<p class="note">Already registered? <a href="/${s}/account/">Sign in</a>. Rather talk to us? Email <a href="mailto:${esc(s === 'uk' ? 'info@greenjobs.co.uk' : 'info@greenjobs.ie')}">${esc(s === 'uk' ? 'info@greenjobs.co.uk' : 'info@greenjobs.ie')}</a>.</p>`, status);
 }
 
 export function registerPage(c, which) {
@@ -180,6 +191,12 @@ async function gate(c) {
   const b = await readBody(request);
   if (!b.ok) return { res: fail(c, 'invalid_form', b.status) };
   return { b };
+}
+
+/** formguard.js 'again': the form again with what was typed and a token that works at once. */
+export async function formAgain(c, form, page) {
+  if (wantsJson(c.request)) return json({ error: 'form_expired', form_token: await formToken(c, form, true) }, 400);
+  return page();
 }
 
 /** An optional website as typed ("example.ie", "http://..."): {ok, value} with value an https URL or null when blank. */
@@ -234,6 +251,9 @@ export async function registerCandidate(c) {
   if (consent !== '' && consent !== 'yes') bad.push('consent');
   if (str(b.get('privacy'), 10) !== 'yes') bad.push('privacy');
   if (bad.length) return badInput(c, bad, 'Please give your name and a valid email address, and tick the box to say you have read the privacy notice.');
+  const bot = await checkForm(c, b, 'register');
+  if (bot === 'again') return formAgain(c, 'register', () => candidatePage(c, { name: name.full, email: raw, consent: consent === 'yes' }, 400));
+  if (bot) return done(c, 'register_sent', {}, 200);
   const email = normEmail(raw);
   const r = await sendFor(c, { email, kind: 'candidate', payload: { email, first: name.first, last: name.last, consent: consent === 'yes' } });
   return mailAnswer(c, r, 'register_sent');
@@ -259,6 +279,11 @@ export async function registerCompany(c) {
   if (!SITES.has(sites)) bad.push('sites');
   if (str(b.get('privacy'), 10) !== 'yes') bad.push('privacy');
   if (bad.length) return badInput(c, bad, 'Some details were missing or not valid. Please go back, check the form and tick the privacy notice box.');
+  const bot = await checkForm(c, b, 'company');
+  if (bot === 'again') {
+    return formAgain(c, 'company', () => companyPage(c, { company_name: company.value, contact_name: contact.full, email: raw, phone: phone.value, website: website || '', sites }, 400));
+  }
+  if (bot) return done(c, 'company_sent', {}, 200);
   const email = normEmail(raw);
   const payload = { email, company: company.value, contact: contact.full, first: contact.first, last: contact.last, phone: phone.value, website, sites };
   const r = await sendFor(c, { email, kind: 'employer', payload });
@@ -320,7 +345,9 @@ async function accountFor(env, p, kind, site, now, consent) {
   const existing = await db.prepare('SELECT id, status FROM accounts WHERE email_norm = ?1').bind(p.email).first();
   if (existing) return existing.status === 'active' ? { ok: true, id: existing.id, created: false, stmts: [] } : { ok: false };
   const id = await acctIdFor(p.email);
-  const clash = await db.prepare('SELECT status FROM accounts WHERE id = ?1').bind(id).first();
+  const clash = await db.prepare('SELECT status, email_norm FROM accounts WHERE id = ?1').bind(id).first();
+  // Created between the two reads by the same person's other press: that is their account, not a case for staff (B13).
+  if (clash && clash.status === 'active' && clash.email_norm === p.email) return { ok: true, id, created: false, stmts: [] };
   if (clash && clash.status !== 'deleted') return { ok: false };
   const t = nowIso(now);
   const stmts = [
