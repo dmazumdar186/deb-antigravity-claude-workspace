@@ -665,24 +665,43 @@ def c_signin_007(ctx, rec):
     )
 
 
+ACCESS_LOGOUT = "/cdn-cgi/access/logout"
+
+
 def _asks_sign_in(r: Resp) -> bool:
     return is_access_wall(r) or r.status == 401
 
 
 def s_signin_007(ctx, rec):
-    """Staff session: /admin/ opens, sign-out (the Access logout of the board host), the same cookie is then refused.
+    """Staff session: /admin/ opens, the console's own sign-out button ends it, the same cookie is then refused by both
+    the console page and the staff API (H31: the Access logout alone leaves a copied cookie valid until it expires).
     Runs last (STAFF_SESSION_ENDERS): the session file is spent afterwards."""
     inp = ctx.identity("staff", fresh=True)
-    a = ctx._ident_send(inp, "GET", f"{ctx.board}/admin/", {"Accept": "text/html"}, None)
+    page = {"Accept": "text/html"}
+    api = f"{ctx.board}/api/admin/list-measures"
+    a = ctx._ident_send(inp, "GET", f"{ctx.board}/admin/", page, None)
     rec.check("signed-in staff opens /admin/", a.status == 200 and "<html" in a.text[:400].lower(), f"HTTP {a.status}")
-    out = ctx._ident_send(inp, "GET", f"{ctx.board}/cdn-cgi/access/logout", {"Accept": "text/html"}, None)
+    out = ctx._ident_send(
+        inp, "POST", f"{ctx.board}/api/admin/sign-out",
+        {**page, "Origin": ctx.board, "Content-Type": "application/x-www-form-urlencoded"}, b"",
+    )
     inp.ended = True
-    rec.check("sign-out answers", out.status in (200, 302, 303), f"HTTP {out.status}")
-    b = ctx._ident_send(inp, "GET", f"{ctx.board}/admin/", {"Accept": "text/html"}, None)
+    to = urlsplit(out.headers.get("location", ""))
+    rec.check(
+        "sign-out answers and continues to the Access logout",
+        out.status == 303 and to.path == ACCESS_LOGOUT, f"HTTP {out.status} -> {to.path}",
+    )
+    b = ctx._ident_send(inp, "GET", f"{ctx.board}/admin/", page, None)
+    b_to = urlsplit(b.headers.get("location", "")).path
     rec.check(
         "after sign-out the same session no longer opens /admin/ (asks for sign-in)",
-        _asks_sign_in(b),
-        f"HTTP {b.status} -> {urlsplit(b.headers.get('location', '')).hostname}",
+        _asks_sign_in(b) or (b.status == 303 and b_to == ACCESS_LOGOUT),
+        f"HTTP {b.status} -> {b_to}",
+    )
+    d = ctx._ident_send(inp, "GET", api, {"Accept": "application/json"}, None)
+    rec.check(
+        "after sign-out the same session is refused by the staff API",
+        _asks_sign_in(d), f"HTTP {d.status} {mr.short(d.text, 60)}",
     )
 
 

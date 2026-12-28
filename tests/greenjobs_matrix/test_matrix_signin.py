@@ -644,11 +644,11 @@ STRANGER_V = jwt("strangerSESSION", email="someone.else@gmail.com")  # valid non
 class FakeIdent:
     """Staging board behind Access: the cookie decides who you are; sign-out kills the staff cookie."""
 
-    def __init__(self, refuse=409, logout_kills=True, err="no_job_credits", creates=False, charges=False):
+    def __init__(self, refuse=409, logout_kills=True, err="no_job_credits", creates=False, charges=False, api_ends=True):
         self.calls, self.cookies, self.out = [], [], False
         self.refuse, self.logout_kills = refuse, logout_kills
         self.err, self.creates, self.charges = err, creates, charges
-        self.ent, self.jobs = None, []
+        self.ent, self.jobs, self.api_ends = None, [], api_ends
 
     def __call__(self, m, u, h, b):
         from urllib.parse import urlsplit
@@ -660,9 +660,16 @@ class FakeIdent:
         J = lambda st, o: ms.Resp(st, {}, json.dumps(o))  # noqa: E731
         wall = ms.Resp(302, {"location": "https://t.cloudflareaccess.com/cdn-cgi/access/login"}, "")
         who = "staff" if STAFF_V in ck and not self.out else "other" if (OTHER_V in ck or STRANGER_V in ck) else None
-        if path == "/cdn-cgi/access/logout":
+        if (m, path) == ("POST", "/api/admin/sign-out"):  # H31: the Worker ends the session, then the Access logout
+            assert h.get("Origin") == f"https://{urlsplit(u).hostname}"
             self.out = self.logout_kills
-            return ms.Resp(200, {}, "<html>signed out</html>")
+            return ms.Resp(303, {"location": "/cdn-cgi/access/logout"}, "")
+        if STAFF_V in ck and self.out and path.startswith("/admin"):
+            return ms.Resp(303, {"location": "/cdn-cgi/access/logout"}, "")
+        if STAFF_V in ck and self.out and path.startswith("/api/admin") and self.api_ends:
+            return J(401, {"error": "signed_out"})
+        if STAFF_V in ck and self.out and path.startswith("/api/admin"):
+            return J(200, {"measures": []})
         if path.startswith("/admin") or (path.startswith("/api/admin") and "CF-Access-Client-Id" not in h):
             if who is None:
                 return wall
@@ -815,6 +822,11 @@ def test_sign_out_that_does_not_end_the_session_fails(tmp_path):
     assert row["status"] == "BLOCKED" and "ended by the sign-out case" in row["reason"]
 
 
+def test_sign_out_that_leaves_the_staff_api_open_fails(tmp_path):
+    row = ms.run_one(case("J1-SIGNIN-007"), "ie", "staging-gj", ictx(FakeIdent(api_ends=False), sess(tmp_path, staff=STAFF_V)))
+    assert row["status"] == "FAIL" and "refused by the staff API" in row["reason"]
+
+
 def test_sign_out_case_order_is_unchanged_without_a_staff_session(monkeypatch, tmp_path):
     for v in ms.SESSION_VARS.values():
         monkeypatch.delenv(v, raising=False)
@@ -916,10 +928,10 @@ def test_sign_out_runs_once_on_the_last_site_and_is_blocked_on_the_earlier_one(m
     assert by[("J1-PERM-001", "ie")]["status"] == by[("J1-PERM-001", "uk")]["status"] == "PASS"
     assert by[("J1-SIGNIN-007", "ie")]["status"] == "BLOCKED" and "deferred to the last site (uk)" in by[("J1-SIGNIN-007", "ie")]["reason"]
     assert by[("J1-SIGNIN-007", "uk")]["status"] == "PASS", by[("J1-SIGNIN-007", "uk")]["reason"]
-    outs = [i for i, (m, p) in enumerate(fake.calls) if p == "/cdn-cgi/access/logout"]
+    outs = [i for i, (m, p) in enumerate(fake.calls) if p == "/api/admin/sign-out"]
     assert len(outs) == 1 and fake.cookies[outs[0]][0] == "greenjobs-gj-stg-uk.pages.dev"
     # nothing that needs the staff session was sent after the sign-out except the sign-out's own re-check
-    assert [p for _m, p in fake.calls[outs[0] + 1 :]] == ["/admin/"]
+    assert [p for _m, p in fake.calls[outs[0] + 1 :]] == ["/admin/", "/api/admin/list-measures"]
 
 
 def test_sign_out_is_blocked_unless_the_invocation_is_the_last_use_of_the_session(monkeypatch, tmp_path):
@@ -927,7 +939,7 @@ def test_sign_out_is_blocked_unless_the_invocation_is_the_last_use_of_the_sessio
     rows = _both_sites(monkeypatch, tmp_path, fake, None, staff=STAFF_V)  # no flag, no variable: not final
     so = [r for r in rows if r["case_id"] == "J1-SIGNIN-007"]
     assert [r["status"] for r in so] == ["BLOCKED", "BLOCKED"] and all("not marked as the last use" in r["reason"] for r in so)
-    assert not fake.out and ("GET", "/cdn-cgi/access/logout") not in fake.calls
+    assert not fake.out and ("POST", "/api/admin/sign-out") not in fake.calls
     assert all(r["status"] == "PASS" for r in rows if r["case_id"] == "J1-PERM-001")
     assert mr.parse_args(["--needs", "live_signin", "--session-final"]).session_final is True
     assert mr.parse_args([]).session_final is False
