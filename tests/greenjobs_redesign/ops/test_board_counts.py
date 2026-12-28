@@ -1,5 +1,7 @@
 """ops/board_counts.py (H30): the guard must fire on an empty or stale board and stay quiet on a cache race."""
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -138,3 +140,36 @@ def test_the_nightly_live_case_runs_the_guard():
     src = (P / "matrix_run.py").read_text(encoding="utf-8")
     body = src.split("def c_J6_SMOKE_001(")[1].split("\n    def ")[0]
     assert "board_counts.check(" in body
+
+
+WORKFLOW = ROOT / ".github/workflows/greenjobs_board_counts.yml"
+
+
+def _steps():
+    yaml = pytest.importorskip("yaml")
+    wf = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    return {s["name"]: s for s in wf["jobs"]["board-counts"]["steps"]}
+
+
+@pytest.mark.parametrize("output, code, said", [
+    ("FAIL uk | board: Wind energy | 0 shown, 6 live | https://x/uk\nFAIL uk: 58 of 59 counts equal the live jobs", 1,
+     "wrong=1\nfirst=FAIL uk | board: Wind energy | 0 shown, 6 live | https://x/uk"),
+    ("BLOCKED uk: /api/stats answered HTTP 503", 2, "wrong=0\nfirst=BLOCKED uk: /api/stats answered HTTP 503"),
+    ("PASS ie: 51 of 51 counts equal the live jobs", 0, "wrong=0\nfirst="),
+])
+def test_the_hourly_workflow_passes_the_result_on(tmp_path, output, code, said):
+    """The real shell step, with the guard replaced by one that prints a known result."""
+    (tmp_path / "ops").mkdir()
+    (tmp_path / "ops/board_counts.py").write_text(f"print({output!r})\nraise SystemExit({code})\n")
+    (tmp_path / "python").write_text(f'#!/bin/sh\nexec {sys.executable} "$@"\n')
+    (tmp_path / "python").chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "G": str(tmp_path), "DRILL": "",
+           "GITHUB_OUTPUT": str(tmp_path / "out")}
+    r = subprocess.run(["bash", "-e", "-c", _steps()["Compare every board with the live jobs"]["run"]],
+                       cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == code, r.stderr
+    assert (tmp_path / "out").read_text().strip() == said.strip()
+
+
+def test_the_hourly_workflow_alerts_on_anything_but_a_pass():
+    assert _steps()["Send the alert"]["if"] == "always() && steps.counts.outcome != 'success'"
