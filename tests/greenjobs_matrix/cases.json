@@ -761,7 +761,7 @@
    "method": "Playwright",
    "evidence_to_store": "no HTTP 429 in HAR; request count",
    "matrix_status": "OPEN",
-   "matrix_status_note": "15 Dec re-status: handoff 1.3 fault (console walked up to 50x200 rows into RATE_ADMIN_PER_MIN=60) fixed at release 3914b230915c: one page per request, default 50 max 200, with the match total (routes/admin.js B5.4.1 S2). Runner decides PASS/FAIL. Previous note: known defect handoff 1.3 (list loads up to 50\u00d7200; RATE_ADMIN_PER_MIN=60)",
+   "matrix_status_note": "15 Dec re-status: handoff 1.3 fault (console walked up to 50x200 rows into RATE_ADMIN_PER_MIN=60) fixed at release 3914b230915c: one page per request, default 50 max 200, with the match total (routes/admin.js B5.4.1 S2). Runner decides PASS/FAIL. Previous note: known defect handoff 1.3 (list loads up to 50×200; RATE_ADMIN_PER_MIN=60)",
    "coverage": null,
    "not_covered": null,
    "steps": [
@@ -1080,6 +1080,41 @@
    "expected": [
     "The row renders cell(tr, c.name) and nowhere appends ' (' + c.id + ')' to the name",
     "node --test exits 0 with at least one test, every test passed, none failed or skipped"
+   ]
+  },
+  {
+   "id": "J1-COMPANY-009",
+   "journey": "J1",
+   "spec": "1.company",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "Company records: a disabled company gets no live job, a stale company save is refused, a truncated logo is refused, and a double registration makes one company",
+   "pos_neg": "pos",
+   "role": "R01",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts; the named tests reported ok",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "the same actions by a signed-in staff member on a deployed Worker (J1-COMPANY-001 to -007)",
+   "steps": [
+    "Run tests/greenjobs_redesign/platform/h5_edge_cases.test.mjs, tests/greenjobs_redesign/platform/registration_duplicates_b13.test.mjs of the release checkout with node --test",
+    "Require each named test of the changed behaviour"
+   ],
+   "expected": [
+    "node --test exits 0 with at least one test per file, every test passed, none failed or skipped, and each named test is reported ok"
    ]
   },
   {
@@ -1428,6 +1463,43 @@
    ]
   },
   {
+   "id": "J1-ACCOUNTS-011",
+   "journey": "J1",
+   "spec": "1.5",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "Staff: a job for the whole country and a remote job are two different regions, in the form, the list, the search, the import and the classifier",
+   "pos_neg": "pos",
+   "role": "R02",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts; the named tests reported ok",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "the deployed form on a live board; the one Chromium test of the file is skipped where the node playwright package is absent, and the skip is written into the check",
+   "steps": [
+    "Run tests/greenjobs_redesign/platform/region_split_gre1.test.mjs of the release checkout with node --test",
+    "Require each named test of the changed behaviour",
+    "Call facet_row of the release checkout for a whole-country job and a remote job on both boards"
+   ],
+   "expected": [
+    "node --test exits 0 with at least one test per file, every test passed, none failed or skipped other than the one named browser test, and each named test is reported ok",
+    "whole-country jobs are filed under Nationwide (IE) or UK-wide (UK), remote jobs under Remote, and the names agree with the Worker taxonomy"
+   ]
+  },
+  {
    "id": "J1-PERM-001",
    "journey": "J1",
    "spec": "1.6",
@@ -1769,6 +1841,41 @@
    ],
    "expected": [
     "Refused safely: HTTP 404; page text"
+   ]
+  },
+  {
+   "id": "J2-APPS-003",
+   "journey": "J2",
+   "spec": "2.2",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "Apply as a guest and as a signed-in candidate: linked to the account once, a saved CV can be used, and a failed link never loses the application",
+   "pos_neg": "pos",
+   "role": "R08",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts; the named tests reported ok",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "a real application with a CV on a deployed Worker (run by hand on both boards after each release); the browser side of the form",
+   "steps": [
+    "Run tests/greenjobs_redesign/platform/member_apply_g76.test.mjs of the release checkout with node --test",
+    "Require each named test of the changed behaviour"
+   ],
+   "expected": [
+    "node --test exits 0 with at least one test per file, every test passed, none failed or skipped, and each named test is reported ok"
    ]
   },
   {
@@ -3273,6 +3380,41 @@
    ]
   },
   {
+   "id": "J6-EMAIL-004",
+   "journey": "J6",
+   "spec": "6.email",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "Mail: one confirmation per application and one welcome per address, sent from the right board, with sending pauses that need a real sample, and uptime alerts on the second failed check",
+   "pos_neg": "pos",
+   "role": "R02",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts; the named tests reported ok",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "a mail from a deployed Worker in a real inbox; the unit tests use an in-memory database and a recording transport",
+   "steps": [
+    "Run tests/greenjobs_redesign/platform/candidate_mail_b8.test.mjs, tests/greenjobs_redesign/platform/mail_sender_f9.test.mjs, tests/greenjobs_redesign/platform/list_ramp_min_sample.test.mjs, tests/greenjobs_redesign/platform/uptime_cron.test.mjs of the release checkout with node --test",
+    "Require each named test of the changed behaviour"
+   ],
+   "expected": [
+    "node --test exits 0 with at least one test per file, every test passed, none failed or skipped, and each named test is reported ok"
+   ]
+  },
+  {
    "id": "J6-PERF-001",
    "journey": "J6",
    "spec": "6.perf",
@@ -3559,13 +3701,15 @@
     "Legacy sector domains (bare and www) follow to their map target; the target lists roles",
     "/api/stats live_jobs vs the paginated /api/jobs?view=board count",
     "/admin/ reaches the Access login; robots.txt, sitemap.xml, sitemap-jobs.xml and the RSS feed parse",
-    "A sample of internal links from the home page answers below 400"
+    "A sample of internal links from the home page answers below 400",
+    "The all-jobs board, every sector board, short sector names in links, the sector domains, the market pages and the counts on the home, sectors, salary guide and guides pages, all vs /api/stats (ops/board_counts.py, read again after the cache time when one differs)"
    ],
    "expected": [
     "Every host and route ends 200",
     "Legacy domains end at the map target with 200, a valid certificate, and at least one role listed",
     "live_jobs equals the /api/jobs count",
-    "Feeds are well-formed XML with at least one entry"
+    "Feeds are well-formed XML with at least one entry",
+    "Every count shown equals the live jobs; no board is empty while its sector has live jobs"
    ]
   },
   {
@@ -3770,6 +3914,41 @@
    "expected": [
     "node --test exits 0 with at least one test, every test passed, none failed or skipped, and each named test is reported ok",
     "A release that drops or renames one of the four named test-company tests fails the case"
+   ]
+  },
+  {
+   "id": "J3-SEARCH-008",
+   "journey": "J3",
+   "spec": "3.2",
+   "priority": "P0",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "Live job counts: every count on every page equals the live jobs, a sector link never opens an empty board while its jobs exist, and a closed job leaves the lists",
+   "pos_neg": "pos",
+   "role": "R03",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts; the named tests reported ok",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "the deployed boards (J6-SMOKE-001 and the nightly run compare every live board, sector page and region count with the job database's public feed)",
+   "steps": [
+    "Run tests/greenjobs_redesign/platform/live_counts_h30.test.mjs, tests/greenjobs_redesign/platform/edge_cache_b12.test.mjs, tests/greenjobs_redesign/platform/renamed_sector_gre6.test.mjs of the release checkout with node --test",
+    "Require each named test of the changed behaviour"
+   ],
+   "expected": [
+    "node --test exits 0 with at least one test per file, every test passed, none failed or skipped, and each named test is reported ok"
    ]
   },
   {

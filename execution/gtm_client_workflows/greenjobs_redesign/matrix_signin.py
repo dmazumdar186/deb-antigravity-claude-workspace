@@ -1789,7 +1789,8 @@ def _tap_count(out: str, key: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
-NODE_TEST_ENV_KEEP = ("PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT")
+NODE_TEST_ENV_KEEP = ("PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT",
+                      "PLAYWRIGHT_BROWSERS_PATH")
 
 
 def node_test_env(environ=None) -> dict:
@@ -1811,11 +1812,13 @@ def scrub_env_values(text: str, environ=None) -> str:
     return text
 
 
-def payload_node_tests(rec, names: tuple, required: tuple = ()) -> None:
+def payload_node_tests(rec, names: tuple, required: tuple = (), may_skip: tuple = ()) -> None:
     """Run the payload's own node unit tests `names` and require exit 0, at least one test per file, every test
     passed, none failed or skipped. A missing file or no node is BLOCKED (nothing ran), never a PASS.
     `required`: test titles that must each be reported `ok` in the TAP output, so a release that drops or renames
-    the test of a changed code path cannot pass on the remaining tests of the file."""
+    the test of a changed code path cannot pass on the remaining tests of the file.
+    `may_skip`: exact titles of browser tests that skip themselves on a runner without the node playwright package.
+    Such a skip is written into the check; any other skip fails."""
     root = Path(mr._PAYLOAD)
     files = [root.joinpath(*PAYLOAD_TESTS, n) for n in names]
     missing = [f.name for f in files if not f.is_file()]
@@ -1839,10 +1842,11 @@ def payload_node_tests(rec, names: tuple, required: tuple = ()) -> None:
         n is not None and n >= len(files),
         f"tests={n}",
     )
+    allowed = [t for t in may_skip if re.search(rf"^\s*ok \d+ - {re.escape(t)} # SKIP\b", p.stdout, re.MULTILINE)]
     rec.check(
-        "every test passed, none failed or skipped",
-        n is not None and ok == n and bad == 0 and skipped == 0,
-        f"tests={n} pass={ok} fail={bad} skipped={skipped}",
+        "every test passed, none failed or skipped" + (f" except {len(allowed)} browser test" if allowed else ""),
+        n is not None and ok == n - len(allowed) and bad == 0 and skipped == len(allowed),
+        f"tests={n} pass={ok} fail={bad} skipped={skipped}" + (f" (no browser here: {allowed[0]})" if allowed else ""),
     )
     for title in required:
         ran = bool(re.search(rf"^\s*ok \d+ - {re.escape(title)}\s*$", p.stdout, re.MULTILINE))
@@ -1990,27 +1994,35 @@ def ci_accounts_009(rec):
     payload_node_tests(rec, (REQ4,), (T_IMPORT,))
 
 
-def ci_accounts_010(rec):
-    """job_classifier.facet_row of the release checkout: more than ten regions go to the nationwide bucket instead of
-    being cut to the first ten; ten stay; repeats and blanks are dropped. Pure function call, no database."""
+def python_probe(rec, code: str, label: str):
+    """Run `code` with the release payload's GreenJobs folder as its argument; the decoded PROBE line, or None after a
+    failed check. A payload without job_classifier.py is BLOCKED."""
     root = Path(mr._PAYLOAD).joinpath(*PAYLOAD_GJ)
     if not (root / "job_classifier.py").is_file():
         raise Blocked(f"job_classifier.py absent from the release payload {Path(mr._PAYLOAD).name}/")
     try:
         p = subprocess.run(
-            [sys.executable, "-c", CLASSIFIER_PROBE, str(root)],
+            [sys.executable, "-c", code, str(root)],
             capture_output=True, text=True, timeout=PY_PROBE_TIMEOUT_S, cwd=root, check=False,
         )
     except subprocess.TimeoutExpired:
         raise Failed(f"the classifier probe did not finish in {PY_PROBE_TIMEOUT_S}s")
     m = re.search(r"^PROBE (\{.*\})\s*$", p.stdout, re.MULTILINE)
     if not rec.check(
-        "the release's job_classifier builds a facets row",
+        label,
         p.returncode == 0 and bool(m),
         f"exit {p.returncode} {mr.short(p.stderr.strip().splitlines()[-1] if p.stderr.strip() else '', 160)}",
     ):
+        return None
+    return json.loads(m.group(1))
+
+
+def ci_accounts_010(rec):
+    """job_classifier.facet_row of the release checkout: more than ten regions go to the nationwide bucket instead of
+    being cut to the first ten; ten stay; repeats and blanks are dropped. Pure function call, no database."""
+    out = python_probe(rec, CLASSIFIER_PROBE, "the release's job_classifier builds a facets row")
+    if out is None:
         return
-    out = json.loads(m.group(1))
     ten = [f"Region {i:02d}" for i in range(10)]
     for site in ("ie", "uk"):
         got = out.get(site) or {}
@@ -2021,6 +2033,109 @@ def ci_accounts_010(rec):
         )
         rec.check(f"{site}: ten regions are kept in order", got.get("ten") == ten, f"got {len(got.get('ten') or [])}")
         rec.check(f"{site}: repeats and blanks are dropped", got.get("repeat") == ["A", "B"], str(got.get("repeat")))
+
+
+# ---------------------------------------------------------------- Release 2 of 28 Dec 2026 (ci cases)
+LIVE_COUNTS, EDGE_CACHE, OLD_SECTOR = "live_counts_h30.test.mjs", "edge_cache_b12.test.mjs", "renamed_sector_gre6.test.mjs"
+CAND_MAIL, SENDER, LIST_RAMP = "candidate_mail_b8.test.mjs", "mail_sender_f9.test.mjs", "list_ramp_min_sample.test.mjs"
+MEMBER_APPLY, UPTIME = "member_apply_g76.test.mjs", "uptime_cron.test.mjs"
+COMPANY_EDGE, REG_DUP = "h5_edge_cases.test.mjs", "registration_duplicates_b13.test.mjs"
+REGION_SPLIT = "region_split_gre1.test.mjs"
+T2_COUNTS = (
+    "every count on every page equals the live jobs, and follows when jobs are added and closed",
+    "the guard fires: an empty board while its jobs exist, and a page left as it was built",
+    "resolveSector: short, old and slug names find their sector; unknown and hostile names find none",
+    "stampPage: the region list, the map and its note follow the live counts; bad figures change nothing",
+    "old name 301s to the current one on both boards, then renders 200 (no loop)",
+    "B12: a job whose closing time passes leaves the lists without any write",
+    "B12: D1 failing keeps cached pages up, does not retry on every hit, and recovers",
+    "B12: a visitor cannot choose the version, and the version address is not public",
+)
+T2_MAIL = (
+    "double submit, one after the other and at the same moment: one confirmation per application",
+    "the same registration link five times at once, and two links together: one welcome per address",
+    "failed candidate mails raise ONE ops alert a day, not one each, and no delivery.failed row (the alert reserve stays"
+    " for uptime and applications)",
+    "F9: the application mail leaves from the sender of the board the job is on",
+    "under 50 sends absolute counts apply: 5 hard bounces or 2 complaints pause, 4 and 1 do not",
+    "true pause: alert and newsletter confirmations go out, a digest does not; a re-run sends nothing twice",
+    "true pause: suppression still stops a confirmation",
+    "G79: fail, ok, fail never alerts; an outage alerts on its second check, across an hour and a day change",
+)
+T2_APPLY = (
+    "guest: stored without a link; a guest who names a saved CV is asked for a file",
+    "signed in: linked to the account, listed exactly once on the account page",
+    "signed in, saved CV: that file goes to the advertiser and the application keeps its own copy",
+    "saved CV refused: someone else's, deleted, the other board's, missing object, a storage key; the same form with a"
+    " file is accepted",
+    "a failed link never loses the application",
+)
+T2_COMPANY = (
+    "1: moving a live job to a disabled company is refused",
+    "1: the other staff routes to a live job (employer page, sector review) refuse a disabled company",
+    "3: a company save with an out-of-date updated_at is refused (409) and writes nothing; without one it works as before",
+    "4: a PNG without its end chunk is refused; whole files, also with bytes after the end, are stored",
+    "double form submit: two links, pressed one after the other or at the same moment -> one company",
+    "no leak: the anonymous form answers the same for a known address, a known company name and a new one",
+    "staff console: duplicates are shown as text only and approving one asks first",
+)
+T2_REGIONS = (
+    "worker: post both, read back, list, search page and an old stored row edited by an older tab",
+    "import: a batch built before the split is accepted and stored under the new names",
+)
+# The one browser test of the region split file: it skips itself where the node playwright package is absent.
+T2_REGIONS_BROWSER = (
+    "Chromium: staff form shows the two options in the select and the More regions ticks, and saves both"
+)
+REGION_PROBE = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import build_site as bs
+import job_classifier as jc
+out = {}
+for site in ("ie", "uk"):
+    job = lambda location: {"title": "Ecologist", "employer": "Example Ltd", "description": "Survey work.",
+                            "location": location}
+    row = lambda location: jc.facet_row(job(location), site, jc.classify(job(location), site), "feed")["regions"]
+    e = bs.EDITIONS[site]
+    home = {"ie": "Ireland", "uk": "United Kingdom"}[site]
+    tax = json.loads(bs.TAXONOMY_PATH.read_text(encoding="utf-8"))["sites"][site]
+    out[site] = {"none": e["none"], "remote": e.get("remote"), "home": row(home), "away": row("Remote, " + home),
+                 "taxonomy": [tax.get("none"), tax.get("remote")]}
+print("PROBE " + json.dumps(out))
+"""
+
+
+def ci_search_008(rec):
+    payload_node_tests(rec, (LIVE_COUNTS, EDGE_CACHE, OLD_SECTOR), T2_COUNTS)
+
+
+def ci_email_004(rec):
+    payload_node_tests(rec, (CAND_MAIL, SENDER, LIST_RAMP, UPTIME), T2_MAIL)
+
+
+def ci_apps_003(rec):
+    payload_node_tests(rec, (MEMBER_APPLY,), T2_APPLY)
+
+
+def ci_company_009(rec):
+    payload_node_tests(rec, (COMPANY_EDGE, REG_DUP), T2_COMPANY)
+
+
+def ci_accounts_011(rec):
+    """GRE-1 region split: the release's Worker tests, then its Python classifier: a job for the whole country and a
+    remote job get two different regions, and both names agree with the Worker's taxonomy."""
+    payload_node_tests(rec, (REGION_SPLIT,), T2_REGIONS, may_skip=(T2_REGIONS_BROWSER,))
+    out = python_probe(rec, REGION_PROBE, "the release's job_classifier builds facets rows")
+    for site, wide in (("ie", "Nationwide"), ("uk", "UK-wide")):
+        got = (out or {}).get(site) or {}
+        rec.check(f"{site}: a job for the whole country is filed under {wide}", got.get("home") == [wide], str(got.get("home")))
+        rec.check(f"{site}: a remote job is filed under Remote", got.get("away") == ["Remote"], str(got.get("away")))
+        rec.check(
+            f"{site}: the Python labels and the Worker taxonomy agree",
+            got.get("taxonomy") == [wide, "Remote"] == [got.get("none"), got.get("remote")],
+            str(got.get("taxonomy")),
+        )
 
 
 CI = {
@@ -2037,6 +2152,11 @@ CI = {
     "J2-JOBS-007": ci_jobs_007,
     "J1-ACCOUNTS-009": ci_accounts_009,
     "J1-ACCOUNTS-010": ci_accounts_010,
+    "J3-SEARCH-008": ci_search_008,
+    "J6-EMAIL-004": ci_email_004,
+    "J2-APPS-003": ci_apps_003,
+    "J1-COMPANY-009": ci_company_009,
+    "J1-ACCOUNTS-011": ci_accounts_011,
     "J3-SEARCH-007": ci_search_007,
     "J1-POST-007": ci_post_007,
 }

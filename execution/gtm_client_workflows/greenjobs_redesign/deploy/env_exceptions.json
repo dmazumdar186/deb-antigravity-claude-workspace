@@ -232,8 +232,8 @@
         "staging-gj",
         "staging-gj-uk"
       ],
-      "reason": "UNEXPLAINED",
-      "source": "deliverables/greenjobs_migration_2026-11-06/qa/CI_PARITY_2026-12-06.md:36",
+      "reason": "No list mail leaves any staging (LIST_MAIL_PROVIDER none and DRY_RUN 1 are pinned), so the cap decides nothing there; production's 95 is sized for its one-minute tick and the provider's daily limit.",
+      "source": "platform_worker/wrangler.toml:202, platform_worker/wrangler.toml:765",
       "note": "Production's value is sized for its one-minute tick (platform_worker/wrangler.toml:753). The source lists it as intentional without saying why."
     },
     {
@@ -310,8 +310,8 @@
         "staging-gj",
         "staging-gj-uk"
       ],
-      "reason": "UNEXPLAINED",
-      "source": "deliverables/greenjobs_migration_2026-11-06/qa/CI_PARITY_2026-12-06.md:36",
+      "reason": "Staging has no mail provider for this stream (MAIL_PROVIDER none, DRY_RUN 1 pinned); its only sender is the test allow-list lane, which uses MAIL_FROM. The per-board sender choice is covered by case J6-EMAIL-004.",
+      "source": "platform_worker/wrangler.toml:398, platform_worker/src/accounts/core.js:243",
       "note": "Production only; the code falls back to MAIL_FROM (platform_worker/src/accounts/core.js:243). The source lists it as intentional without saying why."
     },
     {
@@ -323,8 +323,8 @@
         "staging-gj",
         "staging-gj-uk"
       ],
-      "reason": "UNEXPLAINED",
-      "source": "deliverables/greenjobs_migration_2026-11-06/qa/CI_PARITY_2026-12-06.md:36",
+      "reason": "Staging has no mail provider for this stream (MAIL_PROVIDER none, DRY_RUN 1 pinned); its only sender is the test allow-list lane, which uses MAIL_FROM. The per-board sender choice is covered by case J6-EMAIL-004.",
+      "source": "platform_worker/wrangler.toml:398, platform_worker/src/accounts/core.js:243",
       "note": "Production only; the code falls back to MAIL_FROM (platform_worker/src/accounts/core.js:243). The source lists it as intentional without saying why."
     },
     {
@@ -393,8 +393,8 @@
         "staging-gj",
         "staging-gj-uk"
       ],
-      "reason": "UNEXPLAINED",
-      "source": "deliverables/greenjobs_migration_2026-11-06/qa/CI_PARITY_2026-12-06.md:36",
+      "reason": "Production's value is the client's staff inboxes; test registrations on staging must never mail them, so it stays unset there.",
+      "source": "platform_worker/wrangler.toml:689, platform_worker/src/accounts/register.js:396",
       "note": "Production only; the code falls back to OPS_ALERT_EMAIL, which is empty on staging (platform_worker/src/accounts/register.js:396). The source lists it as intentional without saying why."
     },
     {
