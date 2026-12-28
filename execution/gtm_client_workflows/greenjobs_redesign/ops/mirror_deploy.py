@@ -118,6 +118,19 @@ def inject(out: Path) -> int:
     return n
 
 
+def job_title(page: str) -> str:
+    """The title in the page's JobPosting data, not its layout: a template change must not alter the mail subject."""
+    for raw in re.findall(r"<script[^>]*application/ld\+json[^>]*>([\s\S]*?)</script>", page):
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        for x in d if isinstance(d, list) else d.get("@graph", [d]):
+            if isinstance(x, dict) and x.get("@type") == "JobPosting":
+                return html.unescape(str(x.get("title") or "")).strip()
+    return ""
+
+
 def email_apply(out: Path) -> int:
     """The mirror has no /api: each application form becomes an email link to that board's inbox, job title in the subject."""
     n = 0
@@ -126,8 +139,9 @@ def email_apply(out: Path) -> int:
             t = p.read_text(encoding="utf-8")
             if not APPLY_FORM_RE.search(t):
                 continue
-            h1 = re.search(r"<h1[^>]*>([\s\S]*?)</h1>", t)
-            title = html.unescape(re.sub(r"<[^>]+>", "", h1.group(1))).strip() if h1 else ""
+            title = job_title(t)
+            if not title:
+                raise SystemExit(f"no JobPosting title on {p.relative_to(out)}: its apply link would have no job name")
             subject = urllib.parse.quote(f"Application: {title} ({p.parent.name})")
             link = (
                 f'<div id="apply-form"><p>To apply, email your CV and a short note to {inbox}.</p>'

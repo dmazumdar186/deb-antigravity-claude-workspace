@@ -120,6 +120,21 @@ def test_mirror_job_page_applies_by_email(run_dir, no_network, site):
     assert M.email_apply(out) == 0  # second pass changes nothing
 
 
+def test_apply_subject_comes_from_the_job_data_or_the_build_stops(tmp_path):
+    form = '<h1>Similar jobs</h1><form class="job__apply-form" action="/api/apply"><button>Go</button></form>'
+    page = tmp_path / "uk" / "jobs" / "j1" / "index.html"
+    page.parent.mkdir(parents=True)
+    page.write_text(form, encoding="utf-8")
+    assert M.APPLY_FORM_RE.search(form)
+    with pytest.raises(SystemExit, match="no JobPosting title"):
+        M.email_apply(tmp_path)
+    ld = '<script type="application/ld+json">{"@type": "JobPosting", "title": "Bat Surveyor"}</script>'
+    page.write_text(ld + form, encoding="utf-8")
+    assert M.email_apply(tmp_path) == 1
+    t = page.read_text(encoding="utf-8")
+    assert "Bat%20Surveyor" in t and "Similar%20jobs" not in t
+
+
 def test_mirror_fails_loud_when_an_edition_is_empty(run_dir, no_network, capsys):
     out = run_dir / "site"
     assert M.main(["--sqlite", str(make_sqlite(run_dir, uk=False)), "--at", AT, "--out", str(out)]) == 2
