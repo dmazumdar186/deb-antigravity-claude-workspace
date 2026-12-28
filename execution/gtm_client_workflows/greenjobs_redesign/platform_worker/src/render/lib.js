@@ -42,6 +42,25 @@ export function edition(site) {
   return { ...s, other: site === 'ie' ? 'uk' : 'ie' };
 }
 
+/**
+ * GRE-1: the one combined region ("UK-wide / remote", "Nationwide / remote") is now two, `none` and `remote`. Stored
+ * rows and older clients still carry the combined label (`legacy_none`): it reads as Remote when the job's workplace
+ * or loc_class is remote, else as the nationwide bucket. No migration; every other name is returned as it is.
+ */
+export function splitRegions(site, regions, workplace, locClass) {
+  const s = TAXONOMY.sites[site];
+  if (!s) return regions;
+  const old = s.legacy_none.toLowerCase();
+  const to = workplace === 'remote' || locClass === 'remote' ? s.remote : s.none;
+  return [...new Set(regions.map((r) => (String(r).trim().toLowerCase() === old ? to : r)))];
+}
+/** The names a searched region stands for, lower case: an old link or saved alert with a combined label means both. */
+export function regionTerms(name) {
+  const q = String(name || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const s = Object.values(TAXONOMY.sites).find((x) => x.legacy_none.toLowerCase() === q);
+  return s ? [s.none.toLowerCase(), s.remote.toLowerCase()] : [q];
+}
+
 export function sectorColor(name) {
   const s = TAXONOMY.sectors.find((x) => x.name === name);
   return s ? s.color : '';

@@ -86,7 +86,7 @@ def test_regions():
     check(build_site.resolve_regions({"region": "Ireland", "location": "Galway City, Co. Galway"}, table, ed) == ["Galway"], "resolve_regions: alias 'Galway City' -> Galway")
     check(build_site.resolve_regions({"region": None, "location": "Carlow, Dublin, Cork"}, table, ed) == ["Carlow", "Cork", "Dublin"] or set(build_site.resolve_regions({"region": None, "location": "Carlow, Dublin, Cork"}, table, ed)) == {"Carlow", "Dublin", "Cork"}, "resolve_regions: multi-county location -> all three")
     check(build_site.resolve_regions({"region": "United Kingdom", "location": "London"}, table, ed) == [ed["elsewhere"]], "resolve_regions: UK job on IE edition -> elsewhere bucket")
-    check(build_site.resolve_regions({"region": "", "location": "Remote"}, table, ed) == [ed["none"]], "resolve_regions: remote -> nationwide bucket")
+    check(build_site.resolve_regions({"region": "", "location": "Remote"}, table, ed) == [ed["remote"]], "resolve_regions: remote -> the Remote region")
     uk = json.loads((SRC / "data" / "regions_uk.json").read_text(encoding="utf-8"))
     r = build_site.resolve_regions({"region": "London, Yorkshire and Humber, Country", "location": "Leeds"}, uk, build_site.EDITIONS["uk"])
     check(set(r) == {"London", "Yorkshire and the Humber"}, f"resolve_regions: UK free-text region list + city (got {r})")

@@ -13,7 +13,7 @@
 import { err, json, nowIso, safeEqual, sha256Hex } from '../util.js';
 import { cleanText, isValidEmail, normEmail, safeParam, validHttpsUrl } from '../validate.js';
 import * as Q from '../sql_0003.js';
-import { TAXONOMY } from '../render/lib.js';
+import { TAXONOMY, splitRegions } from '../render/lib.js';
 import { facetsParams } from '../facets.js';
 import { SQL_AUDIT } from './admin.js';
 import { isOldPlatformUrl } from '../oldplatform.js';
@@ -161,6 +161,10 @@ export function validateBatch(body) {
     if (!v.ok) return bad(`jobs[${i}].${v.field}`);
     if (seen.has(v.job.source_id)) return bad(`jobs[${i}].source_id`);
     seen.add(v.job.source_id);
+    // GRE-1: a feed built before the split may still send the combined nationwide/remote label
+    const split = (list) => splitRegions(body.site, list, v.job.facets.workplace, v.job.facets.loc_class);
+    if (v.job.region) [v.job.region] = split([v.job.region]);
+    v.job.facets.regions = split(v.job.facets.regions);
     jobs.push(v.job);
   }
   const links = [];

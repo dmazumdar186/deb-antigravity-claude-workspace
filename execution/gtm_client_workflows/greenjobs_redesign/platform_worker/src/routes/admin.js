@@ -7,6 +7,7 @@
 import { err, json, nowIso, todayUtc, uuidFromSeed } from '../util.js';
 import { safeParam, validateJob } from '../validate.js';
 import { SQL_FACETS_UPSERT, consoleFacets, facetsParams, facetsStmt, validatePicks } from '../facets.js';
+import { regionTerms, splitRegions } from '../render/lib.js';
 import { slugOf } from './board.js';
 import { JOB_FLAGS_UPSERT } from '../sql_0003.js';
 import { boardOrigin } from '../formpage.js';
@@ -126,12 +127,13 @@ export function twinIdOf(id) {
 }
 
 function jobView(r, env) {
-  const facets = r.f_job_id ? { sectors: parseArr(r.f_sectors), region: parseArr(r.f_regions)[0] || '', regions: parseArr(r.f_regions), job_type: r.f_type, workplace: r.f_workplace } : null;
+  const list = splitRegions(r.site, r.f_job_id ? parseArr(r.f_regions) : (r.region ? [r.region] : []), r.f_workplace, r.f_loc);
+  const facets = r.f_job_id ? { sectors: parseArr(r.f_sectors), region: list[0] || '', regions: list, job_type: r.f_type, workplace: r.f_workplace } : null;
   return {
     id: r.id, title: r.title, employer: r.employer || '', location: r.location, // raw on purpose (B5.1): it prefills the Edit form, and a Save must not rewrite a stored "||" list the user never touched
-    region: facets ? facets.region : r.region,
+    region: facets ? facets.region : r.region ? list[0] : r.region,
     // every region of the job (H21); `region` stays the first one for older clients
-    regions: facets ? facets.regions : (r.region ? [r.region] : []),
+    regions: list,
     job_type: facets ? facets.job_type : r.job_type, workplace: facets ? facets.workplace : 'unspecified',
     sal_min: r.sal_min, sal_max: r.sal_max, currency: r.currency, period: r.period, sal_text: r.sal_text,
     sectors: facets ? facets.sectors : parseArr(r.sectors_json),
@@ -145,7 +147,7 @@ function jobView(r, env) {
 }
 
 const SELECT_JOB = `SELECT j.*, e.name AS employer, f.job_id AS f_job_id, f.sectors_json AS f_sectors, f.regions_json AS f_regions,
-  f.job_type AS f_type, f.workplace AS f_workplace, fl.featured AS fl_featured, t.id AS twin_id
+  f.job_type AS f_type, f.workplace AS f_workplace, f.loc_class AS f_loc, fl.featured AS fl_featured, t.id AS twin_id
   FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_facets f ON f.job_id = j.id
   LEFT JOIN job_flags fl ON fl.job_id = j.id
   LEFT JOIN jobs t ON t.id = (CASE WHEN substr(j.id, 1, 6) = 'ie:gj:' THEN 'uk:' || substr(j.id, 4)
@@ -356,7 +358,9 @@ export async function editJob(ctx, rawId, opts = {}) {
   const provided = new Set(Object.keys(body));
   // H21: `regions` sent -> it is the list. An older client that sends only `region`: unchanged first region keeps
   // the stored list, a changed one replaces the list with that single region. No facets yet -> the raw label path.
-  if (!provided.has('regions') && (!base.facets_set || !base.regions.length || (provided.has('region') && body.region !== base.region))) delete merged.regions;
+  // GRE-1: the old combined label from an older tab still names the stored nationwide or remote region.
+  const sameRegion = body.region === base.region || (regionTerms(body.region).length > 1 && regionTerms(body.region).includes(String(base.region).toLowerCase()));
+  if (!provided.has('regions') && (!base.facets_set || !base.regions.length || (provided.has('region') && !sameRegion))) delete merged.regions;
   const allowStatus = current.status === 'closed' && !provided.has('status') ? ['closed'] : ['draft', 'live'];
   const today = todayUtc(now);
   const v = validateJob(merged, { site, today, provided, allowStatus });

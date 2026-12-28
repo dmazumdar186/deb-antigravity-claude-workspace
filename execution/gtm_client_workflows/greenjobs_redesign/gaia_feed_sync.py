@@ -63,7 +63,7 @@ PAGE_SLEEP_S = 0.5
 MAPPING_PATH = HERE / "gaia_feed_mapping.json"
 REGIONS_DIR = ROOT / "deliverables" / build_site.PROJECT / "src" / "data"
 SECTORS = [t[0] for t in build_site.TAXONOMY]
-NONE = "@none"  # mapping sentinel: the edition's "Nationwide / remote" label
+NONE = "@none"  # mapping sentinel: the edition's "Nationwide" / "UK-wide" label
 
 # ---------------------------------------------------------------- fetch
 

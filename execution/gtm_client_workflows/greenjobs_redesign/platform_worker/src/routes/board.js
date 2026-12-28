@@ -13,7 +13,7 @@
 // published) and "<source>-<ref>" otherwise (/ie/jobs/gj-<uuid>/).
 
 import { descriptionHtml, redactContacts, stripTags } from '../render/sanitise.js';
-import { TAXONOMY, UNVERIFIED_SOURCE, dashboardKpis, displayLocation, edition, salaryStats, sectorColor, sectorStat, tallies } from '../render/lib.js';
+import { TAXONOMY, UNVERIFIED_SOURCE, dashboardKpis, displayLocation, edition, regionTerms, salaryStats, sectorColor, sectorStat, splitRegions, tallies } from '../render/lib.js';
 import { datasetFacets, employerPage, employerSlug, employersIndexSection, gonePage, homeEmployersStrip, homeRow, jobPage, listPage, sitemap, slim } from '../render/pages.js';
 import { err, json, nowIso, SECURITY_HEADERS, todayUtc } from '../util.js';
 import { boardOrigin } from '../formpage.js';
@@ -92,8 +92,8 @@ export function toJob(r, site, origin) {
   // Render-time guard: a link into the retired Strategies platform is never rendered (email mode instead).
   const link = r.apply_mode === 'link' && typeof r.apply_url === 'string' && r.apply_url.startsWith('https://') && !isOldPlatformUrl(r.apply_url);
   return {
-    id: r.id, slug, title: r.title, employer: r.employer || 'Confidential employer', location: displayLocation(r.location),
-    regions: parseList(r.f_regions), type: r.f_type || '', sal_min: r.sal_min ?? null, sal_max: r.sal_max ?? null, cur: r.currency || null,
+    id: r.id, slug, title: r.title, employer: r.employer || 'Confidential employer', location: displayLocation(splitRegions(site, [r.location ?? ''], r.f_workplace, r.f_loc)[0]),
+    regions: splitRegions(site, parseList(r.f_regions), r.f_workplace, r.f_loc), type: r.f_type || '', sal_min: r.sal_min ?? null, sal_max: r.sal_max ?? null, cur: r.currency || null,
     period: r.period || null, sal_text: (r.sal_text || '').trim(), sectors, color: sectors[0] ? sectorColor(sectors[0]) : '',
     // The source's own posted date (Strategies LiveDate/CreateDate, Gaia date_gmt); never the import time.
     posted: (r.posted_at || '').slice(0, 10), closing: r.closing_at ? r.closing_at.slice(0, 10) : '',
@@ -126,13 +126,14 @@ export function applyFilters(jobs, f) {
   const words = norm(f.q).split(' ').filter(Boolean);
   const secs = norm(f.sector).split('|').map((x) => x.trim()).filter(Boolean);
   const loc = norm(f.loc);
+  const regs = regionTerms(f.loc); // GRE-1: an old combined label means both new regions
   const typ = norm(f.type);
   return jobs.filter((j) => {
     if (words.length) {
       const hay = norm([j.title, j.employer, j.location, j.summary, j.sectors.join(' '), j.type, j.text].join(' '));
       if (!words.every((w) => hay.includes(w))) return false;
     }
-    if (loc && !(norm(j.location).includes(loc) || j.regions.some((r) => norm(r) === loc))) return false;
+    if (loc && !(norm(j.location).includes(loc) || j.regions.some((r) => regs.includes(norm(r))))) return false;
     if (secs.length && !j.sectors.some((s) => secs.includes(norm(s)))) return false;
     if (typ && norm(j.type) !== typ && !j.contract.includes(typ.replace(/ /g, '-'))) return false;
     return true;

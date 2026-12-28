@@ -152,11 +152,8 @@ def record_to_job(
         mode, a_email, a_url = "link", None, url
     else:
         return None, "no usable apply route (no valid email, no https link)"
-    location = (
-        str(rec.get("location") or "")
-        or str(rec.get("region") or "")
-        or bs.EDITIONS[site]["none"]
-    )[:120]
+    stated = str(rec.get("location") or "") or str(rec.get("region") or "")
+    location = (stated or bs.EDITIONS[site]["none"])[:120]
     m = rec.get("mapping") or {}
     sm = m.get("sector") or {}
     hint = {
@@ -188,7 +185,8 @@ def record_to_job(
     job = {
         "source_id": rec["source_id"],
         "title": title,
-        "location": location,
+        # GRE-1: no stated location -> the region it is filed under ("Remote" for a remote job)
+        "location": location if stated else c["region"],
         "region": c["region"],
         "job_type": c["job_type"],
         "sal_text": (str(rec.get("salary_text") or "")[:120] or None),
