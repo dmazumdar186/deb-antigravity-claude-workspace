@@ -87,6 +87,7 @@ test('ux audit in real Chromium', { skip: SKIP }, async (t) => {
         const nav = await page.goto(`${base}/ie/account/`);
         const policy = nav.headers()['referrer-policy'];
         await page.fill('form[action="/ie/account/sign-in"] input[name="email"]', 'someone@example.ie');
+        world.advance(5000); // the time a person takes to type (the server clock of this test stands still)
         await Promise.all([page.waitForLoadState('load'), page.click('form[action="/ie/account/sign-in"] [type="submit"]')]);
         await page.waitForTimeout(300);
         const text = await page.locator('body').innerText();
@@ -98,6 +99,7 @@ test('ux audit in real Chromium', { skip: SKIP }, async (t) => {
       assert.equal(ok.post && ok.post.origin, base, JSON.stringify(ok));
       assert.notEqual(ok.post.status, 403);
       assert.equal(ok.refused, false);
+      assert.equal(world.db.q("SELECT count(*) AS n FROM audit_log WHERE action = 'account.bot_blocked'")[0].n, 0, 'a real browser is not taken for a bot');
       forcePolicy = 'no-referrer';
       try {
         const bad = await run();

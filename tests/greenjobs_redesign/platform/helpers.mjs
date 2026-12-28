@@ -187,6 +187,46 @@ export function baseEnv(overrides = {}) {
   };
 }
 
+const FORM_POST = /^\/(ie|uk)\/account\/(register|register-company|sign-in)\/?$/;
+/** The form_token input of the form that posts to `action` (the sign-in page has two such forms). */
+export function formTokenIn(html, action) {
+  const form = html.split('<form ').find((f) => f.includes(`action="${action}"`)) || '';
+  return (/name="form_token" value="([^"]+)"/.exec(form.split('</form>')[0]) || [])[1] || '';
+}
+
+/** Open the page of an account form as a browser does, 10 seconds before now; its token ('' when there is no form). */
+export async function openForm(world, url) {
+  const u = new URL(url);
+  const action = u.pathname.replace(/\/$/, '');
+  const page = action.endsWith('/sign-in') ? action.replace(/sign-in$/, '') : action;
+  const r = await world.openedEarlier(new Request(new URL(page, u), { headers: { Accept: 'text/html', 'CF-Connecting-IP': '203.0.113.250' } }));
+  return r.status === 200 ? formTokenIn(await r.text(), action) : '';
+}
+
+/**
+ * What the real page adds to an account form POST (src/accounts/formguard.js): the person opened the page 10 seconds
+ * ago and sends the token that is in it. A request that already names form_token goes out untouched; so does
+ * everything sent through world.rawFetch.
+ */
+export async function fromFormPage(world, req) {
+  if (req.method !== 'POST' || !FORM_POST.test(new URL(req.url).pathname)) return req;
+  const isJson = (req.headers.get('Content-Type') || '').includes('json');
+  let body;
+  try {
+    body = isJson ? await req.clone().json() : await req.clone().formData();
+  } catch {
+    return req; // not a form at all: goes out as it is
+  }
+  if (!body || typeof body !== 'object' || (isJson ? 'form_token' in body : body.has('form_token'))) return req;
+  const token = await openForm(world, req.url);
+  if (!token) return req;
+  const headers = new Headers(req.headers);
+  if (isJson) return new Request(req.url, { method: 'POST', headers, body: JSON.stringify({ ...body, form_token: token }) });
+  body.set('form_token', token);
+  headers.set('Content-Type', 'application/x-www-form-urlencoded'); // the account forms have no enctype
+  return new Request(req.url, { method: 'POST', headers, body: new URLSearchParams([...body]).toString() });
+}
+
 /** A fresh world per test/scenario: fakes + handler with injected JWKS, mail transport and clock. */
 export async function makeWorld(envOverrides = {}) {
   const { createHandler } = await workerModule('index.js');
@@ -209,9 +249,13 @@ export async function makeWorld(envOverrides = {}) {
     now: () => new Date(clock.now),
     originFetch: async (req) => new Response('origin:' + new URL(req.url).pathname, { status: 200, headers: { 'X-Test-Origin': '1' } }),
   });
+  const pages = createHandler({ now: () => new Date(clock.now.getTime() - 10_000), originFetch: async () => new Response('origin') });
   const world = {
     env, db, r2, mail, clock, handler, jwksFetches,
-    fetch: (req) => handler.fetch(req, env, {}),
+    openedEarlier: (req) => pages.fetch(req, env, {}),
+    rawFetch: (req) => handler.fetch(req, env, {}),
+    // like a browser: a POST of an anonymous account form carries the token of the page it was sent from
+    fetch: async (req) => handler.fetch(await fromFormPage(world, req), env, {}),
     advance(ms) {
       clock.now = new Date(clock.now.getTime() + ms);
     },

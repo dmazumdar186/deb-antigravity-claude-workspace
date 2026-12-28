@@ -3,7 +3,7 @@
 // Real Worker, real migrations, the recording mail transport. No network.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyRequest, makeWorld, NOW, PDF_BYTES, seedJob, workerModule } from './helpers.mjs';
+import { applyRequest, fromFormPage, makeWorld, NOW, PDF_BYTES, seedJob, workerModule } from './helpers.mjs';
 
 const HOSTS = { ie: 'greenjobs.ie', uk: 'greenjobs.co.uk' };
 const BOARD = {
@@ -29,7 +29,7 @@ const reEsc = (s) => s.replaceAll('.', '\\.');
 /** Fetch with a real waitUntil: the answer first, then everything that was deferred. */
 async function live(w, req) {
   const jobs = [];
-  const res = await w.handler.fetch(req, w.env, { waitUntil: (p) => jobs.push(p) });
+  const res = await w.handler.fetch(await fromFormPage(w, req), w.env, { waitUntil: (p) => jobs.push(p) });
   return { res, settle: () => Promise.all(jobs) };
 }
 async function go(w, req) {
@@ -43,7 +43,7 @@ async function withProvider(env, fn) {
   const { createHandler } = await workerModule('index.js');
   w.handler = createHandler({ now: () => new Date(w.clock.now), originFetch: async () => new Response('x'),
     mailTransport: async (payload, _e, key) => { w.mail.calls.push({ payload, key }); return (await fn(payload)) || { ok: true, status: 200 }; } });
-  w.fetch = (r) => w.handler.fetch(r, w.env, {});
+  w.fetch = async (r) => w.handler.fetch(await fromFormPage(w, r), w.env, {});
   return w;
 }
 
