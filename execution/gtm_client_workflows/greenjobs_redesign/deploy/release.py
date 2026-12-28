@@ -1343,7 +1343,8 @@ LIVE_MAX_PAGES = 40
 LIVE_COLUMNS = (
     "j.id, j.title, e.name AS employer, j.location, j.region, j.job_type, j.sal_min, j.sal_max, j.currency, j.period, "
     "j.sal_text, j.sectors_json, j.posted_at, j.closing_at, j.created_at, j.summary, j.description, j.apply_mode, "
-    "j.apply_url, COALESCE(pr.hide_contact, 0) AS hide_contact, f.regions_json AS regions_json"
+    "j.apply_url, COALESCE(pr.hide_contact, 0) AS hide_contact, f.regions_json AS regions_json, "
+    "f.workplace AS f_workplace, f.loc_class AS f_loc"
 )
 
 

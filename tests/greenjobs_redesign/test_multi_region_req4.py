@@ -167,4 +167,6 @@ def test_classifier_regions_dedupe_and_never_cut_silently():
 def test_release_live_read_joins_facets_once_per_job():
     sql = release.live_jobs_sql("ie", "2026-12-04T12:00:00Z", None)
     assert "f.regions_json AS regions_json" in sql
+    # The static build tells "remote" from "nationwide" with these two (GRE-1).
+    assert "f.workplace AS f_workplace" in sql and "f.loc_class AS f_loc" in sql
     assert "LEFT JOIN job_facets f ON f.job_id = j.id" in sql
