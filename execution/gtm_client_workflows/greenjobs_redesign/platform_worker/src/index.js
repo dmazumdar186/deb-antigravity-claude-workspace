@@ -25,9 +25,9 @@ import { employerRoute } from './routes/employer.js';
 import { importBatch } from './routes/import.js';
 import { isLogoServePath, listEmployerLogos, LOGO_UPLOAD_PATH, serveLogo, uploadLogo } from './routes/logos.js';
 import { decideReview, listReview, REVIEW_DECIDE_PATH, reviewAsset, reviewHtml } from './routes/review.js';
-import { boardJobsRoute, boardRoute, configRoute, employersIndexHtml, homeRoute, htmlResponse, statsRoute } from './routes/board.js';
+import { BOARD_JOBS_PARAMS, boardJobsRoute, boardRoute, configRoute, employersIndexHtml, homeRoute, htmlResponse, pageParams, SITE_PARAMS, statsRoute } from './routes/board.js';
 import { isLivePagePath, landingRoute, slashRedirectPath } from './routes/landing.js';
-import { exportJobs, getJob, listJobs } from './routes/public.js';
+import { exportJobs, getJob, JOBS_PARAMS, listJobs } from './routes/public.js';
 import { corsHeaders, preflight, siteForHost } from './site.js';
 import { liveValues, stampPage } from './live_stamp.js';
 import { clientIp, err, intVar, json, nowIso, sha256Hex, todayUtc, UUID_RE } from './util.js';
@@ -467,7 +467,7 @@ export function createHandler(deps = {}) {
       if (slash) return new Response(null, { status: 301, headers: { Location: `${slash}${url.search}`, 'Cache-Control': 'public, max-age=3600' } });
       let page;
       try {
-        page = await cached(request, ctx, { env, site, now, lastGood: true }, (env) => retryRead(async () => markWorkerRender((await boardRoute(request, env, site, now)) || (await landingRoute(request, env, site, now))), path));
+        page = await cached(request, ctx, { env, site, now, lastGood: true, params: pageParams(path) }, (env) => retryRead(async () => markWorkerRender((await boardRoute(request, env, site, now)) || (await landingRoute(request, env, site, now))), path));
       } catch (e) {
         // H28: a job page, job list, sitemap or feed has no static copy: 503 "try again", never the JSON 500.
         if (!livePage) {
@@ -508,15 +508,15 @@ export function createHandler(deps = {}) {
         return unavailableJson(cors);
       }
     };
-    if (method === 'GET' && path === '/api/stats') return publicRead({ site: readSite(url, site) }, (env) => statsRoute(env, site, now, url, cors));
+    if (method === 'GET' && path === '/api/stats') return publicRead({ site: readSite(url, site), params: SITE_PARAMS }, (env) => statsRoute(env, site, now, url, cors));
     if (method === 'GET' && path === '/api/config') return configRoute(env, readSite(url, site), cors);
-    if (method === 'GET' && path === '/api/home') return publicRead({ site: readSite(url, site) }, (env) => homeRoute(env, readSite(url, site), now, url, cors));
+    if (method === 'GET' && path === '/api/home') return publicRead({ site: readSite(url, site), params: SITE_PARAMS }, (env) => homeRoute(env, readSite(url, site), now, url, cors));
     if (method === 'GET' && path === '/api/jobs' && url.searchParams.get('view') === 'board') {
-      return publicRead({ site: readSite(url, site) }, (env) => boardJobsRoute(env, readSite(url, site), now, url, cors));
+      return publicRead({ site: readSite(url, site), params: BOARD_JOBS_PARAMS }, (env) => boardJobsRoute(env, readSite(url, site), now, url, cors));
     }
-    if (method === 'GET' && path === '/api/jobs') return publicRead({ site, entry: false }, () => listJobs(env, site, now, cors, url));
+    if (method === 'GET' && path === '/api/jobs') return publicRead({ site, entry: false, params: JOBS_PARAMS }, () => listJobs(env, site, now, cors, url));
     const m = JOB_PATH.exec(path);
-    if (method === 'GET' && m) return publicRead({ site, entry: false }, () => getJob(env, site, m[1], now, cors));
+    if (method === 'GET' && m) return publicRead({ site, entry: false, params: [] }, () => getJob(env, site, m[1], now, cors));
     // Cross-origin from an ALLOWED_ORIGINS board (staging: one Pages project carries both editions), ?site= names
     // the edition of the job, exactly as for the sign-ups; same-origin, the Host decides.
     // A browser form posted without JS (Accept: text/html) gets the site's HTML result page, never raw JSON (eye r3 R3-2).

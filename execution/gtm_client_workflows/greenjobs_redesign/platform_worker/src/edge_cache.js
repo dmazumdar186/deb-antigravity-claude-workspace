@@ -24,6 +24,8 @@
 // served only under the version D1 itself confirmed at most CONFIRMED_SECONDS ago in this data centre. A job that is
 // closed, or whose closing date passes, therefore shows as open for at most those 5 minutes, and not at all where the
 // close was handled (purgeAfterWrite forgets the version). Pages are rendered without looking at cookies or sign-in.
+// Filed under the query parameters the route reads (`params`, the *_PARAMS lists beside the routes), so an unknown one
+// (?utm_source= ...) makes no copy of its own; written again only when missing or older than REFRESH_SECONDS.
 
 import { boardOrigin } from './formpage.js';
 import { errorText } from './page_fallback.js';
@@ -39,7 +41,11 @@ const D1_WAIT_MS = 1000; // no version known yet
 const D1_WAIT_KNOWN_MS = 400; // a slow D1 must not hold back a page that is in the cache: the last known version is used
 const D1_LATE_MS = 10000; // how long the answer that missed the wait is still accepted, after the visitor is served
 const CACHE_WAIT_MS = 300; // a cache that does not answer counts as "not in the cache"
+// Not the 5 minutes below: under a version D1 has just confirmed an older copy is still the current page, and a page read
+// once an hour has no newer one.
 export const LAST_GOOD_SECONDS = 86400;
+export const REFRESH_SECONDS = 60; // bounds what the version does not cover (a logo, a promotion) in the copy
+const COPIED = 'x-gj-copied'; // when a copy was stored (ms); only on the stored copy
 export const CONFIRMED_SECONDS = 300;
 export const STALE_RENDER = 'stale-copy'; // the x-gj-render of a last good copy (src/uptime.js counts it as a failed check)
 const VERSION_RE = /^[0-9A-Za-z.-]{1,120}$/;
@@ -56,7 +62,16 @@ const edgeCache = () => (typeof caches !== 'undefined' && caches && caches.defau
 // Under /api/ so it is on a Worker route: no other origin can answer or fill it.
 const versionUrl = (origin, site) => `${origin}/api/_jobs-version?site=${site}`;
 const rowsUrl = (origin, site, v) => `${origin}/api/_jobs-rows?site=${site}&gjv=${v}`;
-const lastGoodKey = (url, v) => new Request(`${url.origin}/api/_last-good?gjv=${v}&u=${encodeURIComponent(url.pathname + url.search)}`);
+/** `params`: the query parameters the route reads (it reads the first of a repeated one); null = the whole query counts. */
+function lastGoodKey(url, v, params) {
+  let search = url.search;
+  if (params) {
+    const q = new URLSearchParams();
+    for (const p of [...params].sort()) if (url.searchParams.has(p)) q.set(p, url.searchParams.get(p));
+    search = q.toString() ? `?${q}` : '';
+  }
+  return new Request(`${url.origin}/api/_last-good?gjv=${v}&u=${encodeURIComponent(url.pathname + search)}`);
+}
 
 async function readVersion(env, site, now) {
   const at = nowIso(now);
@@ -166,8 +181,9 @@ async function quiet(fn, what = 'edge cache write failed') {
  * A function there says for which errors the copy may be served. The public JSON reads also pass `cors`, the CORS
  * headers of this request: the copy is stored without any and gets these, so a request with an Origin header can use it
  * too. `entry: false` = no edge-cache entry, only the last good copy (an answer that is not edge-cached otherwise).
+ * `params`: see lastGoodKey.
  */
-export async function cached(request, ctx, { env, site, now, lastGood = false, cors = null, entry = true }, produce) {
+export async function cached(request, ctx, { env, site, now, lastGood = false, cors = null, entry = true, params = null }, produce) {
   const cache = edgeCache();
   const crossOrigin = Boolean(request.headers.get('Origin'));
   if (!cache || request.method !== 'GET' || (crossOrigin && !cors)) return produce(env);
@@ -193,7 +209,7 @@ export async function cached(request, ctx, { env, site, now, lastGood = false, c
   } catch (e) {
     const usable = typeof lastGood === 'function' ? lastGood(e) : lastGood;
     const age = usable && v !== NO_VERSION && Number.isFinite(c) ? now.getTime() - c : -1;
-    const copy = age >= 0 && age <= CONFIRMED_SECONDS * 1000 ? await readLastGood(cache, url, v, cors) : null;
+    const copy = age >= 0 && age <= CONFIRMED_SECONDS * 1000 ? await readLastGood(cache, lastGoodKey(url, v, params), cors) : null;
     if (!copy) throw e;
     console.error('worker: live page failed, last good copy served', errorText(e), url.pathname);
     return copy;
@@ -204,7 +220,8 @@ export async function cached(request, ctx, { env, site, now, lastGood = false, c
       const copy = new Response(res.clone().body, res);
       if (cors) for (const h of CORS_HEADERS) copy.headers.delete(h);
       copy.headers.set('Cache-Control', `public, max-age=${LAST_GOOD_SECONDS}`);
-      ctx.waitUntil(quiet(() => cache.put(lastGoodKey(url, v), copy)));
+      copy.headers.set(COPIED, String(now.getTime()));
+      ctx.waitUntil(quiet(() => keepLastGood(cache, lastGoodKey(url, v, params), copy, now)));
     }
   }
   return res;
@@ -216,12 +233,27 @@ const CORS_HEADERS = ['Access-Control-Allow-Origin', 'Vary']; // what site.js co
 const isShared = (res) => [200, 410].includes(res.status) && !res.headers.has('Set-Cookie')
   && /\bpublic\b/i.test(res.headers.get('Cache-Control') || '') && !/no-store|private/i.test(res.headers.get('Cache-Control'));
 
-async function readLastGood(cache, url, v, cors) {
+/** Store the copy unless this address has one under this job version that is younger than REFRESH_SECONDS. */
+async function keepLastGood(cache, key, copy, now) {
+  let hit = null;
   try {
-    const hit = await within(cache.match(lastGoodKey(url, v)), CACHE_WAIT_MS, 'last good copy');
+    hit = await within(cache.match(key), CACHE_WAIT_MS, 'last good copy');
+  } catch { /* not readable: store it */ }
+  const age = hit ? now.getTime() - Number(hit.headers.get(COPIED) || NaN) : -1;
+  if (hit && hit.body) await hit.body.cancel();
+  if (age >= 0 && age < REFRESH_SECONDS * 1000) {
+    if (copy.body) await copy.body.cancel(); // the unread half of the visitor's answer
+    return;
+  }
+  await cache.put(key, copy);
+}
+
+async function readLastGood(cache, key, cors) {
+  try {
+    const hit = await within(cache.match(key), CACHE_WAIT_MS, 'last good copy');
     if (!hit) return null;
     const out = new Response(hit.body, hit);
-    for (const h of ['Age', 'CF-Cache-Status', 'Expires']) out.headers.delete(h);
+    for (const h of ['Age', 'CF-Cache-Status', 'Expires', COPIED]) out.headers.delete(h);
     out.headers.set('Cache-Control', 'public, max-age=30');
     out.headers.set('x-gj-render', STALE_RENDER);
     for (const [h, value] of Object.entries(cors || {})) out.headers.set(h, value);

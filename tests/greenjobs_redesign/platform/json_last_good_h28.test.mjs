@@ -62,9 +62,10 @@ async function edge(site) {
   seedJob(w, { id, site, source: 'console', title: TITLE });
   const paths = ['/api/jobs', '/api/jobs?view=board', `/api/jobs/${encodeURIComponent(id)}`, '/api/home', '/api/stats'];
   /** Long after every ordinary entry has ended, D1 confirms that no job changed; two minutes later it fails. */
-  const outage = async (read) => {
+  const outage = async (read, { bothEditions = false } = {}) => {
     w.advance(3 * 3600 * 1000);
     await get('/api/jobs?limit=7');
+    if (bothEditions) await get('/api/jobs?view=board&limit=7&site=uk'); // each edition has its own job version
     w.advance(120 * 1000);
     d1.read = read;
     logs.length = 0;
@@ -235,4 +236,196 @@ test('an ordinary /api/jobs answer is still read live each time: only the copy i
   assert.ok((await e.get('/api/jobs')).text.includes('Peatland Officer'));
   assert.equal(copies(e.dcs.a).length, 1);
   assert.equal([...e.dcs.a.map.keys()].filter((k) => k.includes('/api/jobs?')).length, 0);
+});
+
+// ---- which answers are kept, how often they are written, and under which address ----
+
+const PUB = { 'Cache-Control': 'public, max-age=60' };
+
+test('an answer with Set-Cookie is never kept as a copy', async () => {
+  const { cached } = await workerModule('edge_cache.js');
+  const { isReadFailure } = await workerModule('page_fallback.js');
+  const e = await edge('ie');
+  globalThis.caches = { default: e.dcs.a };
+  const run = async (path, headers) => {
+    const jobs = [];
+    const o = { env: e.w.env, site: 'ie', now: e.w.clock.now, cors: {}, lastGood: isReadFailure, entry: false, params: [] };
+    const res = await cached(new Request(HOST.ie + path), { waitUntil: (p) => jobs.push(p) }, o, async () => new Response('{}', { headers }));
+    await Promise.all(jobs);
+    return res;
+  };
+  assert.equal((await run('/api/jobs/one', { ...PUB, 'Set-Cookie': 'a=b' })).headers.get('set-cookie'), 'a=b');
+  assert.deepEqual(copies(e.dcs.a), []);
+  await run('/api/jobs/one', PUB);
+  assert.equal(copies(e.dcs.a).length, 1, 'the same answer without it is kept');
+});
+
+/** Counts what is written to the last good copies in data centre a. */
+function countPuts(e) {
+  const puts = [];
+  const put = e.dcs.a.put.bind(e.dcs.a);
+  e.dcs.a.put = async (req, res) => { if (req.url.includes('/api/_last-good')) puts.push(req.url); return put(req, res); };
+  return puts;
+}
+
+test('a copy is written once a minute at most, and at once under a new job version', async () => {
+  const e = await edge('ie');
+  const puts = countPuts(e);
+  for (const p of ['/api/jobs', e.paths[2]]) {
+    puts.length = 0;
+    await e.get(p);
+    assert.equal(puts.length, 1, `${p}: the first request stores it`);
+    for (let s = 0; s < 58; s += 2) { e.w.advance(2000); await e.get(p); }
+    assert.equal(puts.length, 1, `${p}: 58 s later`);
+    e.w.advance(2000);
+    await e.get(p);
+    assert.equal(puts.length, 2, `${p}: 60 s later`);
+    await e.get(p);
+    assert.equal(puts.length, 2, `${p}: the new copy counts again`);
+    seedJob(e.w, { site: 'ie' });
+    e.w.db.q(`UPDATE jobs SET updated_at = '${e.w.clock.now.toISOString()}'`);
+    e.w.advance(16 * 1000);
+    await e.get(p);
+    assert.equal(puts.length, 3, `${p}: new job version`);
+    assert.notEqual(new URL(puts[2]).searchParams.get('gjv'), new URL(puts[1]).searchParams.get('gjv'));
+    e.w.advance(1000);
+    await e.get(p);
+    assert.equal(puts.length, 3, `${p}: again within the minute`);
+  }
+});
+
+test('a copy that is not rewritten is still served: up to 5 minutes after D1 last confirmed it, not longer', async () => {
+  for (const [wait, render] of [[299, 'stale-copy'], [301, null]]) {
+    const e = await edge('ie');
+    await e.get('/api/jobs');
+    e.w.advance(50 * 1000);
+    await e.get('/api/jobs'); // confirmed here, no new copy
+    e.w.advance(wait * 1000);
+    e.d1.read = d1Error;
+    const r = await e.get('/api/jobs');
+    assert.deepEqual([r.status, r.render, r.headers.get('x-gj-copied')], [render ? 200 : 503, render, null], `${wait} s`);
+  }
+});
+
+test('the answer never waits for the copy', async () => {
+  const e = await edge('ie');
+  await e.get('/api/jobs?limit=9'); // the job version is known
+  for (const slow of ['match', 'put']) {
+    const own = e.dcs.a[slow].bind(e.dcs.a);
+    e.dcs.a[slow] = (req, res) => (req.url.includes('/api/_last-good') ? silent() : own(req, res));
+    let background = 0;
+    const res = await e.w.handler.fetch(new Request(`${HOST.ie}/api/jobs`), e.w.env, { waitUntil: () => { background++; } });
+    assert.equal(res.status, 200, slow);
+    assert.ok((await res.text()).includes(TITLE), slow);
+    assert.equal(background, 1, slow);
+    e.dcs.a[slow] = own;
+  }
+});
+
+/** More jobs, so that every parameter below changes the answer. */
+async function manyJobs() {
+  const e = await edge('ie');
+  const { TAXONOMY } = await workerModule('render/lib.js');
+  const [main, other] = TAXONOMY.sectors;
+  for (let i = 0; i < 36; i++) {
+    const job = seedJob(e.w, { site: 'ie', source: i % 9 ? 'strategies' : 'console', title: `Turbine Technician ${i}`, location: i % 2 ? 'Cork' : 'Galway' });
+    e.w.db.q(`INSERT INTO job_facets (job_id, sectors_json, regions_json, job_type, contract_json, taxonomy_version, set_by, updated_at)
+      VALUES ('${job}', '["${i % 6 ? main.name : other.name}"]', '[]', '${i % 3 ? 'Permanent' : 'Contract'}', '[]', 1, 'import', '2026-11-01T09:00:00Z')`);
+  }
+  seedJob(e.w, { site: 'uk', title: 'Kelp Farmer', location: 'Leeds' });
+  const cursor = async (p) => encodeURIComponent(JSON.parse((await e.get(p)).text).next);
+  const boardAfter = await cursor('/api/jobs?view=board&limit=2'); // the slug of a job
+  return { ...e, jobPage: `/ie/jobs/${boardAfter}/`, after: await cursor('/api/jobs?limit=2'), boardAfter, sector: encodeURIComponent(other.name), sectorPage: `/ie/sectors/${main.slug}/` };
+}
+
+/** Per route: the parameters it reads, each with a value that is accepted. */
+const routesOf = (e) => ({
+  '/api/jobs': { after: e.after, limit: '3' },
+  '/api/jobs?view=board': { after: e.boardAfter, limit: '3', site: 'uk', text: '0' },
+  [e.paths[2]]: {},
+  '/api/home': { site: 'uk' },
+  '/api/stats': { site: 'uk' },
+  '/ie/jobs/': { loc: 'Cork', only: '1', page: '2', q: 'Zebrafish', region: 'Galway', sector: e.sector, type: 'Contract' },
+  [e.sectorPage]: { loc: 'Cork', only: '1', page: '2', q: 'Technician', region: 'Galway', type: 'Contract' },
+  [e.jobPage]: {},
+  '/sitemap-jobs.xml': {},
+});
+const plus = (p, q) => (q ? `${p}${p.includes('?') ? '&' : '?'}${q}` : p);
+
+test('every query parameter a route reads is part of the address of its copy, and no other', async () => {
+  const e = await manyJobs();
+  const own = URLSearchParams.prototype.get;
+  for (const [p, params] of Object.entries(routesOf(e))) {
+    const read = new Set();
+    URLSearchParams.prototype.get = function get(k) { read.add(k); return own.call(this, k); };
+    try { await e.get(plus(p, 'zz=1')); } finally { URLSearchParams.prototype.get = own; }
+    if (p.startsWith('/api/jobs')) read.delete('view'); // picks the route; only view=board is another one
+    if (p === e.sectorPage) read.delete('sector'); // replaced by the sector of the page, see the next test
+    assert.deepEqual([...read].filter((k) => !(k in params)), [], `${p} reads a parameter that is not listed`);
+    for (const [k, v] of Object.entries({ ...params, zz: '1', view: 'x' })) {
+      if (k === 'view' && p.startsWith('/api/jobs')) continue;
+      e.dcs.a.map.clear();
+      const r = await e.get(plus(p, `${k}=${v}`));
+      assert.ok([200, 410].includes(r.status), `${p} ${k}=${v}: ${r.status}`);
+      const [u] = copies(e.dcs.a).map((x) => new URL(new URL(x).searchParams.get('u'), HOST.ie).searchParams);
+      assert.equal(u.has(k), k in params, `${p} ${k}`);
+    }
+  }
+});
+
+test('in an outage a parameter that changes the answer never gets the copy of another request', async () => {
+  const e = await manyJobs();
+  const live = {};
+  for (const [p, params] of Object.entries(routesOf(e))) {
+    live[p] = (await e.get(p)).text;
+    for (const [k, v] of Object.entries(params)) {
+      const q = plus(p, `${k}=${v}`);
+      live[q] = (await e.get(q)).text;
+      assert.notEqual(live[q], live[p], `${q} changes the answer`);
+    }
+  }
+  live['/ie/jobs/?q=Technician&page=2'] = (await e.get('/ie/jobs/?q=Technician&page=2')).text;
+  live[`${e.sectorPage}?sector=${e.sector}`] = live[e.sectorPage];
+  await e.outage(d1Error, { bothEditions: true });
+  for (const [q, text] of Object.entries(live)) {
+    const r = await e.get(q);
+    assert.deepEqual([r.status, r.render], [200, 'stale-copy'], q);
+    assert.equal(r.text, text, q);
+  }
+  assert503(await e.get('/api/jobs?limit=4'), 'a request that was never answered has no copy');
+});
+
+test('an unknown parameter, another order or a repeat shares the copy of the same request', async () => {
+  const e = await manyJobs();
+  e.dcs.a.map.clear();
+  const live = {};
+  for (const p of ['/api/jobs', '/api/jobs?limit=3', '/api/jobs?view=board&limit=3&text=0', e.paths[2], '/api/home', '/api/stats?site=uk', '/ie/jobs/?q=Technician&page=2']) live[p] = (await e.get(p)).text;
+  const n = copies(e.dcs.a).length;
+  assert.equal(n, Object.keys(live).length);
+  const same = {
+    '/api/jobs?utm_source=x': '/api/jobs', '/api/jobs?q=wind&site=uk&view=other': '/api/jobs', '/api/jobs?x=1&limit=3&limit=5': '/api/jobs?limit=3',
+    '/api/jobs?text=0&fbclid=1&limit=3&view=board': '/api/jobs?view=board&limit=3&text=0', [`${e.paths[2]}?limit=3`]: e.paths[2],
+    '/api/home?limit=3': '/api/home', '/api/stats?a=1&site=uk&b=2': '/api/stats?site=uk', '/ie/jobs/?page=2&gclid=z&q=Technician': '/ie/jobs/?q=Technician&page=2',
+  };
+  for (const [q, p] of Object.entries(same)) assert.equal((await e.get(q)).text, live[p], `${q} live`);
+  assert.equal((await e.get(`${e.sectorPage}?sector=${e.sector}`)).text, (await e.get(e.sectorPage)).text, 'a sector page ignores ?sector=');
+  assert.equal(copies(e.dcs.a).length, n + 1, 'no copy of their own');
+  await e.outage(d1Error, { bothEditions: true });
+  for (const [q, p] of Object.entries(same)) {
+    const r = await e.get(`${q}&never=seen`);
+    assert.deepEqual([r.status, r.render], [200, 'stale-copy'], q);
+    assert.equal(r.text, live[p], q);
+  }
+});
+
+test('without a list of parameters the whole query is part of the address', async () => {
+  const { cached } = await workerModule('edge_cache.js');
+  const e = await edge('ie');
+  globalThis.caches = { default: e.dcs.a };
+  for (const q of ['', '?a=1', '?a=2']) {
+    const jobs = [];
+    await cached(new Request(`${HOST.ie}/x/${q}`), { waitUntil: (p) => jobs.push(p) }, { env: e.w.env, site: 'ie', now: e.w.clock.now, lastGood: true }, async () => new Response(q, { headers: PUB }));
+    await Promise.all(jobs);
+  }
+  assert.equal(copies(e.dcs.a).length, 3);
 });
