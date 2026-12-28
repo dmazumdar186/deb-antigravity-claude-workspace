@@ -26,7 +26,7 @@ import { boardJobsRoute, boardRoute, configRoute, employersIndexHtml, homeRoute,
 import { isLivePagePath, landingRoute, slashRedirectPath } from './routes/landing.js';
 import { exportJobs, getJob, listJobs } from './routes/public.js';
 import { corsHeaders, preflight, siteForHost } from './site.js';
-import { liveValues, stampLive } from './live_stamp.js';
+import { liveValues, stampPage } from './live_stamp.js';
 import { clientIp, err, intVar, json, nowIso, sha256Hex, todayUtc, UUID_RE } from './util.js';
 import { boardOrigin, formResultResponse, isBoardHost, wantsHtml } from './formpage.js';
 import { alertsRoute, runAlerts } from './listmail/alerts.js';
@@ -108,14 +108,15 @@ async function employersIndex(request, env, site, now, url, originFetch, ctx) {
     return liveUnavailable();
   }
   if (res.status !== 200 || !/text\/html/i.test(res.headers.get('Content-Type') || '')) return res;
-  const body = stampLive(injectLiveEmployers(await res.text(), section), await stampValues(env, site, now, url, ctx));
+  const body = stampPage(injectLiveEmployers(await res.text(), section), await stampStats(env, site, now, url, ctx), site);
   return markWorkerRender(htmlResponse(request.method === 'HEAD' ? null : body, 200));
 }
-/** The live figures for stampLive, from the same count /api/stats answers (edge-cached like it); null = do not stamp. */
-async function stampValues(env, site, now, url, ctx) {
+/** The live figures for stampPage: the /api/stats answer (edge-cached like it); null = do not stamp. */
+async function stampStats(env, site, now, url, ctx) {
   try {
     const res = await cached(new Request(`${url.origin}/api/stats?site=${site}&stamp=1`), ctx, { env, site, now }, () => statsRoute(env, site, now, new URL(`${url.origin}/api/stats?site=${site}`), {}));
-    return res.status === 200 ? liveValues(await res.clone().json()) : null;
+    const stats = res.status === 200 ? await res.clone().json() : null;
+    return liveValues(stats) ? stats : null;
   } catch (e) {
     console.error('worker: live figures for the static page failed, page served as built', e && e.name ? e.name : 'Error');
     return null;
@@ -139,9 +140,9 @@ async function stampedStatic(request, env, site, now, url, originFetch, ctx) {
     return liveUnavailable();
   }
   if (res.status !== 200 || !/text\/html/i.test(res.headers.get('Content-Type') || '')) return res;
-  const values = await stampValues(env, site, now, url, ctx);
-  if (!values) return res;
-  const body = stampLive(await res.text(), values);
+  const stats = await stampStats(env, site, now, url, ctx);
+  if (!stats) return res;
+  const body = stampPage(await res.text(), stats, site);
   const out = new Response(request.method === 'HEAD' ? null : body, res);
   for (const h of ['ETag', 'Last-Modified', 'Content-Length', 'Content-Encoding']) out.headers.delete(h);
   out.headers.set('Cache-Control', 'public, max-age=60');

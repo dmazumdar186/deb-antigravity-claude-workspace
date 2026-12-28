@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Every job count the site shows equals the number of live jobs, and no board is empty while its jobs exist.
+
+description: H30 / GRE-6 guard. On 28 Dec 2026 a ConservationJobs link listed 0 of 169 roles, and the per-sector
+  figures in pages read without scripts (search engines, AI assistants) were as old as the last build. For one site
+  this reads /api/stats and then, as plain HTML without scripts: the board of every sector, every short or old
+  sector name a link may carry, every sector domain, the home tiles, the Sectors page, the salary guide and the
+  market pages with their Guides index. Read-only GETs, no login, prints no personal data.
+inputs: --site ie|uk|both, --base URL (default: the public www host), --settle SECONDS
+outputs: one line per failed check and a summary; exit 0 all equal, 1 a mismatch, 2 the site could not be read
+A mismatch is measured a second time after --settle seconds (pages are cached for up to 5 minutes, so a job that is
+published in between shows late); only what is still wrong then is reported.
+
+CLI:
+  python3 execution/gtm_client_workflows/greenjobs_redesign/ops/board_counts.py --site both
+"""
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import parse_qs, quote, urlsplit
+
+HOSTS = {"ie": "https://www.greenjobs.ie", "uk": "https://www.greenjobs.co.uk"}
+# names links have carried or people type; each must open a board with roles whenever its sector has any
+SHORT_NAMES = {
+    "conservation": "Ecology, nature recovery & biodiversity",
+    "Conservation, nature recovery & biodiversity": "Ecology, nature recovery & biodiversity",
+    "ecology": "Ecology, nature recovery & biodiversity",
+    "wind": "Wind energy",
+    "solar": "Solar energy",
+    "renewable-energy": "Renewable energy & storage",
+}
+DOMAINS = ("ecologyjobsuk.com", "conservationjobsuk.com", "windjobsuk.com", "waterjobsuk.com", "wastejobsuk.com",
+           "solarjobsuk.com", "renewableenergyjobsuk.com", "environmentaljobsuk.com")
+SETTLE = 330
+UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
+
+
+def http_get(url: str) -> tuple[int, str, str]:
+    """(status, final url, body); status 0 when no answer came after two tries."""
+    for attempt in (0, 1):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=25) as r:
+                return r.status, r.geturl(), r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            return e.code, url, ""
+        except (OSError, ValueError):
+            if attempt:
+                return 0, url, ""
+            time.sleep(2)
+    return 0, url, ""
+
+
+def text_of(markup: str) -> str:
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", markup))).strip()
+
+
+def listed(page: str) -> int | None:
+    """The number of roles a board or market page says it lists."""
+    m = re.search(r"([\d,]+)\s+(?:live\s+)?roles?\b", text_of(page.split("<main", 1)[-1]))
+    return int(m[1].replace(",", "")) if m else None
+
+
+def sector_links(page: str) -> list[tuple[str, int]]:
+    """(sector, number shown) of every tile or row that opens one sector's board."""
+    out = []
+    for m in re.finditer(r'<a\b[^>]*href="([^"]*[?&](?:amp;)?sector=[^"]*)"[^>]*>(.*?)</a>', page, re.S):
+        sector = parse_qs(urlsplit(html.unescape(m[1])).query).get("sector", [""])[0]
+        n = re.search(r"(\d+)\s*(?:roles?\b|$)", text_of(re.sub(r'<b class="num">(\d+)</b>.*', r" \1", m[2], flags=re.S)))
+        if sector and n:
+            out.append((sector, int(n[1])))
+    return out
+
+
+def pay_rows(page: str) -> list[tuple[str, int]]:
+    """(sector, live roles) of the salary guide's "By sector" table."""
+    m = re.search(r'<tbody data-live-rows="sector_pay">(.*?)</tbody>', page, re.S)
+    rows = re.findall(r'<th scope="row">(.*?)</th><td class="num">(\d+)</td>', m[1], re.S) if m else []
+    return [(html.unescape(name), int(n)) for name, n in rows]
+
+
+def guide_counts(page: str) -> dict[str, int]:
+    return {s: int(n) for s, n in re.findall(r'data-live-landing="([^"]+)"[^>]*>\D*(\d+) live', page)}
+
+
+def measure(site: str, base: str, get=http_get, domains=DOMAINS) -> list[tuple[str, bool, str, str]]:
+    """[(check, ok, detail, url)] for one site. Raises RuntimeError when /api/stats cannot be read."""
+    api = f"{base}/api/stats?site={site}"
+    status, _, body = get(api)
+    try:
+        stats = json.loads(body) if status == 200 else None
+        want = {s["name"]: int(s["n"]) for s in stats["sectors"]}
+        total = int(stats["live_jobs"])
+    except (ValueError, TypeError, KeyError) as e:
+        raise RuntimeError(f"/api/stats answered HTTP {status}, not usable ({type(e).__name__})") from e
+    landings = {x["slug"]: int(x["n"]) for x in stats.get("landings") or []}
+    board = f"{base}/{site}/jobs/"
+    urls = {("board", "all jobs"): (board, total)}
+    for name, n in want.items():
+        urls[("board", name)] = (f"{board}?sector={quote(name)}", n)
+    for short, name in SHORT_NAMES.items():
+        urls[("link", short)] = (f"{board}?sector={quote(short)}", want.get(name, 0))
+    for slug, n in landings.items():
+        if n:  # the site takes a market page down (404) while no job fits it
+            urls[("market page", slug)] = (f"{base}/{site}/{slug}/", n)
+    if site == "uk":
+        for d in domains:
+            urls[("domain", d)] = (f"https://{d}/", None)
+    pages = {"home": f"{base}/{site}/", "sectors": f"{base}/{site}/sectors/", "guides": f"{base}/{site}/guides/",
+             "salary guide": f"{base}/{site}/guides/salary-guide/"}
+    with ThreadPoolExecutor(4) as ex:  # gentle on the live site
+        lists = dict(zip(urls, ex.map(lambda v: get(v[0]), urls.values())))
+        static = dict(zip(pages, ex.map(get, pages.values())))
+    out = [("the site has live jobs", total > 0, f"{total} live", api)]
+
+    def add(check, shown, expected, url, code=200):
+        ok = code == 200 and shown is not None and shown == expected
+        out.append((check, ok, f"shows {shown}, live {expected}" + ("" if code == 200 else f", HTTP {code}"), url))
+
+    for (kind, name), (url, n) in urls.items():
+        code, final, page = lists[(kind, name)]
+        if kind == "domain":
+            sector = parse_qs(urlsplit(final).query).get("sector", [""])[0]
+            n = want.get(sector)
+            if not n:  # a sector that is really empty is not a fault; a name the board does not know is
+                out.append((f"{name} opens a known sector", n == 0, f"sector {sector[:60]!r}, live {n}", url))
+                continue
+        add(f"{kind}: {name}", listed(page), n, url, code)
+    for key, read in (("home", sector_links), ("sectors", sector_links), ("salary guide", pay_rows)):
+        code, _, page = static[key]
+        rows = read(page)
+        out.append((f"{key}: sector counts found", code == 200 and bool(rows), f"{len(rows)} counts, HTTP {code}", pages[key]))
+        for name, shown in rows:
+            add(f"{key}: {name}", shown, want.get(name), pages[key], code)
+    shown_guides = guide_counts(static["guides"][2])
+    out.append(("guides: every market page has its count", set(shown_guides) == set(landings) and bool(landings),
+                f"{len(shown_guides)} shown, {len(landings)} known", pages["guides"]))
+    for slug, n in shown_guides.items():
+        add(f"guides: {slug}", n, landings.get(slug), pages["guides"], static["guides"][0])
+    return out
+
+
+def check(site: str, base: str | None = None, get=http_get, settle: float = SETTLE, sleep=time.sleep,
+          domains=DOMAINS) -> list[tuple[str, bool, str, str]]:
+    """measure(), repeated once after the cache time when something differs."""
+    base = (base or HOSTS[site]).rstrip("/")
+    rows = measure(site, base, get, domains)
+    if settle and not all(r[1] for r in rows):
+        sleep(settle)
+        rows = measure(site, base, get, domains)
+    return rows
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    ap.add_argument("--site", choices=("ie", "uk", "both"), default="both")
+    ap.add_argument("--base", help="another origin to read, one site only (e.g. a staging board)")
+    ap.add_argument("--settle", type=float, default=SETTLE)
+    a = ap.parse_args(argv)
+    if a.base and a.site == "both":
+        ap.error("--base needs --site ie or --site uk")
+    rc = 0
+    for site in ("ie", "uk") if a.site == "both" else (a.site,):
+        try:
+            rows = check(site, a.base, settle=a.settle, domains=() if a.base else DOMAINS)
+        except RuntimeError as e:
+            print(f"BLOCKED {site}: {e}")
+            rc = 2
+            continue
+        bad = [r for r in rows if not r[1]]
+        for name, _, detail, url in bad:
+            print(f"FAIL {site} | {name} | {detail} | {url}")
+        print(f"{'FAIL' if bad else 'PASS'} {site}: {len(rows) - len(bad)} of {len(rows)} counts equal the live jobs")
+        rc = rc or (1 if bad else 0)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

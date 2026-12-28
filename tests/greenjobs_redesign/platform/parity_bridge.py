@@ -14,7 +14,9 @@ outputs: JSON on stdout; scratch pages under .tmp/parity_bridge/ (deleted and re
 
 from __future__ import annotations
 
+import html
 import json
+import re
 import shutil
 import sys
 from datetime import date
@@ -143,9 +145,16 @@ def main() -> int:
         ed_meta = b.EDITIONS[ed]
         stats = b.salary_stats(data["jobs"], ed_meta)
         stats.pop("disclosed")
+        # H30: the pay columns come from the salary guide page itself, so the live table is held to the printed one
+        guide = (OUT / ed / "guides" / "salary-guide" / "index.html").read_text(encoding="utf-8")
+        printed = {
+            html.unescape(m[1]): {"n_disc": int(m[3]), "disc_pct": int(m[4]), "median": html.unescape(m[5])}
+            for m in re.finditer(r'<tr><th scope="row">([^<]+)</th><td class="num">(\d+)</td><td class="num">(\d+)</td><td class="num">(\d+)%</td><td class="num">([^<]+)</td></tr>', guide)
+        }
         sectors = [
             {
                 **s,
+                **(printed[s["name"]] if s["n"] else {"n_disc": 0, "disc_pct": 0, "median": "—"}),
                 "stat": (
                     b.sector_stat(
                         [j for j in data["jobs"] if s["name"] in j["sectors"]],

@@ -3203,13 +3203,15 @@
     "Legacy sector domains (bare and www) follow to their map target; the target lists roles",
     "/api/stats live_jobs vs the paginated /api/jobs?view=board count",
     "/admin/ reaches the Access login; robots.txt, sitemap.xml, sitemap-jobs.xml and the RSS feed parse",
-    "A sample of internal links from the home page answers below 400"
+    "A sample of internal links from the home page answers below 400",
+    "The all-jobs board, every sector board, short sector names in links, the sector domains, the market pages and the counts on the home, sectors, salary guide and guides pages, all vs /api/stats (ops/board_counts.py, read again after the cache time when one differs)"
    ],
    "expected": [
     "Every host and route ends 200",
     "Legacy domains end at the map target with 200, a valid certificate, and at least one role listed",
     "live_jobs equals the /api/jobs count",
-    "Feeds are well-formed XML with at least one entry"
+    "Feeds are well-formed XML with at least one entry",
+    "Every count shown equals the live jobs; no board is empty while its sector has live jobs"
    ]
   },
   {

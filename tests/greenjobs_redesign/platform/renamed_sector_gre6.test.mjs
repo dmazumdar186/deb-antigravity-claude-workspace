@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeWorld } from './helpers.mjs';
 import { TAXONOMY } from '../../../execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/lib.js';
-import { renamedSectorQuery } from '../../../execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/board.js';
+import { sectorQuery } from '../../../execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/board.js';
 
 const OLD = 'conservation, nature recovery & biodiversity';
 const NEW = 'Ecology, nature recovery & biodiversity';
@@ -34,16 +34,17 @@ test('old name 301s to the current one on both boards, then renders 200 (no loop
 });
 
 test('other filters survive; a list is mapped and de-duplicated; an explicit board is kept', () => {
-  const q = (site, o) => new URLSearchParams(renamedSectorQuery(site, new URLSearchParams(o)));
+  const q = (site, o) => new URLSearchParams(sectorQuery(site, new URLSearchParams(o)));
   const a = q('uk', { q: 'bat survey', sector: OLD, loc: 'Wales', page: '2', board: 'ecologyjobs' });
   assert.deepEqual([a.get('q'), a.get('loc'), a.get('page'), a.get('board'), a.get('sector')], ['bat survey', 'Wales', '2', 'ecologyjobs', NEW]);
   assert.equal(q('uk', { sector: `${OLD}|${NEW}|Wind energy` }).get('sector'), `${NEW}|Wind energy`);
 });
 
-test('nothing else redirects: current names, unknown names, object keys, no sector', async () => {
+// Contract changed 28 Dec (H30): 'conservation' used to be left alone here, and that link listed 0 roles.
+test('exact names, an empty value and no value do not redirect', async () => {
   const w = await makeWorld();
-  for (const s of [NEW, 'conservation', 'constructor', '__proto__', '', '|']) {
-    assert.equal(renamedSectorQuery('uk', new URLSearchParams({ sector: s })), '', s);
+  for (const s of [NEW, 'Wind energy|Solar energy', '', '|', ' ']) {
+    assert.equal(sectorQuery('uk', new URLSearchParams({ sector: s })), '', s);
     assert.equal((await get(w, 'uk', `?sector=${encodeURIComponent(s)}`)).status, 200, s);
   }
   assert.equal((await get(w, 'uk', '')).status, 200);

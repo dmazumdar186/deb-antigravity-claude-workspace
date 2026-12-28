@@ -2694,7 +2694,7 @@ def hero_facts(data: dict[str, Any], n_emp: int) -> str:
     if n_sites:
         parts.append(f'<span><b class="num">{n_sites}</b> specialist job sites</span>')
     n_sectors = sum(1 for s in data["sectors"] if s["n"])
-    parts.append(f'<span>Roles across <b class="num">{n_sectors}</b> sectors</span>')
+    parts.append(f'<span>Roles across <b class="num" data-live="n_sectors">{n_sectors}</b> sectors</span>')
     return "".join(parts)
 
 
@@ -3964,7 +3964,7 @@ def build_edition(
     write("guides/index.html", page("guides", 2, "guides", f"Guides — green careers in {ed['name']} | GreenJobs {ed['short']}",
                                     f"Salary guides and market pages built from the live GreenJobs {ed['short']} board.",
                                     {"updated": esc(snapshot_label(data["fetched"])), "n_jobs": str(len(jobs)), "n_disc": guide["n_disc"], "median": guide["median"], "country": esc(ed["name"]),
-                                     "landing_links": "".join(f'<li><a href="../{spec["slug"]}/index.html">{esc(spec["h1"])}</a> <span class="muted">· {len(in_page)} live</span></li>' for spec, in_page in built_landings)},
+                                     "landing_links": "".join(f'<li><a href="../{spec["slug"]}/index.html">{esc(spec["h1"])}</a> <span class="muted" data-live-landing="{spec["slug"]}">· {len(in_page)} live</span></li>' for spec, in_page in built_landings)},
                                     same_path="guides/index.html"))
     # GAP J12/J17: candidate-account, contact and report-a-concern pages (ops/redirects.py points the old URLs here)
     for name, (rel, title, desc, body) in legacy_pages.bodies(ed_key, ed["short"]).items():

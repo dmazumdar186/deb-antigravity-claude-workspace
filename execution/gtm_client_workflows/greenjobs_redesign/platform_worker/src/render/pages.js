@@ -298,12 +298,13 @@ export function listPage({ site, today, all, shown, page, pages, filters, tally,
   let content = render(TEMPLATES.jobs, body);
   // Server rows + pager inside the list container; jobs.js re-renders it from #gj-data once it runs.
   const rows = shown.map((j) => listRow(j, today, ed.currency)).join('') || '<p class="muted">No live roles match these filters.</p>';
-  const qsBase = new URLSearchParams(['q', 'sector', 'loc', 'type'].filter((k) => filters[k]).map((k) => [k, filters[k]]));
+  const qsBase = new URLSearchParams(['q', 'sector', 'loc', 'type', 'only'].filter((k) => filters[k]).map((k) => [k, filters[k]]));
   const link = (p) => { const q = new URLSearchParams(qsBase); if (p > 1) q.set('page', String(p)); const s = q.toString(); return s ? `?${esc(s)}` : '?'; };
   const pager = pages > 1 ? `<nav class="pager" aria-label="Pages">${page > 1 ? `<a rel="prev" href="${link(page - 1)}">Previous</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? `<a rel="next" href="${link(page + 1)}">Next</a>` : ''}</nav>` : '';
   content = content.replace('<div class="list" data-list></div>', `<div class="list" data-list>${rows}</div>${pager}`);
   content = content.replace('<p class="count" data-count aria-live="polite" aria-atomic="true"><b>' + String(all.length) + '</b> roles</p>',
     `<p class="count" data-count aria-live="polite" aria-atomic="true"><b>${filters.total}</b> roles</p>`);
+  if (filters.only) content = content.replace('id="f-only" name="only"', 'id="f-only" name="only" checked');
   if (heading) content = content.replace('<h1>Search live roles</h1>', `<h1>${esc(heading)}</h1>`);
   const ctx = shellCtx(site, {
     page: 'jobs', title: `${heading || `Green jobs across ${ed.name}`} — search ${all.length} live roles | GreenJobs ${ed.short}`,
@@ -412,11 +413,14 @@ const mostCommon = (items, k) => {
 };
 /** The landing spec of `site` named `slug`, or null. */
 export const landingSpec = (site, slug) => (LANDINGS[site] || []).find((s) => s.slug === slug) || null;
+/** Does the board's "Hide ...-only roles" toggle (?only=1) keep this role? */
+export const boardOnly = (site, j) => (LANDING_LOC[site] || []).includes(j.loc_class);
+/** Live roles per landing page: [{ slug, n }]. */
+export const landingCounts = (site, all) => (LANDINGS[site] || []).map((s) => ({ slug: s.slug, n: landingJobs(site, s, all).length }));
 /** build_site.landing_pages() for one spec: the roles the board's "only" toggle keeps (LANDING_LOC), then the sector
  *  (any of) or the region. */
 export function landingJobs(site, spec, all) {
-  const loc = new Set(LANDING_LOC[site] || []);
-  const pool = all.filter((j) => loc.has(j.loc_class));
+  const pool = all.filter((j) => boardOnly(site, j));
   if (spec.kind === 'sector') {
     const want = new Set(spec.sectors);
     return pool.filter((j) => j.sectors.some((s) => want.has(s)));

@@ -4,6 +4,8 @@
 // after load, but the page source, the <title> and the description kept the build-time number. stampLive writes the
 // current figures into the same [data-live] slots and the "<n> live" head texts, exactly as live.js does, so the
 // page leaves the edge already right. Pure string work: a page with no slot comes back unchanged.
+import { edition, esc, qs } from './render/lib.js';
+
 const KEYS = ['n_jobs', 'n_disc', 'disc_pct', 'median'];
 const SAFE = /^[0-9A-Za-z .,%€£/+\-]{1,24}$/; // a figure as the pages print it; anything else is never written
 
@@ -16,6 +18,9 @@ export function liveValues(stats) {
     const t = String(s[k]);
     if (SAFE.test(t)) out[k] = t;
   }
+  const live = (list) => list.filter((x) => x.n > 0 && x.on_map !== false).length;
+  if (Array.isArray(stats.sectors)) out.n_sectors = String(live(stats.sectors));
+  if (Array.isArray(stats.regions)) out.n_regions = String(live(stats.regions));
   return out.n_jobs ? out : null;
 }
 
@@ -34,4 +39,35 @@ export function stampLive(html, values) {
     if (end > 0) out = out.slice(0, end).replace(new RegExp(`(^|[^\\d.,])${baked}(?= live\\b)`, 'g'), `$1${values.n_jobs}`) + out.slice(end);
   }
   return out;
+}
+
+// H30 (28 Dec): the numbers per sector, per salary band and per market page, which a page read without scripts (search
+// engines, AI assistants) still showed as built. Each block is the markup build_site.py writes, from the same stats
+// answer; a block whose data is missing or malformed stays as built.
+const count = (n) => Number.isInteger(n) && n >= 0;
+const cell = (v) => `<td class="num">${esc(v)}</td>`;
+const ROWS = {
+  sectors: (s) => s.sectors.map((x) => `<a class="secrow" data-secrow="${esc(x.name)}" href="../jobs/index.html?sector=${qs(x.name)}"><span><i style="background:${esc(x.color)}"></i>${esc(x.name)}</span><b class="num">${x.n}</b></a>`),
+  bands: (s, sym) => s.bands.map((b) => `<tr><th scope="row">${esc(sym)}${esc(b.l)}</th>${cell(b.n)}</tr>`),
+  sector_pay: (s) => s.sectors.map((x) => `<tr><th scope="row">${esc(x.name)}</th>${cell(x.n)}${cell(x.n_disc)}${cell(`${x.disc_pct}%`)}${cell(x.median)}</tr>`),
+};
+
+/** The whole page: stampLive's slots, then the sector tiles, the row lists and the market-page counts. */
+export function stampPage(html, stats, site) {
+  const values = liveValues(stats);
+  let out = stampLive(html, values);
+  if (!values || typeof out !== 'string' || !out.includes('data-live-')) return out;
+  const all = (Array.isArray(stats.sectors) ? stats.sectors : []).filter((x) => x && typeof x.name === 'string' && count(x.n));
+  const bands = (Array.isArray(stats.salary.bands) ? stats.salary.bands : []).filter((b) => b && count(b.n));
+  const data = { sectors: all.filter((x) => x.n > 0), bands };
+  const has = { sectors: data.sectors.length, bands: bands.length, sector_pay: data.sectors.length && data.sectors.every((x) => count(x.n_disc)) };
+  out = out.replace(/(<(div|tbody)\b[^>]*\bdata-live-rows="([a-z_]+)"[^>]*>)[\s\S]*?(?=<\/\2>)/g,
+    (m, tag, el, key) => (Object.hasOwn(ROWS, key) && has[key] ? tag + ROWS[key](data, edition(site).sym).join('') : m));
+  const tile = new Map(all.map((x) => [esc(x.name), x]));
+  out = out.replace(/(<a\b[^>]*\bdata-live-sector="([^"]*)"[^>]*>(?:(?!<\/a>)[\s\S])*?<p class="n num">)\d+<small>[^<]*(?=<\/small>)/g, (m, before, name) => {
+    const x = tile.get(name);
+    return x ? `${before}${x.n}<small>${x.n === 1 ? 'role' : 'roles'} · ${esc(x.stat || 'no disclosed salaries yet')}` : m;
+  });
+  const landing = new Map((Array.isArray(stats.landings) ? stats.landings : []).filter((x) => x && count(x.n)).map((x) => [x.slug, x.n]));
+  return out.replace(/(<span\b[^>]*\bdata-live-landing="([^"]*)"[^>]*>)[^<]*/g, (m, tag, slug) => (landing.has(slug) ? `${tag}· ${landing.get(slug)} live` : m));
 }

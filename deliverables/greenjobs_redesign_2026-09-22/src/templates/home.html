@@ -37,7 +37,7 @@
 
 <section class="band band--rule" aria-labelledby="h-sectors">
   <div class="wrap">
-    <div class="sec-head"><div><h2 id="h-sectors">Browse by sector</h2><p>{{n_sectors}} sectors with live roles this week. Every vacancy is classified consistently, making it easier to compare roles, sectors and salaries.</p></div><a class="btn btn--ghost" href="sectors/index.html">All sectors<span class="arw" aria-hidden="true">→</span></a></div>
+    <div class="sec-head"><div><h2 id="h-sectors">Browse by sector</h2><p><span data-live="n_sectors">{{n_sectors}}</span> sectors with live roles this week. Every vacancy is classified consistently, making it easier to compare roles, sectors and salaries.</p></div><a class="btn btn--ghost" href="sectors/index.html">All sectors<span class="arw" aria-hidden="true">→</span></a></div>
     <div class="sectors stagger">{{sector_tiles}}</div>
   </div>
 </section>
@@ -49,8 +49,8 @@
     <div class="sec-head"><div><h2 id="h-insight">Salary insight</h2><p>Compare disclosed salaries and identify employers committed to greater pay transparency. Figures come from the <span data-live="n_jobs" data-stat="salary.n_jobs">{{n_jobs}}</span> live listings.</p></div><a class="btn btn--ghost" href="insights/index.html">Salary explorer<span class="arw" aria-hidden="true">→</span></a></div>
     <div class="insight stagger">
       <a class="insight__tile reveal" href="insights/index.html"><span class="insight__n num" data-count="{{n_disc}}" data-live="n_disc" data-stat="salary.n_disc">{{n_disc}}</span><span class="insight__l">of <span data-live="n_jobs" data-stat="salary.n_jobs">{{n_jobs}}</span> roles disclose a salary (<span data-live="disc_pct" data-stat="salary.disc_pct">{{disc_pct}}</span>%)</span><span class="insight__s">Median disclosed salary <span data-live="median" data-stat="salary.median">{{median}}</span></span></a>
-      <a class="insight__tile reveal" href="sectors/index.html"><span class="insight__n num" data-count="{{n_sectors}}">{{n_sectors}}</span><span class="insight__l">sectors with live work</span><span class="insight__s">Median pay by sector in the explorer</span></a>
-      <a class="insight__tile reveal" href="jobs/index.html?view=map"><span class="insight__n num" data-count="{{n_regions}}">{{n_regions}}</span><span class="insight__l">{{units}} with live roles</span><span class="insight__s">Open the map view of the board</span></a>
+      <a class="insight__tile reveal" href="sectors/index.html"><span class="insight__n num" data-count="{{n_sectors}}" data-live="n_sectors">{{n_sectors}}</span><span class="insight__l">sectors with live work</span><span class="insight__s">Median pay by sector in the explorer</span></a>
+      <a class="insight__tile reveal" href="jobs/index.html?view=map"><span class="insight__n num" data-count="{{n_regions}}" data-live="n_regions">{{n_regions}}</span><span class="insight__l">{{units}} with live roles</span><span class="insight__s">Open the map view of the board</span></a>
     </div>
     <p class="note" style="margin-top:14px">A role listed in more than one {{unit}} or sector counts in each; salary figures use the midpoint of any published range.</p>
   </div>

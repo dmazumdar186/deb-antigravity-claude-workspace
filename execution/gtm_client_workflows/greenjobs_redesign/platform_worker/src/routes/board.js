@@ -13,8 +13,8 @@
 // published) and "<source>-<ref>" otherwise (/ie/jobs/gj-<uuid>/).
 
 import { descriptionHtml, redactContacts, stripTags } from '../render/sanitise.js';
-import { TAXONOMY, UNVERIFIED_SOURCE, dashboardKpis, displayLocation, edition, noSalary, regionTerms, salaryStats, sectorColor, sectorStat, splitRegions, tallies } from '../render/lib.js';
-import { datasetFacets, employerPage, employerSlug, employersIndexSection, gonePage, homeEmployersStrip, homeRow, jobPage, listPage, sitemap, slim } from '../render/pages.js';
+import { TAXONOMY, UNVERIFIED_SOURCE, dashboardKpis, displayLocation, edition, noSalary, regionTerms, salaryStats, sectorColor, sectorPay, splitRegions, tallies } from '../render/lib.js';
+import { boardOnly, datasetFacets, employerPage, employerSlug, employersIndexSection, gonePage, homeEmployersStrip, homeRow, jobPage, landingCounts, listPage, sitemap, slim } from '../render/pages.js';
 import { err, json, nowIso, SECURITY_HEADERS, todayUtc } from '../util.js';
 import { boardOrigin } from '../formpage.js';
 import { renderDescription } from '../validate.js';
@@ -121,8 +121,8 @@ export async function liveJobs(env, site, at, origin) {
 }
 
 const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
-/** Server-side filters, mirroring lib.js filterJobs for q / loc / sector / type. */
-export function applyFilters(jobs, f) {
+/** Server-side filters, mirroring lib.js filterJobs for q / loc / sector / type / only. */
+export function applyFilters(jobs, f, site) {
   const words = norm(f.q).split(' ').filter(Boolean);
   const secs = norm(f.sector).split('|').map((x) => x.trim()).filter(Boolean);
   const loc = norm(f.loc);
@@ -134,6 +134,7 @@ export function applyFilters(jobs, f) {
       if (!words.every((w) => hay.includes(w))) return false;
     }
     if (loc && !(norm(j.location).includes(loc) || j.regions.some((r) => regs.includes(norm(r))))) return false;
+    if (f.only && !boardOnly(site, j)) return false;
     if (secs.length && !j.sectors.some((s) => secs.includes(norm(s)))) return false;
     if (typ && norm(j.type) !== typ && !j.contract.includes(typ.replace(/ /g, '-'))) return false;
     return true;
@@ -182,22 +183,43 @@ async function countView(request, env, site, jobId, now, ctx) {
   else await p;
 }
 
-// GRE-6: links the client's sites and emails still carry name a sector the taxonomy has since renamed, so the list showed
-// 0 roles. The old name 301s to the current one, before anything renders, so the server and jobs.js see the same filter.
-const RENAMED_SECTORS = { 'conservation, nature recovery & biodiversity': { to: 'Ecology, nature recovery & biodiversity', board: 'conservationjobs' } };
-/** The query string with every renamed sector replaced ("a|b" lists too), or '' when nothing in it is renamed. */
-export function renamedSectorQuery(site, params) {
-  let hit = null;
-  const parts = (params.get('sector') || '').slice(0, 200).split('|').map((x) => {
-    const r = Object.hasOwn(RENAMED_SECTORS, norm(x)) ? RENAMED_SECTORS[norm(x)] : null;
-    if (r) hit = r;
-    return r ? r.to : x;
-  });
-  if (!hit) return '';
+// GRE-6 / H30: a link may name a sector by its old name ("Conservation, nature recovery & biodiversity"), a short one
+// ("conservation", "waste jobs") or a slug. jobs.js and the server both match the exact taxonomy name only, so such a
+// link listed 0 roles. Every value is resolved here, before anything renders, and 301s to the exact name(s); a value
+// that names no sector is dropped, so an unknown name shows the whole board, never an empty one.
+const MAX_SECTOR_PARAM = 1000; // all 15 names joined are about 450 characters
+const ECOLOGY = 'Ecology, nature recovery & biodiversity';
+const SECTOR_NOISE = new Set(['and', 'job', 'jobs', 'role', 'roles', 'sector', 'sectors']);
+const squash = (v) => norm(v).replace(/[^a-z0-9]+/g, '');
+const nameWords = (v) => norm(v).split(/[^a-z0-9]+/).filter(Boolean);
+/** The taxonomy sector names one value stands for: [] when it names none. */
+export function resolveSector(value) {
+  const names = TAXONOMY.sectors.map((s) => s.name);
+  const exact = names.find((n) => norm(n) === norm(value));
+  if (exact) return [exact];
+  const words = nameWords(value).map((w) => w.replace(/^(.{3,})jobs?$/, '$1')).filter((w) => w.length > 2 && !SECTOR_NOISE.has(w));
+  if (!words.length) return [];
+  if (words.some((w) => w.startsWith('conservation'))) return [ECOLOGY]; // the ConservationJobs board's sector
+  if (words.length === 1 && words[0] === 'hse') return ['Health, safety & environment'];
+  const hit = (n, w) => nameWords(n).some((x) => x.startsWith(w) || (w.length > 3 && w.endsWith('s') && x.startsWith(w.slice(0, -1))));
+  const byWord = names.filter((n) => words.every((w) => hit(n, w)));
+  const joined = words.join('');
+  return byWord.length || joined.length < 6 ? byWord : names.filter((n) => squash(n).startsWith(joined)); // "renewableenergy"
+}
+/** The query string with every sector value resolved ("a|b" lists too), or '' when it is already exact. */
+export function sectorQuery(site, params) {
+  const raw = params.get('sector') || '';
+  const parts = raw.slice(0, MAX_SECTOR_PARAM).split('|').filter((x) => norm(x));
+  if (!parts.length) return '';
+  const to = [...new Set(parts.flatMap(resolveSector))].join('|');
+  if (to === raw) return '';
   const out = new URLSearchParams(params);
-  out.set('sector', [...new Set(parts)].join('|'));
-  if (site === 'uk' && parts.length === 1 && !out.has('board')) out.set('board', hit.board); // keeps that board's logo
-  return `?${out}`;
+  if (to) out.set('sector', to);
+  else out.delete('sector');
+  // keeps that board's logo
+  if (site === 'uk' && parts.length === 1 && to === ECOLOGY && /conservation/i.test(parts[0]) && !out.has('board')) out.set('board', 'conservationjobs');
+  const qs = out.toString();
+  return qs ? `?${qs}` : '?';
 }
 
 /** Returns a Response for a board path, or null when the path is not a board page. `ctx` (optional): the Worker's
@@ -218,8 +240,8 @@ export async function boardRoute(request, env, hostSite, now, ctx = null) {
     const other = String(env[`CANONICAL_ORIGIN_${site.toUpperCase()}`] || '');
     return /^https:\/\//.test(other) ? redirect(`${other.replace(/\/+$/, '')}${path}${url.search}`) : null;
   }
-  const renamed = kind === 'jobs' && !slug ? renamedSectorQuery(site, url.searchParams) : '';
-  if (renamed) return redirect(`${path}${renamed}`);
+  const renamed = kind === 'jobs' && !slug ? sectorQuery(site, url.searchParams) : '';
+  if (renamed) return redirect(renamed === '?' ? path : `${path}${renamed}`);
   const today = todayUtc(now);
   const origin = canonicalOrigin(env, site, url);
   const indexable = env.ROBOTS_INDEX === '1';
@@ -242,7 +264,7 @@ export async function boardRoute(request, env, hostSite, now, ctx = null) {
   if (kind === 'employers') return employerRoute(env, site, slug, jobs, { today, origin, indexable, reqHost: url.hostname, edOrigins: edOrigins(env) });
 
   const q = url.searchParams;
-  const filters = { q: (q.get('q') || '').slice(0, 200), sector: (q.get('sector') || '').slice(0, 200), loc: (q.get('loc') || q.get('region') || '').slice(0, 120), type: (q.get('type') || '').slice(0, 60) };
+  const filters = { q: (q.get('q') || '').slice(0, 200), sector: (q.get('sector') || '').slice(0, MAX_SECTOR_PARAM), loc: (q.get('loc') || q.get('region') || '').slice(0, 120), type: (q.get('type') || '').slice(0, 60), only: q.get('only') === '1' ? '1' : '' };
   let heading = '';
   let samePath = 'jobs/index.html';
   if (kind === 'sectors') {
@@ -252,7 +274,7 @@ export async function boardRoute(request, env, hostSite, now, ctx = null) {
     heading = `${sec.name} jobs`;
     samePath = `sectors/${slug}/index.html`;
   }
-  const matched = applyFilters(jobs, filters);
+  const matched = applyFilters(jobs, filters, site);
   const pages = Math.max(1, Math.ceil(matched.length / PAGE_SIZE));
   const pageNo = Math.min(pages, Math.max(1, Number.parseInt(q.get('page') || '1', 10) || 1));
   const shown = matched.slice((pageNo - 1) * PAGE_SIZE, pageNo * PAGE_SIZE);
@@ -456,10 +478,11 @@ export async function statsRoute(env, hostSite, now, url, cors) {
   const ed = edition(site);
   const t = tallies(jobs, site);
   const salary = salaryStats(jobs, ed);
-  const sectors = t.sectors.map((s) => ({ ...s, stat: s.n ? sectorStat(jobs.filter((j) => j.sectors.includes(s.name)), ed.sym) : '' }));
+  const sectors = t.sectors.map((s) => ({ ...s, ...sectorPay(jobs.filter((j) => j.sectors.includes(s.name)), ed) }));
   return json({
     // live_jobs: the count the paginated /api/jobs list returns (same live filter); the release smoke compares them
     site, asof: today, taxonomy_version: TAXONOMY.version, live_jobs: jobs.length, salary, sectors, regions: t.regions,
+    landings: landingCounts(site, jobs), // roles per landing page, for the Guides index (live_stamp.js)
     kpis: dashboardKpis(jobs, t.sectors, t.regions, site, today),
     // live_ids: every live job's public slug, so the static home "Latest roles" block can drop a row staff closed
     // after the last build (live.js dropNotLive; P0 9 Dec)

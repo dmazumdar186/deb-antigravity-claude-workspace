@@ -211,6 +211,11 @@ export function sectorStat(inSector, sym) {
   if (disclosed === 0) return 'no disclosed salaries yet';
   return `${disclosed} disclosed ${disclosed === 1 ? 'salary' : 'salaries'}`;
 }
+/** One sector's pay figures, as sector_tiles() and the salary guide's "By sector" table print them. */
+export function sectorPay(inSector, ed) {
+  const s = salaryStats(inSector, ed);
+  return { stat: inSector.length ? sectorStat(inSector, ed.sym) : '', n_disc: s.n_disc, disc_pct: s.disc_pct, median: s.n_disc >= 3 ? s.median : '—' };
+}
 
 // ---- dates (date_long, ago, days_until, closing_within, new_this_week, sparkline_weeks)
 const dayNum = (iso) => {
