@@ -137,7 +137,7 @@ const isShared = (res) => [200, 410].includes(res.status) && !res.headers.has('S
 
 async function readLastGood(cache, url, v) {
   try {
-    const hit = await cache.match(lastGoodKey(url, v));
+    const hit = await within(cache.match(lastGoodKey(url, v)), CACHE_WAIT_MS, 'last good copy');
     if (!hit) return null;
     const out = new Response(hit.body, hit);
     for (const h of ['Age', 'CF-Cache-Status', 'Expires']) out.headers.delete(h);
