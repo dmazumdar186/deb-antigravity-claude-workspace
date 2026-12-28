@@ -2046,7 +2046,7 @@ class Release:
             build_id = f"{build_tag}-{site}"
             rel = _rel(out_dir)
             self.run(
-                f"build board {site} (both editions, canonical {self.ec['board_urls'][site]})",
+                f"build board {site} (both editions, canonical {self.served_origin(site)})",
                 [
                     "python3",
                     build,
@@ -2055,15 +2055,24 @@ class Release:
                     "--out",
                     rel,
                     "--site-base",
-                    self.ec["board_urls"][site].rstrip("/") + "/",
+                    # F28: the address that answers (production: www), not the bare domain that only redirects to it
+                    self.served_origin(site).rstrip("/") + "/",
                     "--board-site",
                     site,
                     # eye r3 R3-6: the IE/UK switch goes to the other edition's board in THIS environment
-                    *[a for ed, u in sorted(self.ec["board_urls"].items()) for a in ("--edition-origin", f"{ed}={u.rstrip('/')}")],
+                    *[
+                        a
+                        for ed in sorted(self.ec["board_urls"])
+                        for a in ("--edition-origin", f"{ed}={self.served_origin(ed)}")
+                    ],
                     *(["--robots-index"] if self.ec.get("robots_index") else []),
                     *(["--live-api"] if self.ec.get("live_api") else []),
                     # staging: the Worker is on its own origin (workers.dev); production: same host, no flag
-                    *(["--api-base", self.ec["api_base"][site]] if (self.ec.get("api_base") or {}).get(site) else []),
+                    *(
+                        ["--api-base", self.ec["api_base"][site]]
+                        if (self.ec.get("api_base") or {}).get(site)
+                        else []
+                    ),
                     # GA4 only in production builds; staging stays analytics-free
                     "--analytics",
                     "production" if self.ec.get("analytics") == "production" else "off",
