@@ -261,8 +261,9 @@ test('H32: the job boards failing in this Worker is down and alerts on the secon
 
 test('H32: a healthy page stored in the edge cache does not hide failing job boards', async () => {
   const r = await ownBoards({ targets: BOARDS, breakJobs: true, stored: '<html><body>25 jobs</body></html>' });
-  assert.deepEqual(r.first.down, ['https://www.greenjobs.ie/ie/jobs/', 'https://www.greenjobs.co.uk/uk/jobs/']);
-  assert.equal(r.second.alerted, 2);
+  // The two home pages answer 200 with their as-built copy when the jobs cannot be read: H28 counts that as down too.
+  assert.deepEqual(r.first.down, ['https://www.greenjobs.ie/ie/', 'https://www.greenjobs.ie/ie/jobs/', 'https://www.greenjobs.co.uk/uk/', 'https://www.greenjobs.co.uk/uk/jobs/']);
+  assert.equal(r.second.alerted, 4);
 });
 
 test('H32: the static site failing is down too; a host that is not a board is fetched as before', async () => {
