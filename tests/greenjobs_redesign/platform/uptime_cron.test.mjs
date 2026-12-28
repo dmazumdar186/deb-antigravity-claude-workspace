@@ -204,7 +204,7 @@ test('G79: when the uptime.slow row cannot be read or written, the first failed 
 });
 
 // H32: the check must go through this Worker's own handler, because fetch() of the own zone skips the Worker.
-async function ownBoards({ originStatus = 200, breakJobs = false, targets }) {
+async function ownBoards({ originStatus = 200, breakJobs = false, targets, stored }) {
   const { createHandler } = await workerModule('index.js');
   const sent = [];
   const origin = [];
@@ -225,6 +225,8 @@ async function ownBoards({ originStatus = 200, breakJobs = false, targets }) {
   const real = globalThis.fetch;
   const outside = [];
   globalThis.fetch = async (u) => (outside.push(String(u)), new Response('', { status: 200 }));
+  const realCaches = globalThis.caches;
+  if (stored) globalThis.caches = { default: { match: async () => new Response(stored, { status: 200 }), put: async () => {}, delete: async () => false } };
   const run = async (when) => {
     now = when;
     return (await handler.scheduled({}, env, { waitUntil() {} })).uptime;
@@ -233,6 +235,7 @@ async function ownBoards({ originStatus = 200, breakJobs = false, targets }) {
     return { first: await run(TICK), second: await run(new Date(TICK.getTime() + 600000)), sent, origin, outside, env };
   } finally {
     globalThis.fetch = real;
+    if (realCaches === undefined) delete globalThis.caches; else globalThis.caches = realCaches;
   }
 }
 const BOARDS = 'https://www.greenjobs.ie/ie/,https://www.greenjobs.ie/ie/jobs/,https://www.greenjobs.co.uk/uk/,https://www.greenjobs.co.uk/uk/jobs/';
@@ -254,6 +257,12 @@ test('H32: the job boards failing in this Worker is down and alerts on the secon
   assert.equal(r.first.alerted, 0);
   assert.equal(r.second.alerted, r.second.down.length);
   assert.equal(r.sent.length, r.second.alerted);
+});
+
+test('H32: a healthy page stored in the edge cache does not hide failing job boards', async () => {
+  const r = await ownBoards({ targets: BOARDS, breakJobs: true, stored: '<html><body>25 jobs</body></html>' });
+  assert.deepEqual(r.first.down, ['https://www.greenjobs.ie/ie/jobs/', 'https://www.greenjobs.co.uk/uk/jobs/']);
+  assert.equal(r.second.alerted, 2);
 });
 
 test('H32: the static site failing is down too; a host that is not a board is fetched as before', async () => {

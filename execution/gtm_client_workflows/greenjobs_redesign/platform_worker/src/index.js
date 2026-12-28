@@ -518,7 +518,9 @@ export function createHandler(deps = {}) {
     if (!siteForHost(env, new URL(target).hostname)) return fetch(target, init);
     const { signal, ...rest } = init;
     const late = new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
-    const res = await Promise.race([worker.fetch(new Request(target, rest), env, ctx), late]);
+    // An Origin header keeps the request out of the edge cache (edge_cache.js), so a stored copy cannot hide a fault.
+    const headers = { ...rest.headers, Origin: new URL(target).origin };
+    const res = await Promise.race([worker.fetch(new Request(target, { ...rest, headers }), env, ctx), late]);
     if (res.body) await res.body.cancel();
     return res;
   };
