@@ -99,19 +99,25 @@ def test_every_home_and_dashboard_figure_is_marked(built):
             "salary.disc_pct",
             "salary.median",
         }, hk
-        # every data-live slot on the home page carries its stats path too
-        assert (
-            len(re.findall(r'data-live="[a-z_]+"', home))
-            == len(MARK.findall(home))
-            == 10
-        )
+        # every data-live slot on the home page carries its stats path too, except the two counts that are the
+        # length of a /api/stats list (H30, stamped by live_stamp.js): they have no single path to name
+        slots = re.findall(r'<[a-z][^>]*\sdata-live="[a-z_]+"[^>]*>', home)
+        unmarked = [
+            re.search(r'data-live="([a-z_]+)"', t).group(1)
+            for t in slots
+            if "data-stat=" not in t
+        ]
+        assert sorted(unmarked) == ["n_regions", "n_sectors", "n_sectors"], unmarked
+        assert len(slots) - len(unmarked) == len(MARK.findall(home)) == 10
         # the jobs page: the intro "N green roles" and the quick-match "N live roles are indexed" (+ the footer)
         jobs = (plain / ed / "jobs" / "index.html").read_text(encoding="utf-8")
         assert [k for k, _ in MARK.findall(jobs)] == ["salary.n_jobs"] * 3
-        # every data-live figure on any page carries its stats path (one source: the overlay writes them all)
+        # every data-live figure on any page carries its stats path (one source: the overlay writes them all);
+        # only the two list-length counts above may go without one
         for f in (plain / ed).rglob("*.html"):
             raw = f.read_text(encoding="utf-8")
-            assert len(re.findall(r'data-live="[a-z_]+"', raw)) <= len(MARK.findall(raw)), f
+            named = [k for k in re.findall(r'data-live="([a-z_]+)"', raw) if k not in ("n_sectors", "n_regions")]
+            assert len(named) <= len(MARK.findall(raw)), f
 
 
 def test_stats_json_build_prints_the_api_figures_and_smoke_agrees(built):

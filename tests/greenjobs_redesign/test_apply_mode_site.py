@@ -44,7 +44,9 @@ def page(j: dict) -> str:
 
 
 def apply_links(html: str) -> list[str]:
-    return re.findall(r"<a [^>]*data-apply[^>]*>[^<]*", html)
+    return re.findall(
+        r'<a [^>]*data-apply[^>]*>(?:<span class="tag__t">)?[^<]*', html
+    )  # the label may sit in the ellipsis span (F18)
 
 
 def test_apply_of_modes_and_unsafe_urls():

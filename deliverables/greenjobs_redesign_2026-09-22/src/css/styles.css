@@ -171,7 +171,7 @@ p{text-wrap:pretty}
 .edsw a{font-family:Nunito,sans-serif;font-weight:600;font-size:.85rem;letter-spacing:.02em;padding:6px 11px;border-radius:999px;text-decoration:none;color:var(--fg-2);min-height:40px;display:inline-flex;align-items:center}
 .hdr--dark .edsw a{color:var(--dark-fg-2)}
 .edsw a[aria-current="true"]{background:var(--fg);color:var(--bg)}
-.hdr--dark .edsw a[aria-current="true"]{background:var(--honey);color:var(--dark-1)}
+.hdr--dark .edsw a[aria-current="true"],.ftr .edsw a[aria-current="true"]{background:var(--honey);color:var(--dark-1)}
 .icobtn{width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;color:inherit}
 .icobtn:hover{background:var(--bg-2)}
 .hdr--dark .icobtn:hover{background:var(--dark-3)}
@@ -438,7 +438,6 @@ textarea.in{min-height:120px;resize:vertical}.in[type=number]{-moz-appearance:te
 .ftr .bcorp{height:72px;width:auto;filter:invert(1) brightness(1.1);opacity:.9}
 .ftr .edsw{border-color:var(--dark-4);background:var(--dark-2)}
 .ftr .edsw a{color:var(--dark-fg-2);padding:6px 11px;min-height:40px}
-.ftr .edsw a[aria-current="true"]{background:var(--honey);color:var(--dark-1)}
 
 /* 10. JOBS BOARD */
 .pagehead{padding-block:clamp(36px,5vw,72px) clamp(20px,3vw,36px)}
@@ -581,7 +580,7 @@ p.muted[style*="font-size:.78rem"],p.muted[style*="font-size:.8rem"]{font-size:v
 .job__apply-form .btn{width:100%;min-height:48px}
 .job__apply-form .field__err{margin:0}
 .job__apply-form .note{margin:0}
-@media (max-width:700px){.crumbs a,.mailcopy__gmail{display:inline-flex;align-items:center;min-height:44px}.ftr a,.edsw a,.ftr .edsw a{min-height:44px;min-width:44px;justify-content:center}.sits .sits__table summary{min-height:44px}}
+@media (max-width:700px){.crumbs a,.mapband p a,.mailcopy__gmail{display:inline-flex;align-items:center;min-height:44px}.ftr a,.edsw a,.ftr .edsw a{min-height:44px;min-width:44px;justify-content:center}.sits .sits__table summary{min-height:44px}}
 .crumbs a:hover{text-decoration:underline}
 .similar{padding-block:clamp(40px,6vw,80px)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--ink);color:var(--white);padding:12px 18px;border-radius:999px;font-size:.9rem;opacity:0;transition:opacity .3s,transform .3s var(--ease);z-index:var(--z-toast);pointer-events:none}

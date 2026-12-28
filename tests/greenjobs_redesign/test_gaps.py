@@ -242,7 +242,7 @@ def test_landing_zero_role_guard(tmp_root: Path):
     site_map = (out / "sitemap.xml").read_text(encoding="utf-8")
     check("ie/ecology-jobs-ireland/index.html" in site_map and "renewable-energy-jobs-ireland" not in site_map and "sustainability-jobs-uk" not in site_map, "build: the sitemap lists only the landing pages that were built")
     guides = (out / "ie" / "guides" / "index.html").read_text(encoding="utf-8")
-    check("Ecology jobs in Ireland</a> <span class=\"muted\">· 1 live</span>" in guides and "Renewable energy jobs" not in guides, "build: the guides hub links only built landing pages with their live counts")
+    check("Ecology jobs in Ireland</a> <span class=\"muted\" data-live-landing=\"ecology-jobs-ireland\">· 1 live</span>" in guides and "Renewable energy jobs" not in guides, "build: the guides hub links only built landing pages with their live counts")
     head = (out / "ie" / "environmental-jobs-dublin" / "index.html").read_text(encoding="utf-8").split("</head>")[0]
     check('rel="canonical" href="https://greenjobs-redesign.pages.dev/ie/environmental-jobs-dublin/index.html"' in head and 'rel="alternate"' not in head, "build: a landing page built on one edition only has a canonical and no hreflang pair")
 
