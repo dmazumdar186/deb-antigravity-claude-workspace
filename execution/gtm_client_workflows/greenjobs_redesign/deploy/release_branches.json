@@ -63,7 +63,8 @@
     ],
     "release/2026-12-28-live-counts": [
       "b3d5ee0e9166259f77442586d045c0346f16aa38", "8612eb9ce76e6d18d5085334c50676b9ed780ed3",
-      "38fdc0607f0a1764aefacaa62d6da703ced7950e", "fa3c6c45be0c8d83c2d2abc08b8ae214e03d5b59", "af41026e2adb10882c996bbc20ba9d2cdfd42fd6"
+      "38fdc0607f0a1764aefacaa62d6da703ced7950e", "fa3c6c45be0c8d83c2d2abc08b8ae214e03d5b59", "af41026e2adb10882c996bbc20ba9d2cdfd42fd6",
+      "c94f558f01efc2ad05e337dafeabaf9394578633"
     ]
   }
 }
