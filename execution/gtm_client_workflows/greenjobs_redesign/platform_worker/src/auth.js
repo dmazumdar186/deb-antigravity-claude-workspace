@@ -9,6 +9,7 @@
 // The JWKS fetcher is injectable so tests sign tokens with a locally generated key pair.
 
 import { csvList } from './util.js';
+import { signedOutSince } from './staff_signout.js';
 import { askTwice } from './within.js';
 
 const LEEWAY_S = 60;
@@ -142,6 +143,12 @@ export async function authenticateAccess(request, env, deps, { allowService = fa
   }
   const allow = csvList(env.STAFF_EMAILS).map((e) => e.toLowerCase());
   if (!allow.includes(r.email)) return { ok: false, status: 403, code: 'forbidden' };
+  // A session its owner signed out of is over, whatever expiry the token carries; D1 not answering refuses (H31).
+  try {
+    if (await signedOutSince(env, r.email, r.claims.iat)) return { ok: false, status: 401, code: 'signed_out' };
+  } catch {
+    return { ok: false, status: 503, code: 'auth_unavailable' };
+  }
   return { ok: true, email: r.email, kind: 'staff', actor: r.email };
 }
 

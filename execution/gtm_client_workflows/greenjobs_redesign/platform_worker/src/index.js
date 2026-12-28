@@ -9,6 +9,7 @@ import { staffEntitlementsJs, staffListEntitlements, staffPutEntitlements, tools
 import { authenticateAccess, createJwksCache, defaultJwksFetcher } from './auth.js';
 import { createMailer } from './mail.js';
 import { runUptime } from './uptime.js';
+import { SIGN_OUT_PATH, signedOutPage, staffSignOut, withSignOut } from './staff_signout.js';
 import { runOpsChecks } from './opscheck.js';
 import { guardReads } from './within.js';
 import { cached, purgeAfterWrite } from './edge_cache.js';
@@ -275,8 +276,9 @@ export function createHandler(deps = {}) {
     });
     if (!allowed) return err('rate_limited', 429, { 'Retry-After': '60' });
     const auth = await authenticateAccess(request, env, { getKey, nowMs: now.getTime() }, { allowService: serviceAllowed(request.method, path) });
-    if (!auth.ok) return err(auth.code, auth.status);
     const method = request.method;
+    if (auth.code === 'signed_out' && method === 'GET' && path.startsWith('/admin')) return signedOutPage();
+    if (!auth.ok) return err(auth.code, auth.status);
     const ctx = { env, site, now, request, actor: auth.email };
 
     if (method === 'GET') {
@@ -316,6 +318,14 @@ export function createHandler(deps = {}) {
       return err('not_found', 404);
     }
     if (method !== 'POST' && method !== 'PUT') return err('method_not_allowed', 405);
+
+    // The Sign out button is a plain form, so it works without scripts. The console sends no referrer, which makes the
+    // browser post forms with `Origin: null`; Sec-Fetch-Site is set by the browser itself and a page cannot forge it.
+    if (method === 'POST' && path === SIGN_OUT_PATH) {
+      if (auth.kind !== 'staff') return err('forbidden', 403);
+      if (request.headers.get('Origin') !== new URL(request.url).origin && request.headers.get('Sec-Fetch-Site') !== 'same-origin') return err('csrf', 403);
+      return staffSignOut(ctx);
+    }
 
     // CSRF: same-origin Origin header and a JSON body are both required on every write.
     if (request.headers.get('Origin') !== new URL(request.url).origin) return err('csrf', 403);
@@ -410,7 +420,8 @@ export function createHandler(deps = {}) {
       return purgeAfterWrite(request, env, ctx, await employerRoute({ request, env, site, path, now, getKey, rate }));
     }
     if (path === '/admin' || path.startsWith('/admin/') || path.startsWith('/api/admin/')) {
-      return purgeAfterWrite(request, env, ctx, await admin(request, env, site, path, now));
+      const res = await admin(request, env, site, path, now);
+      return purgeAfterWrite(request, env, ctx, request.method === 'GET' ? await withSignOut(res) : res);
     }
     if (method === 'OPTIONS' && PUBLIC_PREFLIGHT.test(path)) return preflight(request, env);
     // Eye r3 R3-2: an HTML page on a host that is not the edition's board host (staging: *.workers.dev, where the
