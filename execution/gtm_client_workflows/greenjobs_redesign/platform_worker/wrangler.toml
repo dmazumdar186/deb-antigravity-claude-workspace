@@ -152,6 +152,9 @@ workers_dev = true
 # proxy, which answers it from the static files. NEVER on [env.production]: there the request must go to the origin.
 compatibility_flags = ["global_fetch_strictly_public"]
 
+[env.staging.triggers]
+crons = ["* * * * *"]   # = production cadence (parity, C2); DRY_RUN=1 so ticks record dry_run only
+
 [env.staging.vars]
 DRY_RUN = "1"              # pinned: staging never sends mail (check-config enforces)
 LIVE_CONFIRM = ""
@@ -228,6 +231,10 @@ ALLOWED_ORIGINS = "https://greenjobs-stg-ie.pages.dev,https://greenjobs-stg-uk.p
 
 [env.staging.version_metadata]
 binding = "CF_VERSION_METADATA"   # /api/health reports the Worker version id
+
+[env.staging.observability]   # = production (parity, C2)
+enabled = true
+head_sampling_rate = 1
 
 [[env.staging.d1_databases]]
 binding = "DB"
@@ -343,6 +350,10 @@ ALLOWED_ORIGINS = "https://greenjobs-stg-ie.pages.dev,https://greenjobs-stg-uk.p
 [env.staging-uk.version_metadata]
 binding = "CF_VERSION_METADATA"
 
+[env.staging-uk.observability]   # = production (parity, C2)
+enabled = true
+head_sampling_rate = 1
+
 [[env.staging-uk.d1_databases]]
 binding = "DB"
 database_name = "greenjobs-staging"
@@ -455,6 +466,10 @@ ALLOWED_ORIGINS = "https://greenjobs-gj-stg-ie.pages.dev,https://greenjobs-gj-st
 
 [env.staging-gj.version_metadata]
 binding = "CF_VERSION_METADATA"   # /api/health reports the Worker version id
+
+[env.staging-gj.observability]   # = production (parity, C2)
+enabled = true
+head_sampling_rate = 1
 
 [[env.staging-gj.d1_databases]]
 binding = "DB"
@@ -572,6 +587,10 @@ ALLOWED_ORIGINS = "https://greenjobs-gj-stg-ie.pages.dev,https://greenjobs-gj-st
 
 [env.staging-gj-uk.version_metadata]
 binding = "CF_VERSION_METADATA"
+
+[env.staging-gj-uk.observability]   # = production (parity, C2)
+enabled = true
+head_sampling_rate = 1
 
 [[env.staging-gj-uk.d1_databases]]
 binding = "DB"
