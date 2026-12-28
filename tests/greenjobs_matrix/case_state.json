@@ -1,0 +1,1096 @@
+{
+ "_doc": "Real state of every case in cases.json. Edit this file, then run execution/gtm_client_workflows/greenjobs_redesign/matrix_state.py --write to regenerate the table in deliverables/greenjobs_migration_2026-11-06/qa/TEST_MATRIX_STATE.md. States are defined in matrix_state.py.",
+ "as_of": "2026-12-28",
+ "cases": {
+  "J1-SIGNIN-001": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/staff_idp.test.mjs",
+     "title": "positive: listed address gets one code; right code -> id_token with that email, aud, iss, nonce, short expiry"
+    }
+   ],
+   "note": ""
+  },
+  "J1-SIGNIN-002": {
+   "state": "HAND_RUN",
+   "run": "by hand on staging and live, both boards, 4 and 6 Dec (STATUS_QUALITY_2026-12-04.md, evidence_answers_2026-12-06)",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/staff_idp.test.mjs",
+     "title": "positive: listed address gets one code; right code -> id_token with that email, aud, iss, nonce, short expiry"
+    }
+   ],
+   "note": ""
+  },
+  "J1-SIGNIN-003": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/staff_idp.test.mjs",
+     "title": "positive: listed address gets one code; right code -> id_token with that email, aud, iss, nonce, short expiry"
+    }
+   ],
+   "note": ""
+  },
+  "J1-SIGNIN-004": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/staff_idp.test.mjs",
+     "title": "positive: listed address gets one code; right code -> id_token with that email, aud, iss, nonce, short expiry"
+    }
+   ],
+   "note": ""
+  },
+  "J1-SIGNIN-005": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/staff_idp.test.mjs",
+     "title": "positive: listed address gets one code; right code -> id_token with that email, aud, iss, nonce, short expiry"
+    }
+   ],
+   "note": ""
+  },
+  "J1-SIGNIN-006": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/routes.test.mjs",
+     "title": "GAP 2: the apex 301s to the www twin, same path and query; writes get 308; www renders"
+    }
+   ],
+   "note": "The apex redirect is tested; a sign-in started from the apex host was never run."
+  },
+  "J1-SIGNIN-007": {
+   "state": "FAILED",
+   "run": "fault on record in qa/MASTER_OPEN_ITEMS.md (header, release of 22 Dec)",
+   "tests": [],
+   "note": "After staff sign-out the old session is still accepted; planned as its own release. No run of the sign-out step itself is on record: the staging FAIL of 18 Dec only marks a missing staff session."
+  },
+  "J1-SIGNIN-008": {
+   "state": "HAND_RUN",
+   "run": "by hand on staging and live, both boards, 4 Dec (evidence/staff_signin)",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/staff_idp.test.mjs",
+     "title": "unlisted address: the same page and status, nothing sent, the address not stored, and no code can ever verify"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/auth.test.mjs",
+     "title": "end to end: missing header 401, valid but not on allow-list 403, staff 200"
+    }
+   ],
+   "note": ""
+  },
+  "J1-SIGNIN-009": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/staff_idp.test.mjs",
+     "title": "expired code (10 min) and expired auth code (2 min) are refused"
+    }
+   ],
+   "note": ""
+  },
+  "J1-SIGNIN-010": {
+   "state": "HAND_RUN",
+   "run": "by hand on staging and live, both boards, 4 Dec (evidence/staff_signin)",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/staff_idp.test.mjs",
+     "title": "reuse: a code verifies once; an auth code redeems once"
+    }
+   ],
+   "note": ""
+  },
+  "J1-SIGNIN-011": {
+   "state": "NIGHTLY_LIVE",
+   "run": "nightly run 52095052847, 27 Dec, both boards",
+   "tests": [],
+   "note": ""
+  },
+  "J1-SIGNIN-012": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/auth.test.mjs",
+     "title": "end to end: missing header 401, valid but not on allow-list 403, staff 200"
+    }
+   ],
+   "note": "The staging FAIL of 18 Dec only marks a missing human staff session."
+  },
+  "J1-SIGNIN-013": {
+   "state": "NIGHTLY_OFFLINE",
+   "run": "local run PASS, 28 Dec; first nightly run after merge",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/staff_idp.test.mjs",
+     "title": "staff list pin: production, staging-gj and staging-gj-uk STAFF_EMAILS are exactly the six"
+    }
+   ],
+   "note": ""
+  },
+  "J1-POST-001": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/e2e_board.test.mjs",
+     "title": "E2E: console post -> live job page, list, sector view, sitemap, stats -> edit -> close 410 -> reopen"
+    }
+   ],
+   "note": ""
+  },
+  "J1-POST-002": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [],
+   "note": ""
+  },
+  "J1-POST-003": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/console_copy_job.test.mjs",
+     "title": "Copy fills the job content as a NEW job: no id/version, Live, closing empty+required, both sites for a twin"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/e2e_board.test.mjs",
+     "title": "E2E: console post -> live job page, list, sector view, sitemap, stats -> edit -> close 410 -> reopen"
+    }
+   ],
+   "note": "BLOCKED on staging 18 Dec (needs a staff session)."
+  },
+  "J1-POST-004": {
+   "state": "HAND_RUN",
+   "run": "by hand, 4 Dec (STATUS_QUALITY_2026-12-04.md); staging run 50313859244 passed the close half",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/e2e_board.test.mjs",
+     "title": "E2E: console post -> live job page, list, sector view, sitemap, stats -> edit -> close 410 -> reopen"
+    }
+   ],
+   "note": ""
+  },
+  "J1-POST-005": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [],
+   "note": ""
+  },
+  "J1-POST-006": {
+   "state": "NIGHTLY_OFFLINE",
+   "run": "local run PASS, 28 Dec; first nightly run after merge",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/multi_region_h21.test.mjs",
+     "title": "validatePicks: list rules (1..10, distinct, known names); legacy single region unchanged"
+    }
+   ],
+   "note": ""
+  },
+  "J1-LIST-001": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/admin_jobs_prod_p0.test.mjs",
+     "title": "P0: filters still combine (status, q, employer) with the same totals as a direct count"
+    }
+   ],
+   "note": "Passed 18 Dec; the UK half failed once with HTTP 500 in staging run 51125049467 (22 Dec)."
+  },
+  "J1-LIST-002": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/admin_jobs_prod_p0.test.mjs",
+     "title": "P0: filters still combine (status, q, employer) with the same totals as a direct count"
+    }
+   ],
+   "note": "Passed 18 Dec; the IE half failed once in staging run 51125049467 (22 Dec)."
+  },
+  "J1-LIST-003": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [],
+   "note": ""
+  },
+  "J1-LIST-004": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [],
+   "note": ""
+  },
+  "J1-COMPANY-001": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/self_registration_b5.test.mjs",
+     "title": "staff: Pending companies list; approve (credits) -> approved mail + can post; reject -> cannot post; decisions are final"
+    }
+   ],
+   "note": "Approve and mail run once by hand on live, UK, 4 Dec; reject and IE never."
+  },
+  "J1-COMPANY-002": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/parity_gaps.test.mjs",
+     "title": "entitlements: imported per employer from the Recruiters columns; shown to the employer"
+    }
+   ],
+   "note": "Partly run by hand, 4 Dec."
+  },
+  "J1-COMPANY-003": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/parity_b9.test.mjs",
+     "title": "B9 staff credits: out of range, fractional, text and stale versions are refused and change nothing; 0 and 100,000 are accepted"
+    }
+   ],
+   "note": ""
+  },
+  "J1-COMPANY-004": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/create_company.test.mjs",
+     "title": "create company: happy path (approved, credits, ledger, login, client mail + one per admin, audit without the address); contact can post"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/companies.test.mjs",
+     "title": "picker: a staff-created company with 0 jobs is offered and a job can be posted for it by picking it"
+    }
+   ],
+   "note": "cases.json still says NOT-BUILT; the feature is built. No run of the case itself."
+  },
+  "J1-COMPANY-005": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/create_company.test.mjs",
+     "title": "create company: duplicates create nothing and show the existing record (name, website domain, same site only)"
+    }
+   ],
+   "note": ""
+  },
+  "J1-COMPANY-006": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/employer_logo.test.mjs",
+     "title": "logo upload: staff PNG is stored under the fixed prefix with the content hash and dims, linked in D1, audited, served"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/employer_logo.test.mjs",
+     "title": "logo render: a new company with an uploaded logo shows the img on its job card, job page and employer page"
+    }
+   ],
+   "note": ""
+  },
+  "J1-COMPANY-007": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/employer_logo.test.mjs",
+     "title": "logo upload: SVG, GIF, HTML disguised as PNG, a data:image/png HTML body, > 1 MB, absurd dims and bad base64 are 400 with nothing stored"
+    }
+   ],
+   "note": ""
+  },
+  "J1-COMPANY-008": {
+   "state": "NEVER_RUN",
+   "run": "",
+   "tests": [],
+   "note": "The fix is live (tracker H8, closed 28 Dec). Its test, companies_row_no_id_h8.test.mjs, is only on the release branch (b0b5b840), so nothing on main covers it."
+  },
+  "J1-ACCOUNTS-001": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/accounts.test.mjs",
+     "title": "staff recovery: re-attach a no-email account to a verified new address (audit-logged); service tokens refused"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/add_colleague.test.mjs",
+     "title": "add colleague: apply is idempotent with one audit row (no address in it)"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/add_colleague.test.mjs",
+     "title": "add colleague: send_link mails the normal sign-in link once; the colleague then reaches the employer console"
+    }
+   ],
+   "note": ""
+  },
+  "J1-ACCOUNTS-002": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/add_colleague.test.mjs",
+     "title": "add colleague: refusals (email of another account, disabled login, other site, unknown, service token, bad input)"
+    }
+   ],
+   "note": ""
+  },
+  "J1-ACCOUNTS-003": {
+   "state": "NOT_BUILT",
+   "run": "",
+   "tests": [],
+   "note": ""
+  },
+  "J1-ACCOUNTS-004": {
+   "state": "NOT_BUILT",
+   "run": "",
+   "tests": [],
+   "note": ""
+  },
+  "J1-ACCOUNTS-005": {
+   "state": "NOT_BUILT",
+   "run": "",
+   "tests": [],
+   "note": ""
+  },
+  "J1-ACCOUNTS-006": {
+   "state": "NOT_BUILT",
+   "run": "",
+   "tests": [],
+   "note": ""
+  },
+  "J1-ACCOUNTS-007": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/feed_review_employer.test.mjs",
+     "title": "review: staff list the queue with suggestions and the vocabulary"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/listmail.test.mjs",
+     "title": "measures: documented keys, null when unmeasured, counts after live activity, snapshot table written"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/feed_review_employer.test.mjs",
+     "title": "import: bearer token required (no token, wrong token, no Access JWT path)"
+    }
+   ],
+   "note": "The staging FAIL of 18 Dec only marks a missing human staff session."
+  },
+  "J1-ACCOUNTS-008": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/feed_review_employer.test.mjs",
+     "title": "import: closes jobs that left the feed, refuses an empty batch and a mass close"
+    }
+   ],
+   "note": ""
+  },
+  "J1-ACCOUNTS-009": {
+   "state": "NIGHTLY_OFFLINE",
+   "run": "local run PASS, 28 Dec; first nightly run after merge",
+   "tests": [],
+   "note": ""
+  },
+  "J1-ACCOUNTS-010": {
+   "state": "NIGHTLY_OFFLINE",
+   "run": "local run PASS, 28 Dec; first nightly run after merge",
+   "tests": [],
+   "note": ""
+  },
+  "J1-PERM-001": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/admin_jobs_prod_p0.test.mjs",
+     "title": "P0: migration 0016 is additive and has its down file"
+    }
+   ],
+   "note": "The staging FAIL of 18 Dec only marks a missing human staff session."
+  },
+  "J1-PERM-002": {
+   "state": "NIGHTLY_LIVE",
+   "run": "nightly run 52095052847, 27 Dec, both boards",
+   "tests": [],
+   "note": ""
+  },
+  "J1-PERM-003": {
+   "state": "NIGHTLY_LIVE",
+   "run": "nightly run 52095052847, 27 Dec, both boards",
+   "tests": [],
+   "note": ""
+  },
+  "J1-PERM-004": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [],
+   "note": ""
+  },
+  "J2-SIGNIN-001": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/accounts.test.mjs",
+     "title": "employer users: imported mapping + email-link session reach /employer (flag on); flag off -> 404"
+    }
+   ],
+   "note": ""
+  },
+  "J2-SIGNIN-002": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/accounts.test.mjs",
+     "title": "employer users: imported mapping + email-link session reach /employer (flag on); flag off -> 404"
+    }
+   ],
+   "note": ""
+  },
+  "J2-SIGNIN-003": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [],
+   "note": ""
+  },
+  "J2-SIGNIN-004": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/accounts.test.mjs",
+     "title": "no account enumeration: unknown, known and needs-recovery addresses get the same answer; every address is mailed, only a real account gets a link"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/accounts.test.mjs",
+     "title": "token expiry, tampering and a token for another key are refused"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/feed_review_employer.test.mjs",
+     "title": "employer: board allow-list, expiry, disabled, unknown email, bad JWT"
+    }
+   ],
+   "note": ""
+  },
+  "J2-APPS-001": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/employer_applications.test.mjs",
+     "title": "employer: applicants per job as today (name, email, date, CV download, answers), closed job included"
+    }
+   ],
+   "note": ""
+  },
+  "J2-APPS-002": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [],
+   "note": ""
+  },
+  "J2-JOBS-001": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/feed_review_employer.test.mjs",
+     "title": "employer: posts, lists, edits and closes only its own jobs"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/job_credits.test.mjs",
+     "title": "publishing a draft consumes exactly one credit, in the publish, with one ledger row for the job"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/job_credits.test.mjs",
+     "title": "re-publishing an already published job (close, then reopen) and editing it charge nothing"
+    }
+   ],
+   "note": "Close and reopen partly run by hand on live, 4 and 6 Dec; BLOCKED on staging."
+  },
+  "J2-JOBS-002": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/job_credits.test.mjs",
+     "title": "publishing a draft with no credits left is refused (409) with no state change and no charge"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/job_credits.test.mjs",
+     "title": "creating a live job with no credits left is refused (409) and writes no row"
+    }
+   ],
+   "note": "BLOCKED on staging 18 Dec (needs an approved test employer)."
+  },
+  "J2-JOBS-003": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [],
+   "note": ""
+  },
+  "J2-JOBS-004": {
+   "state": "NOT_BUILT",
+   "run": "",
+   "tests": [],
+   "note": ""
+  },
+  "J2-JOBS-005": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/multi_region_h21.test.mjs",
+     "title": "employer API: multi-region create and edit; another company cannot change it"
+    }
+   ],
+   "note": "cases.json still says NOT-BUILT; the feature is built (tracker H21). No run of the case itself."
+  },
+  "J2-JOBS-006": {
+   "state": "NOT_BUILT",
+   "run": "",
+   "tests": [],
+   "note": ""
+  },
+  "J2-JOBS-007": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/multi_region_h21.test.mjs",
+     "title": "employer API: multi-region create and edit; another company cannot change it"
+    }
+   ],
+   "note": "The matrix runner needs release_c_multi_location_e2e.test.mjs, which is only on the release branch (bff7ad24)."
+  },
+  "J2-ISOLATION-001": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [],
+   "note": ""
+  },
+  "J2-ISOLATION-002": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/feed_review_employer.test.mjs",
+     "title": "employer: posts, lists, edits and closes only its own jobs"
+    }
+   ],
+   "note": ""
+  },
+  "J3-PROFILE-001": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/accounts.test.mjs",
+     "title": "sign-in link flow: mail, button page, session; token single-use, hashed at rest"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/parity_gaps.test.mjs",
+     "title": "profile: every export field of the holder is on /ie/account/ (address, salary, education, certifications, career, settings)"
+    }
+   ],
+   "note": ""
+  },
+  "J3-PROFILE-002": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/parity_gaps.test.mjs",
+     "title": "profile: the holder edits, clears and keeps fields; a re-import never overwrites an edit; delete removes them all"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/accounts.test.mjs",
+     "title": "CV: upload, replace (versioned, previous kept), keep 2, download, delete; type and size checked"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/accounts.test.mjs",
+     "title": "delete my account: data gone, tombstone kept, session ended, the address no longer signs in"
+    }
+   ],
+   "note": ""
+  },
+  "J3-PROFILE-003": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/accounts.test.mjs",
+     "title": "token expiry, tampering and a token for another key are refused"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/accounts.test.mjs",
+     "title": "delete my account: data gone, tombstone kept, session ended, the address no longer signs in"
+    }
+   ],
+   "note": ""
+  },
+  "J3-PROFILE-004": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/parity_b9.test.mjs",
+     "title": "B9 candidate profile: over-long and hostile values are refused by field name and nothing is stored"
+    }
+   ],
+   "note": ""
+  },
+  "J3-SEARCH-001": {
+   "state": "NIGHTLY_LIVE",
+   "run": "nightly run 52095052847, 27 Dec, both boards",
+   "tests": [],
+   "note": ""
+  },
+  "J3-SEARCH-002": {
+   "state": "NIGHTLY_LIVE",
+   "run": "nightly run 52095052847, 27 Dec, both boards",
+   "tests": [],
+   "note": ""
+  },
+  "J3-SEARCH-003": {
+   "state": "NIGHTLY_LIVE",
+   "run": "nightly run 52095052847, 27 Dec, both boards",
+   "tests": [],
+   "note": ""
+  },
+  "J3-SEARCH-004": {
+   "state": "NIGHTLY_LIVE",
+   "run": "nightly run 52095052847, 27 Dec, both boards",
+   "tests": [],
+   "note": ""
+  },
+  "J3-SEARCH-005": {
+   "state": "NIGHTLY_LIVE",
+   "run": "nightly run 52095052847, 27 Dec, both boards",
+   "tests": [],
+   "note": ""
+  },
+  "J3-SEARCH-006": {
+   "state": "NIGHTLY_OFFLINE",
+   "run": "local run PASS, 28 Dec; first nightly run after merge",
+   "tests": [],
+   "note": ""
+  },
+  "J3-ALERTS-001": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/accounts.test.mjs",
+     "title": "saved jobs: save, list, remove; an unknown job is refused"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/listmail.test.mjs",
+     "title": "alerts: double opt-in: pending until the signed link is POSTed; GET only shows a button; link is one-time"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/listmail.test.mjs",
+     "title": "digest (weekly rows, created before the daily default): matching new jobs only, one per (subscriber, week), empty digests skipped, re-runs never double-send"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/listmail.test.mjs",
+     "title": "unsubscribe: RFC 8058 one-click POST is immediate and permanent; re-sign-up and re-import cannot undo it"
+    }
+   ],
+   "note": ""
+  },
+  "J3-ALERTS-002": {
+   "state": "HAND_RUN",
+   "run": "by hand on live, UK board only, 4 and 6 Dec (mail with CV received)",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/application_email_ticket176.test.mjs",
+     "title": "T176: full application renders every field of the old email, in order"
+    }
+   ],
+   "note": ""
+  },
+  "J3-ALERTS-003": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/listmail.test.mjs",
+     "title": "alerts: signed-link tampering is rejected (payload, signature, foreign key, kind swap)"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/listmail.test.mjs",
+     "title": "unsubscribe: RFC 8058 one-click POST is immediate and permanent; re-sign-up and re-import cannot undo it"
+    }
+   ],
+   "note": ""
+  },
+  "J3-ALERTS-004": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/multi_region_h21.test.mjs",
+     "title": "alerts: a subscriber to the second region is matched; a malformed list falls back to the raw region"
+    }
+   ],
+   "note": "The matrix runner needs release_c_multi_location_e2e.test.mjs, which is only on the release branch (bff7ad24)."
+  },
+  "J4-ONBOARD-001": {
+   "state": "HAND_RUN",
+   "run": "by hand on live, 4 Dec (evidence/client_answers_2026-12-04/live_test_results.md)",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/self_registration_b5.test.mjs",
+     "title": "company: register (both boards) -> pending, audit-logged, staff mailed; pending cannot post (server-side)"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/self_registration_b5.test.mjs",
+     "title": "staff: Pending companies list; approve (credits) -> approved mail + can post; reject -> cannot post; decisions are final"
+    }
+   ],
+   "note": ""
+  },
+  "J4-ONBOARD-002": {
+   "state": "HAND_RUN",
+   "run": "by hand on live, UK board only, 4 Dec (live_test_results.md)",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/self_registration_b5.test.mjs",
+     "title": "staff: Pending companies list; approve (credits) -> approved mail + can post; reject -> cannot post; decisions are final"
+    }
+   ],
+   "note": ""
+  },
+  "J4-ONBOARD-003": {
+   "state": "NOT_BUILT",
+   "run": "",
+   "tests": [],
+   "note": ""
+  },
+  "J4-ONBOARD-004": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/self_registration_b5.test.mjs",
+     "title": "company: register (both boards) -> pending, audit-logged, staff mailed; pending cannot post (server-side)"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/self_registration_b5.test.mjs",
+     "title": "fix MINOR 5 + 6: expired company link offers \"Register your company\"; a failed write never spends the link"
+    }
+   ],
+   "note": ""
+  },
+  "J4-NEG-001": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/parity_b9.test.mjs",
+     "title": "B9 company registration: punctuation in the name and a plus-address are accepted and stored as typed"
+    }
+   ],
+   "note": "Punctuation and a plus-address are tested; a near-match company name is not."
+  },
+  "J4-NEG-002": {
+   "state": "NEVER_RUN",
+   "run": "",
+   "tests": [],
+   "note": "Not met by the code: a self-registration is not compared with existing companies (accounts/register.js registerVerify). Staff see it only in Pending companies."
+  },
+  "J4-NEG-003": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/self_registration_b5.test.mjs",
+     "title": "company: bad input refused (XSS, phone, website, sites, privacy); nothing mailed"
+    }
+   ],
+   "note": ""
+  },
+  "J4-NEG-004": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/self_registration_b5.test.mjs",
+     "title": "company: register (both boards) -> pending, audit-logged, staff mailed; pending cannot post (server-side)"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/self_registration_b5.test.mjs",
+     "title": "company: approved with the default 0 credits cannot post until staff add credits (no silent unlimited posting)"
+    }
+   ],
+   "note": "BLOCKED on staging 18 Dec (needs an approved test employer)."
+  },
+  "J5-REGISTER-001": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/self_registration_b5.test.mjs",
+     "title": "candidate: create page, verify link (GET never spends it), account active with site + consent, profile and CV work"
+    }
+   ],
+   "note": ""
+  },
+  "J5-REGISTER-002": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/validate.test.mjs",
+     "title": "sniffCv uses magic bytes, not the extension"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/accounts.test.mjs",
+     "title": "CV: upload, replace (versioned, previous kept), keep 2, download, delete; type and size checked"
+    }
+   ],
+   "note": "Applying with pdf, doc and docx run by hand, 4 Dec; the account CV and the alert half never."
+  },
+  "J5-REGISTER-003": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/self_registration_b5.test.mjs",
+     "title": "candidate: an already-registered address gets the identical answer; its mail is a sign-in link, no second account"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/self_registration_b5.test.mjs",
+     "title": "candidate: expired and forged links are refused; a deleted account can register again"
+    }
+   ],
+   "note": ""
+  },
+  "J5-NEG-001": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [],
+   "note": ""
+  },
+  "J5-NEG-002": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/self_registration_b5.test.mjs",
+     "title": "candidate: bad input is refused and nothing is mailed or stored"
+    }
+   ],
+   "note": ""
+  },
+  "J5-NEG-003": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [],
+   "note": ""
+  },
+  "J5-NEG-004": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [],
+   "note": ""
+  },
+  "J5-NEG-005": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [],
+   "note": ""
+  },
+  "J5-NEG-006": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [],
+   "note": ""
+  },
+  "J6-EMAIL-001": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/staff_idp.test.mjs",
+     "title": "positive: listed address gets one code; right code -> id_token with that email, aud, iss, nonce, short expiry"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/accounts.test.mjs",
+     "title": "sign-in link flow: mail, button page, session; token single-use, hashed at rest"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/self_registration_b5.test.mjs",
+     "title": "staff: Pending companies list; approve (credits) -> approved mail + can post; reject -> cannot post; decisions are final"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/application_email_ticket176.test.mjs",
+     "title": "T176: full application renders every field of the old email, in order"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/listmail.test.mjs",
+     "title": "alerts: double opt-in: pending until the signed link is POSTed; GET only shows a button; link is one-time"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/listmail.test.mjs",
+     "title": "digest (weekly rows, created before the daily default): matching new jobs only, one per (subscriber, week), empty digests skipped, re-runs never double-send"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/listmail.test.mjs",
+     "title": "unsubscribe: RFC 8058 one-click POST is immediate and permanent; re-sign-up and re-import cannot undo it"
+    }
+   ],
+   "note": "Seen in a real inbox: staff code, sign-in link, registration confirm, staff notice, registration not approved, application mail. Not seen: job alert, expiry reminder, newsletter, company approved (tracker B7)."
+  },
+  "J6-EMAIL-002": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/listmail.test.mjs",
+     "title": "guards: per-run cap and the list stream's own daily cap stop sending; MAIL_DAILY_CAP is the transactional stream's"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/listmail.test.mjs",
+     "title": "guards: a failed provider call is retried once, then logged; later runs retry until 4 attempts, then stop"
+    },
+    {
+     "file": "tests/greenjobs_redesign/platform/self_registration_b5.test.mjs",
+     "title": "fix MINOR 1: a known-bounced (suppressed) address gets the same neutral answer, which never claims a send"
+    }
+   ],
+   "note": ""
+  },
+  "J6-EMAIL-003": {
+   "state": "NIGHTLY_OFFLINE",
+   "run": "local run PASS, 28 Dec; first nightly run after merge",
+   "tests": [],
+   "note": ""
+  },
+  "J6-PERF-001": {
+   "state": "NIGHTLY_LIVE",
+   "run": "nightly run 52095052847, 27 Dec, both boards",
+   "tests": [],
+   "note": ""
+  },
+  "J6-PERF-002": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/self_registration_b5.test.mjs",
+     "title": "rate limits: 5 registrations per IP per 10 min; 3 links per address per hour and 6 a day across sign-in + registration"
+    }
+   ],
+   "note": "Only the 429 answer is tested; no load test of this case was run."
+  },
+  "J6-SEC-001": {
+   "state": "NIGHTLY_LIVE",
+   "run": "nightly run 52095052847, 27 Dec, both boards",
+   "tests": [],
+   "note": ""
+  },
+  "J6-SEC-002": {
+   "state": "NIGHTLY_LIVE",
+   "run": "nightly run 52095052847, 27 Dec, both boards",
+   "tests": [],
+   "note": ""
+  },
+  "J6-SEC-003": {
+   "state": "NIGHTLY_LIVE",
+   "run": "nightly run 52095052847, 27 Dec, both boards",
+   "tests": [],
+   "note": ""
+  },
+  "J6-UX-001": {
+   "state": "NIGHTLY_LIVE",
+   "run": "nightly run 52095052847, 27 Dec, both boards",
+   "tests": [],
+   "note": ""
+  },
+  "J6-UX-002": {
+   "state": "NIGHTLY_LIVE",
+   "run": "nightly run 52095052847, 27 Dec, both boards",
+   "tests": [],
+   "note": ""
+  },
+  "J6-SMOKE-001": {
+   "state": "NIGHTLY_LIVE",
+   "run": "nightly run 52095052847, 27 Dec, both boards",
+   "tests": [],
+   "note": ""
+  },
+  "J6-SMOKE-002": {
+   "state": "NIGHTLY_OFFLINE",
+   "run": "local run PASS, 28 Dec; first nightly run after merge",
+   "tests": [],
+   "note": ""
+  },
+  "J6-SANITY-001": {
+   "state": "STAGING_RUN",
+   "run": "staging run 50313859244, 18 Dec",
+   "tests": [],
+   "note": ""
+  },
+  "J6-SANITY-002": {
+   "state": "NIGHTLY_OFFLINE",
+   "run": "local run PASS, 28 Dec; first nightly run after merge",
+   "tests": [],
+   "note": ""
+  },
+  "J6-REGR-001": {
+   "state": "NIGHTLY_OFFLINE",
+   "run": "local run PASS, 28 Dec; first nightly run after merge",
+   "tests": [],
+   "note": ""
+  },
+  "J6-REGR-002": {
+   "state": "NIGHTLY_OFFLINE",
+   "run": "local run PASS, 28 Dec; first nightly run after merge",
+   "tests": [],
+   "note": ""
+  },
+  "J3-SEARCH-007": {
+   "state": "STAGING_RUN",
+   "run": "staging run 52268222644, 28 Dec",
+   "tests": [],
+   "note": "Its test file is only on the release branch (3bfc9093), so it cannot run on a main checkout."
+  },
+  "J1-POST-007": {
+   "state": "OFFLINE_TEST",
+   "run": "",
+   "tests": [
+    {
+     "file": "tests/greenjobs_redesign/platform/console_desc_editor_browser.test.mjs",
+     "title": "GRE-5 description editor in real Chromium: caret, undo/redo, no raw codes, untouched round-trip"
+    }
+   ],
+   "note": "The matrix runner looks for test titles that exist only on the release branches, so the case FAILS on a main checkout."
+  }
+ }
+}
