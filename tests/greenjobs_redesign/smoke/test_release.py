@@ -10,6 +10,7 @@ import re
 import json
 import sqlite3
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -1037,6 +1038,57 @@ def test_r3_gaia_fetch_failure_without_a_snapshot_fails_loud(cfg, tmp_path, no_t
     with pytest.raises(release.StepError, match="no last good Gaia feed snapshot"):
         rel.stage()
     assert not any("staging_seed.py" in " ".join(c) for c in fake.calls)
+
+
+def _snapshot(tmp_path, **change):
+    """A last good snapshot as release.py stores it, fetched one hour ago unless changed; None drops a key."""
+    now = datetime.now(timezone.utc)
+    d = {
+        "env": "staging", "fetched_at": (now - timedelta(hours=1)).isoformat(),
+        "generated": "2026-11-21T06:00:00Z", "jobs": [{"id": "1"}],
+    } | change
+    snap = tmp_path / "ledger" / release.GAIA_LAST_GOOD
+    snap.parent.mkdir(parents=True, exist_ok=True)
+    snap.write_text(json.dumps({k: v for k, v in d.items() if v is not None}), encoding="utf-8")
+
+
+def test_gaia_snapshot_use_states_its_age_and_maximum(cfg, tmp_path, no_toml_placeholders, capsys):
+    now = datetime.now(timezone.utc)
+    _snapshot(tmp_path, fetched_at=(now - timedelta(hours=50)).isoformat())
+    rel, _ = mk(resolved(cfg), "staging", tmp_path, FakeCF(fail_on="gaia_feed_sync.py"))
+    g = rel.stage()["gaia_feed"]
+    assert g["source"] == "last_good_snapshot"
+    assert g["age_h"] == pytest.approx(50, abs=0.2) and g["max_age_h"] == release.GAIA_LAST_GOOD_MAX_AGE_H
+    summary = (tmp_path / "ledger" / "summary.md").read_text(encoding="utf-8")
+    assert "50.0 h old, maximum 168 h" in summary
+    assert "50.0 h old" in capsys.readouterr().out + "\n".join(rel.log)
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        ({"fetched_at": (datetime.now(timezone.utc) - timedelta(hours=169)).isoformat()}, "maximum 168 h"),
+        ({"fetched_at": None}, "no usable fetch time"),
+        ({"fetched_at": "yesterday"}, "no usable fetch time"),
+        ({"fetched_at": (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()}, "no usable fetch time"),
+    ],
+)
+def test_gaia_snapshot_too_old_or_undated_still_fails_the_deploy(cfg, tmp_path, no_toml_placeholders, change, why):
+    _snapshot(tmp_path, **change)
+    rel, fake = mk(resolved(cfg), "staging", tmp_path, FakeCF(fail_on="gaia_feed_sync.py"))
+    with pytest.raises(release.StepError, match=why):
+        rel.stage()
+    assert not any("staging_seed.py" in " ".join(c) for c in fake.calls), "nothing was seeded"
+
+
+def test_gaia_snapshot_keys_never_reach_the_seeded_feed(cfg, tmp_path, no_toml_placeholders):
+    _snapshot(tmp_path)
+    rel, _ = mk(resolved(cfg), "staging", tmp_path, FakeCF(fail_on="gaia_feed_sync.py"))
+    rel.stage()
+    feeds = [p for p in tmp_path.rglob("feed.json")]
+    assert feeds
+    for f in feeds:
+        assert not {"env", "fetched_at"} & set(json.loads(f.read_text(encoding="utf-8")))
 
 
 def test_r3_board_builds_pass_each_editions_own_board_origin(cfg, tmp_path, no_toml_placeholders):

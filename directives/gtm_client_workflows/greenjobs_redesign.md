@@ -291,6 +291,11 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
   (Proposal :92/:137); `incidents.py ack <id>` records the response. SLA1 = 99.9% monthly uptime, SLA2 = responses
   on time; both on the status page and in the overall grade. The monthly client report states uptime as a measured
   figure only, with no "agreed" target (2026-11-24: the contract makes no uptime commitment).
+- **Daily metrics** `metrics_daily.py` (workflow `greenjobs-metrics`, 00:47 UTC, read-only D1 SELECTs + `/api/stats`): runs
+  `metrics.py` on a temporary export and adds uptime, apply, email, sign-in and live-jobs-vs-stats; targets with their
+  written source in `metrics_targets.json` (null = none written, recorded only). A missed target, a failed read or an
+  unmeasured `required` metric (M3, M8) fails the run and sends one Telegram alert. Artifact: numbers and statuses only.
+  M3 here is the Worker's 10-minute check of the 4 board pages, not §4's 5-minute probe of all 10 domains.
 - **Metrics** `metrics.py [--inputs DIR]` (`--send` refused), daily: SLA1-2, M1-M11 (SYNTHESIS §4 thresholds), B1 backup age
   (≤26 h PASS, ≤48 h WARN), B2 restore drill (passed within 92 days), NET1 (optional domains, INFO), CPO1-4 and
   CDO1-4 (INFO: no §4 threshold). A missing input is UNMEASURED with value null; `metric()` forces that, so nothing

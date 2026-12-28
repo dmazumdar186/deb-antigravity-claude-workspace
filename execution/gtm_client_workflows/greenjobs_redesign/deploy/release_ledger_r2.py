@@ -7,6 +7,7 @@ description: Deploy records are container-local (`.tmp/greenjobs_release/`) and 
        `release/<env>/<name>` (latest) and, with `--sha`, also `release/<env>/<sha>/<name>` (history); `pull --sha`
        fetches the per-sha copies (else the latest) into `<local>`. Each object is read back (sha256 must match).
     2. legacy bare names (`--names staging_A.json ...`): `release/<name>`, staging records only (CUTOVER runbook).
+       `--env <env> --names gaia_feed_last_good.json` keeps release.py's last good Gaia feed between CI runs.
     `lock` / `unlock` (with `--env`, `--holder`): an R2 object `release/<env>/deploy.lock` held by one CI run; a lock
     held by another holder and younger than --ttl-min refuses (exit 3). GitHub Actions `concurrency:` per env is the
     primary serialiser (failure b); this lock is only a secondary guard against deploys started outside that group
@@ -51,6 +52,7 @@ WORKER_DIR = PAYLOAD_ROOT / "execution/gtm_client_workflows/greenjobs_redesign/p
 WRANGLER = ["npx", "--no-install", f"--prefix={WORKER_DIR}", "wrangler"]
 NAMES = ("staging_A.json", "staging_B.json")
 ENV_NAMES = ("deploy_record.json", "smoke.json")
+GAIA_SNAPSHOT = "gaia_feed_last_good.json"  # release.py GAIA_LAST_GOOD: only by --names, latest copy only (no --sha)
 LOCK_NAME = "deploy.lock"
 ENV_RE = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -105,6 +107,8 @@ def env_file_ok(p: Path, name: str, env: str, want_sha: str | None) -> bool:
         return False
     if name == "smoke.json":
         return "status" in r and isinstance(r.get("checks"), list)
+    if name == GAIA_SNAPSHOT:
+        return bool(r.get("fetched_at")) and isinstance(r.get("jobs"), list) and bool(r["jobs"])
     return True
 
 

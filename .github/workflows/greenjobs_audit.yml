@@ -76,7 +76,9 @@ jobs:
         if: steps.sum.outputs.rc != '0' || steps.compat.outputs.rc != '0'
         run: |
           gh label create greenjobs-audit --color B60205 --description "GreenJobs dependency or runtime alert" 2>/dev/null || true
-          { cat "$RUNNER_TEMP/a/audit.md"; echo; cat "$RUNNER_TEMP/a/compat.md" 2>/dev/null; echo; echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"; } > "$RUNNER_TEMP/a/body.md"
+          # compat.md exists only in the first week of a month or on a manual run; under bash -e an unguarded cat of the
+          # missing file ended this step before the issue was updated (15 and 21 Dec 2026).
+          { cat "$RUNNER_TEMP/a/audit.md"; echo; if [ -f "$RUNNER_TEMP/a/compat.md" ]; then cat "$RUNNER_TEMP/a/compat.md"; echo; fi; echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"; } > "$RUNNER_TEMP/a/body.md"
           n="$(gh issue list --label greenjobs-audit --state open --json number --jq '.[0].number // empty')"
           if [ -n "$n" ]; then gh issue edit "$n" --body-file "$RUNNER_TEMP/a/body.md"; gh issue comment "$n" --body "Still open after run $GITHUB_RUN_ID"
           else gh issue create --label greenjobs-audit --title "GreenJobs: dependency audit or compatibility date needs attention" --body-file "$RUNNER_TEMP/a/body.md"; fi
