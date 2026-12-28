@@ -640,7 +640,9 @@ def test_the_font_sizes_branch_is_allowlisted_at_its_sha():
 
 # ---------------------------------------------------------------- Release 2 of 28 Dec 2026
 W2 = P + "platform_worker/src/"
+TIME_LIMIT_CASES = ["J1-PERM-003", "J1-PERM-004", "J1-SIGNIN-013", "J3-PROFILE-002", "J3-SEARCH-001", "J3-SEARCH-003"]
 RELEASE_2_FILES = {
+    **{W2 + f: TIME_LIMIT_CASES for f in ("within.js", "rate_counter.js", "ratelimit.js", "auth.js")},
     W2 + "live_stamp.js": ["J3-SEARCH-008"],
     W2 + "edge_cache.js": ["J3-SEARCH-008"],
     P + "ops/board_counts.py": ["J3-SEARCH-008"],
@@ -663,12 +665,12 @@ def test_each_release_2_file_is_mapped_to_its_own_cases():
 
 
 def test_the_release_2_features_are_exact_files_that_need_cases_and_never_post_to_apply():
-    assert len(RELEASE_2_FEATURES) == 6
+    assert len(RELEASE_2_FEATURES) == 7
     globs = [gl for n in RELEASE_2_FEATURES for gl in IMAP["features"][n]["globs"]]
     assert set(RELEASE_2_FILES) <= set(globs) and not any(ch in gl for gl in globs for ch in "*?[")
     pl = plan(globs)
     assert pl["ok"] and pl["unmapped_files"] == []
-    assert pl["required_cases"] == sorted([*RELEASE_2_CI, "J6-UX-001", "J6-UX-002"])
+    assert pl["required_cases"] == sorted([*RELEASE_2_CI, *TIME_LIMIT_CASES, "J6-UX-001", "J6-UX-002"])
     assert not set(pl["required_cases"]) & set(g.apply_posting_cases())
     by_id = {c["id"]: c for c in CASES["cases"]}
     assert all(by_id[i]["needs"] == "ci" and by_id[i]["phase"] == "pre_deploy" for i in RELEASE_2_CI)
