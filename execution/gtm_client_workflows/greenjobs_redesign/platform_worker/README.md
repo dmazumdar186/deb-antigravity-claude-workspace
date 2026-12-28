@@ -83,6 +83,18 @@ plus an `application.route_fallback` audit row). A missing site inbox is a loud 
 (`routing_not_configured`), never a silent drop. `apply_email` is never in any public JSON.
 A D1 created before 2026-11-20 runs `d1/migrations/0001_apply_mode_consent_alerts.sql` once.
 
+### Migration numbers: the two 0015 files (decision, 28 Dec 2026, tracker row C9)
+
+Keep the applied names; a rebase of the B5.5 build takes the next free number.
+
+- `0015_staff_idp.sql` is in this tree and applied on staging and production. `0015_clicks_job_extras_attachments.sql`
+  exists only on the unmerged branch `greenjobs/commit-b55` (f5168311) and is applied on staging only. wrangler records
+  migrations by file name, so the shared number is harmless: neither file nor any `d1_migrations` row is renamed.
+- Next free number: **0023** (this tree runs to `0022_job_auto_closures.sql`). Check the folder again at the rebase and
+  take the first number not used there.
+- At that rebase staging already has the B5.5 tables under the old name and will run the renumbered file as new: its
+  statements must stay `CREATE ... IF NOT EXISTS`, as they are at f5168311, so the second run changes nothing.
+
 ### Feed import, review queue, employer posting (2026-11-20)
 
 - Run `d1/migrations/0003_classifier_feed_review_employers.sql` once (additive: `job_facets`, `job_review`,

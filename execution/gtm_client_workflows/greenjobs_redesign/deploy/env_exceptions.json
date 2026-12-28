@@ -1,0 +1,635 @@
+{
+  "_comment": "Settings in platform_worker/wrangler.toml that differ between production and a staging environment, each with its reason. `release.py check-config` fails on a difference that is not here and on an entry that no longer differs; reason UNEXPLAINED only warns. Names only: never put a value, address or id in this file. Sources are file:line at 2ea0be85, or a commit; paths start at greenjobs_redesign/, or at the repository root for deliverables/.",
+  "exceptions": [
+    {
+      "name": "ACCESS_AUD",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Each environment has its own Cloudflare Access application; the UK host of the legacy staging has none and fails closed.",
+      "source": "platform_worker/wrangler.toml:269, platform_worker/wrangler.toml:361, platform_worker/wrangler.toml:377-378"
+    },
+    {
+      "name": "ACCESS_SERVICE_TOKEN_IDS",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Smoke-test service token, staging only; production allows none.",
+      "source": "deploy/ENVIRONMENTS.md:105, deploy/ENVIRONMENTS.md:127"
+    },
+    {
+      "name": "ACCESS_TEAM_DOMAIN",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk"
+      ],
+      "reason": "The legacy staging sits in another Access team; its UK host has no Access application.",
+      "source": "platform_worker/wrangler.toml:157, platform_worker/wrangler.toml:269"
+    },
+    {
+      "name": "ACCOUNT_CV_STORE",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk"
+      ],
+      "reason": "No R2 bucket is bound on the legacy staging.",
+      "source": "platform_worker/wrangler.toml:213, platform_worker/wrangler.toml:325"
+    },
+    {
+      "name": "ACCOUNT_DEBUG_HOOK",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Smoke sign-in hook, staging only; check-config refuses it on production.",
+      "source": "platform_worker/wrangler.toml:214, platform_worker/wrangler.toml:437, platform_worker/wrangler.toml:551, platform_worker/wrangler.toml:776"
+    },
+    {
+      "name": "ALLOWED_ORIGINS",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Each environment lists its own board origins.",
+      "source": "deploy/ENVIRONMENTS.md:113"
+    },
+    {
+      "name": "APPLY_INBOX_IE",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Reserved-domain inbox on staging, so a test application can never reach a real one.",
+      "source": "platform_worker/wrangler.toml:169"
+    },
+    {
+      "name": "APPLY_INBOX_UK",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Reserved-domain inbox on staging, so a test application can never reach a real one.",
+      "source": "platform_worker/wrangler.toml:169"
+    },
+    {
+      "name": "APPLY_MAIL_RESERVE",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "A reserve inside MAIL_DAILY_CAP; that cap is pinned to 0 on staging, so there is nothing to reserve.",
+      "source": "platform_worker/wrangler.toml:174, platform_worker/wrangler.toml:708-713, deploy/ENVIRONMENTS.md:15"
+    },
+    {
+      "name": "CANONICAL_ORIGIN_IE",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Each environment's own board hosts.",
+      "source": "platform_worker/wrangler.toml:189, platform_worker/wrangler.toml:412, platform_worker/wrangler.toml:745"
+    },
+    {
+      "name": "CANONICAL_ORIGIN_UK",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Each environment's own board hosts.",
+      "source": "platform_worker/wrangler.toml:189, platform_worker/wrangler.toml:412, platform_worker/wrangler.toml:745"
+    },
+    {
+      "name": "DRY_RUN",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Pinned: staging never sends mail.",
+      "source": "platform_worker/wrangler.toml:154, deploy/ENVIRONMENTS.md:15"
+    },
+    {
+      "name": "EMPLOYER_SCOPE_HINTS_ENABLED",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "TEMPORARY: off in production until the operator approves the client-visible copy and the staging smoke passes.",
+      "source": "platform_worker/wrangler.toml:773"
+    },
+    {
+      "name": "HOST_SITE_MAP",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Each Worker maps only its own hosts.",
+      "source": "platform_worker/wrangler.toml:248-253, deploy/ENVIRONMENTS.md:20"
+    },
+    {
+      "name": "LIST_FROM_IE",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Sender of the list stream, whose provider is none on staging (never sent live).",
+      "source": "platform_worker/wrangler.toml:198, platform_worker/wrangler.toml:747-750"
+    },
+    {
+      "name": "LIST_FROM_UK",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Sender of the list stream, whose provider is none on staging (never sent live).",
+      "source": "platform_worker/wrangler.toml:198, platform_worker/wrangler.toml:747-750"
+    },
+    {
+      "name": "LIST_MAIL_DAILY_CAP",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Production's cap is sized to the shared provider quota; only live list sends count against it and staging has none.",
+      "source": "platform_worker/wrangler.toml:754-756, platform_worker/src/listmail/core.js:197"
+    },
+    {
+      "name": "LIST_MAIL_PROVIDER",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Pinned to none on staging: list mail never leaves.",
+      "source": "platform_worker/wrangler.toml:198"
+    },
+    {
+      "name": "LIST_MAIL_RAMP_START",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Ramp for live list sends; staging has none.",
+      "source": "platform_worker/wrangler.toml:202, platform_worker/src/mail_events.js:16-19"
+    },
+    {
+      "name": "LIST_MAIL_RUN_CAP",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "UNEXPLAINED",
+      "source": "deliverables/greenjobs_migration_2026-11-06/qa/CI_PARITY_2026-12-06.md:36",
+      "note": "Production's value is sized for its one-minute tick (platform_worker/wrangler.toml:753). The source lists it as intentional without saying why."
+    },
+    {
+      "name": "LIST_MAIL_SEND_INTERVAL_MS",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Gap between live list sends (provider rate limit); staging has none.",
+      "source": "platform_worker/wrangler.toml:222, platform_worker/wrangler.toml:784"
+    },
+    {
+      "name": "LIVE_CONFIRM",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Pinned empty on staging: the second lock on live mail.",
+      "source": "deploy/ENVIRONMENTS.md:15"
+    },
+    {
+      "name": "MAIL_ALLOWLIST_DAILY_CAP",
+      "kind": "var",
+      "envs": [
+        "staging-gj"
+      ],
+      "reason": "Staging allow-list lane (operator 19 Dec): mail only to the pinned test recipients.",
+      "source": "platform_worker/wrangler.toml:392-396"
+    },
+    {
+      "name": "MAIL_ALLOWLIST_LIVE",
+      "kind": "var",
+      "envs": [
+        "staging-gj"
+      ],
+      "reason": "Staging allow-list lane (operator 19 Dec): mail only to the pinned test recipients.",
+      "source": "platform_worker/wrangler.toml:392-396"
+    },
+    {
+      "name": "MAIL_DAILY_CAP",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Pinned to 0 on staging.",
+      "source": "deploy/ENVIRONMENTS.md:15"
+    },
+    {
+      "name": "MAIL_FROM",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj-uk"
+      ],
+      "reason": "No mail provider on these environments, so no sender.",
+      "source": "platform_worker/wrangler.toml:171-172"
+    },
+    {
+      "name": "MAIL_FROM_IE",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "UNEXPLAINED",
+      "source": "deliverables/greenjobs_migration_2026-11-06/qa/CI_PARITY_2026-12-06.md:36",
+      "note": "Production only; the code falls back to MAIL_FROM (platform_worker/src/accounts/core.js:243). The source lists it as intentional without saying why."
+    },
+    {
+      "name": "MAIL_FROM_UK",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "UNEXPLAINED",
+      "source": "deliverables/greenjobs_migration_2026-11-06/qa/CI_PARITY_2026-12-06.md:36",
+      "note": "Production only; the code falls back to MAIL_FROM (platform_worker/src/accounts/core.js:243). The source lists it as intentional without saying why."
+    },
+    {
+      "name": "MAIL_PROVIDER",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Pinned: no mail provider on staging.",
+      "source": "platform_worker/wrangler.toml:171, deploy/ENVIRONMENTS.md:15"
+    },
+    {
+      "name": "MAIL_RECIPIENT_ALLOWLIST",
+      "kind": "var",
+      "envs": [
+        "staging-gj"
+      ],
+      "reason": "Staging allow-list lane (operator 19 Dec): mail only to the pinned test recipients.",
+      "source": "platform_worker/wrangler.toml:394"
+    },
+    {
+      "name": "OPS_ALERT_EMAIL",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Inbox of the ops and uptime alerts, which run in production only; empty means an audit row and no mail.",
+      "source": "platform_worker/wrangler.toml:61, platform_worker/wrangler.toml:178, platform_worker/wrangler.toml:729-736"
+    },
+    {
+      "name": "OPS_ALERT_MAIL_RESERVE",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "A reserve inside MAIL_DAILY_CAP; that cap is pinned to 0 on staging, so there is nothing to reserve.",
+      "source": "platform_worker/wrangler.toml:175, platform_worker/wrangler.toml:708-713, deploy/ENVIRONMENTS.md:15"
+    },
+    {
+      "name": "OPS_CHECKS_ENABLED",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "The Worker's scheduled ops checks run in production only.",
+      "source": "platform_worker/wrangler.toml:178, platform_worker/wrangler.toml:729-735"
+    },
+    {
+      "name": "REGISTRATION_NOTIFY_EMAIL",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "UNEXPLAINED",
+      "source": "deliverables/greenjobs_migration_2026-11-06/qa/CI_PARITY_2026-12-06.md:36",
+      "note": "Production only; the code falls back to OPS_ALERT_EMAIL, which is empty on staging (platform_worker/src/accounts/register.js:396). The source lists it as intentional without saying why."
+    },
+    {
+      "name": "ROBOTS_INDEX",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Pinned: staging is never indexed.",
+      "source": "platform_worker/wrangler.toml:188, platform_worker/wrangler.toml:744"
+    },
+    {
+      "name": "STAFF_EMAILS",
+      "kind": "var",
+      "envs": [
+        "staging"
+      ],
+      "reason": "UNEXPLAINED",
+      "source": "deliverables/greenjobs_migration_2026-11-06/qa/STAFF_SIGNIN_FALLBACK.md:22-24",
+      "note": "The staff list rule covers production, staging-gj and staging-gj-uk; nothing says why the legacy staging has a different list."
+    },
+    {
+      "name": "STAFF_EMAILS",
+      "kind": "var",
+      "envs": [
+        "staging-uk"
+      ],
+      "reason": "No Access application on this host: the staff console fails closed, staff use the IE host.",
+      "source": "platform_worker/wrangler.toml:269, deploy/ENVIRONMENTS.md:28"
+    },
+    {
+      "name": "STAFF_IDP_CLIENT_ID",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "staging-gj has its own sign-in fallback identity; the fallback is off on the other staging environments.",
+      "source": "platform_worker/wrangler.toml:381-383, deliverables/greenjobs_migration_2026-11-06/qa/STAFF_SIGNIN_FALLBACK.md:20-21"
+    },
+    {
+      "name": "STAFF_IDP_ISSUER",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "staging-gj has its own sign-in fallback identity; the fallback is off on the other staging environments.",
+      "source": "platform_worker/wrangler.toml:381-383, deliverables/greenjobs_migration_2026-11-06/qa/STAFF_SIGNIN_FALLBACK.md:20-21"
+    },
+    {
+      "name": "STAFF_IDP_ENABLED",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj-uk"
+      ],
+      "reason": "The staff sign-in fallback is on in staging-gj and production only.",
+      "source": "deliverables/greenjobs_migration_2026-11-06/qa/STAFF_SIGNIN_FALLBACK.md:20-21, platform_worker/wrangler.toml:681"
+    },
+    {
+      "name": "STAFF_IDP_MAIL_PROVIDER",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj-uk"
+      ],
+      "reason": "The staff sign-in fallback is on in staging-gj and production only.",
+      "source": "deliverables/greenjobs_migration_2026-11-06/qa/STAFF_SIGNIN_FALLBACK.md:20-21, platform_worker/wrangler.toml:681"
+    },
+    {
+      "name": "STAFF_IDP_REDIRECT_URIS",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj-uk"
+      ],
+      "reason": "The staff sign-in fallback is on in staging-gj and production only.",
+      "source": "deliverables/greenjobs_migration_2026-11-06/qa/STAFF_SIGNIN_FALLBACK.md:20-21, platform_worker/wrangler.toml:681"
+    },
+    {
+      "name": "STAFF_IDP_MAIL_FROM",
+      "kind": "var",
+      "envs": [
+        "staging-gj"
+      ],
+      "reason": "Staging sign-in codes have their own switch and sender while member mail stays off; production uses MAIL_FROM.",
+      "source": "deliverables/greenjobs_migration_2026-11-06/qa/STAFF_SIGNIN_FALLBACK.md:57-59, platform_worker/wrangler.toml:686"
+    },
+    {
+      "name": "UPTIME_ENABLED",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "The uptime check of the live boards runs from production only.",
+      "source": "platform_worker/wrangler.toml:736, platform_worker/src/uptime.js:3-6"
+    },
+    {
+      "name": "UPTIME_TARGETS",
+      "kind": "var",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Read only when UPTIME_ENABLED is on.",
+      "source": "platform_worker/wrangler.toml:62-63, platform_worker/src/uptime.js:3-6"
+    },
+    {
+      "name": "DB",
+      "kind": "binding",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Every environment has its own database.",
+      "source": "deploy/ENVIRONMENTS.md:145, platform_worker/wrangler.toml:228"
+    },
+    {
+      "name": "CVS",
+      "kind": "binding",
+      "envs": [
+        "staging",
+        "staging-uk"
+      ],
+      "reason": "R2 is not enabled on the legacy staging account.",
+      "source": "platform_worker/wrangler.toml:244, deploy/environments.json:26"
+    },
+    {
+      "name": "CVS",
+      "kind": "binding",
+      "envs": [
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "A separate private staging bucket.",
+      "source": "platform_worker/wrangler.toml:467, platform_worker/wrangler.toml:581"
+    },
+    {
+      "name": "name",
+      "kind": "setting",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Each environment is its own Worker script.",
+      "source": "platform_worker/wrangler.toml:248-253"
+    },
+    {
+      "name": "workers_dev",
+      "kind": "setting",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Staging is served on workers.dev hosts, production on zone routes.",
+      "source": "platform_worker/wrangler.toml:9-14, platform_worker/wrangler.toml:253"
+    },
+    {
+      "name": "routes",
+      "kind": "setting",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Staging is served on workers.dev hosts, production on zone routes.",
+      "source": "platform_worker/wrangler.toml:9-14, platform_worker/wrangler.toml:588"
+    },
+    {
+      "name": "compatibility_flags",
+      "kind": "setting",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "Test site only: lets the Worker reach the static files through the pages.dev proxy; never on production.",
+      "source": "platform_worker/wrangler.toml:148-151, platform_worker/wrangler.toml:257"
+    },
+    {
+      "name": "triggers",
+      "kind": "setting",
+      "envs": [
+        "staging"
+      ],
+      "reason": "UNEXPLAINED",
+      "source": "deliverables/greenjobs_migration_2026-11-06/qa/CI_PARITY_2026-12-06.md:32",
+      "note": "Runs less often than production. The source asks to confirm or realign; the 6 Dec parity change (platform_worker/wrangler.toml:371) covered staging-gj only."
+    },
+    {
+      "name": "triggers",
+      "kind": "setting",
+      "envs": [
+        "staging-uk",
+        "staging-gj-uk"
+      ],
+      "reason": "No cron on the second Worker: the first one already drains the shared database, two would race.",
+      "source": "deploy/ENVIRONMENTS.md:27, platform_worker/wrangler.toml:251, platform_worker/wrangler.toml:476"
+    },
+    {
+      "name": "observability",
+      "kind": "setting",
+      "envs": [
+        "staging",
+        "staging-uk",
+        "staging-gj",
+        "staging-gj-uk"
+      ],
+      "reason": "UNEXPLAINED",
+      "source": "commit f85ecad5",
+      "note": "Added to production only (guardrail gap 7, platform_worker/wrangler.toml:787); nothing says why staging lacks it."
+    }
+  ]
+}

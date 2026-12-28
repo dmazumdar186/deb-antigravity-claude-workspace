@@ -2,7 +2,7 @@
 
 Source of truth: `environments.json` (read by `release.py` and `smoke.py`) and the `[env.staging]` /
 `[env.production]` sections of `platform_worker/wrangler.toml`. `release.py check-config` fails CI if they
-disagree, or if an env section is missing a var (wrangler does not inherit vars or bindings into envs).
+disagree, or if an env section is missing a var (wrangler does not inherit vars or bindings into envs). It also fails on a staging/production difference that is not in `env_exceptions.json`, and on an entry there that no longer differs.
 
 ## Staging (our Cloudflare account)
 
