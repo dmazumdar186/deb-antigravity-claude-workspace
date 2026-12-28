@@ -217,7 +217,7 @@ export function companiesConsoleHtml(site, email) {
 const JS = `(() => {
   const $ = (s) => document.querySelector(s);
   const ERR = { company_exists: 'another company on this board already has this name or website', invalid_input: 'please check these fields (every field is needed, without < > or HTML codes):', internal: 'the site could not complete this just now; nothing was changed. Wait a minute and try again', rate_limited: 'too many requests; wait a minute and try again', network: 'the request did not reach the site; check your connection and try again',
-    stale_version: 'someone else changed this company after you opened it. Note your changes, reload the page and enter them again',
+    stale_version: 'reload the page and try again',
     not_found: 'company not found on this board', forbidden: 'staff only' };
   let q = '';
   let offset = 0;

@@ -356,12 +356,11 @@ const JS = `(() => {
   const COMPANY_ERR = { company_exists: 'this company (same name or website) is already on this board, nothing was created. Use Add a colleague', email_in_use: 'that email already has a GreenJobs account (a candidate, or a login for a company on this board), so nothing was created. Use a different contact email, or for a colleague of an existing company use Add a colleague',
     login_disabled: 'that email has a login staff turned off; it is not turned back on from here', invalid_input: 'please check these fields (every field is needed, without < > or HTML codes):', internal: 'the site could not complete this just now; nothing was created. Wait a minute and try again', rate_limited: 'too many requests; wait a minute and try again' };
   const COMPANY_LABEL = { company_name: 'Company name', website: 'Website', contact_name: 'Contact name', contact_email: 'Contact email', phone: 'Phone', job_credits: 'Job credits', ticket: 'Ticket reference' };
-  const LOGO_ERR = { unsupported_image: 'the site could not read that file as a PNG, JPEG or WebP image', logo_too_large: 'the file is over 1 MB', invalid_dimensions: 'the image must be 16 to 4096 pixels a side',
+  const LOGO_ERR = { unsupported_image: 'that file is not a PNG, JPEG or WebP image', logo_too_large: 'the file is over 1 MB', invalid_dimensions: 'the image must be 16 to 4096 pixels a side',
     logo_store_unavailable: 'logo storage is not available right now; try again later', not_found: 'no such company on this board', forbidden: 'only GreenJobs staff can set a logo' };
   const fileB64 = (file) => new Promise((ok, fail) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.onerror = () => fail(fr.error); fr.readAsDataURL(file); });
   async function sendLogo(employerId, file) {
-    if (!file || !file.name) return 'No logo file chosen.';
-    if (!file.size) return 'Logo not saved: the file is empty.';
+    if (!file || !file.size) return 'No logo file chosen.';
     if (file.size > 1048576) return 'Logo not saved: ' + LOGO_ERR.logo_too_large + '.';
     const r = await fetch('/api/admin/employers/' + encodeURIComponent(employerId) + '/logo', { method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': uuid() }, body: JSON.stringify({ image_b64: await fileB64(file) }) });
@@ -424,7 +423,7 @@ const JS = `(() => {
     $('#company-logo-result').textContent = r.ok && j.employer_id && logo
       ? await sendLogo(j.employer_id, logo).catch(() => 'Logo not saved: the upload failed. Add it under Company logo.') : '';
     } catch (e) {
-      $('#company-result').textContent = 'Not confirmed: no answer came back from the site. Check the company list; if the company is not there, press Create company again without changing the form.';
+      $('#company-result').textContent = 'Not done: the request did not reach the site, so check the company list before trying again. If the company is not there, press Create company again.';
     } finally { if (go) go.disabled = false; }
   });
   $('#colleague').addEventListener('submit', async (ev) => {

@@ -598,7 +598,7 @@ const CONSOLE_JS = `'use strict';
       if (more.length) { body.regions_by_site = {}; for (const s of more) body.regions_by_site[s] = regionList(s); }
       r = await save('POST', '/api/admin/jobs', body);
     }
-    if (!r) { say('Not confirmed: no answer came back from the site. Check the jobs list below (reload it if needed); if your job or change is not there, press Save again without changing the form.'); return; }
+    if (!r) { say('Not done: the request did not reach the site; check your connection and try again'); return; }
     if (r.status >= 400) say(saveErrorText(r.status, r.data, STAFF));
     else {
       say('Saved. It is on the public board within 5 minutes.');
