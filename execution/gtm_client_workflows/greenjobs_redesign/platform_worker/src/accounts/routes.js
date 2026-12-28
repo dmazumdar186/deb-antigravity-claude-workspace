@@ -29,6 +29,7 @@ import { shellCtx, shellPage } from '../render/pages.js';
 import { esc } from '../render/lib.js';
 import { SQL_AUDIT } from '../routes/admin.js';
 import { cvStorage, dedupeKey, deliverApplication, isLinkMode, mailNotReady, mailNotReadyResponse, MAIL_NOT_READY_MESSAGE, routeApplication, SQL_APP_INSERT, SQL_APPLY_JOB } from '../routes/apply.js';
+import { afterAnswer, confirmApplication } from '../candidate_mail.js';
 import { idOfSlug, slugOf } from '../routes/board.js';
 import { describeQuery } from '../listmail/alerts.js';
 import { suppress } from '../listmail/core.js';
@@ -68,6 +69,7 @@ const MESSAGES = {
   company_sent: 'If we can deliver to that address, an email from GreenJobs is on its way: a link to confirm your company registration (it works once, for 15 minutes), or what to do next. Nothing within 5 minutes? Check your spam or junk folder.',
   registered: 'Your account is ready. Add your details and upload your CV below.',
   company_registered: 'Thank you, your email address is confirmed. GreenJobs staff review every new company and email you when yours is approved. Posting a job also needs job credits: a new company starts with 0, and GreenJobs adds credits with your advertising package.',
+  company_exists: 'This email address already has a company on GreenJobs, so we did not create a second one. If it is waiting for approval, staff email you when it is approved. To add a different company, or if you cannot see yours, email {help}.',
   signed_out: 'You are signed out.',
   link_invalid: 'That sign-in link is not valid, has expired or was already used. Ask for a new one below.',
   password_wrong: 'That email address or username and password do not match. Try again, or email yourself a sign-in link below.',
@@ -705,6 +707,7 @@ async function applyStored(c) {
     if (appCvKey) await env.CVS.delete(appCvKey);
     return fail(c, 'delivery_failed', 502, 'The application could not be sent. Please try again.');
   }
+  await afterAnswer(c.waitUntil, () => confirmApplication(env, c.mailer, appId, status, now));
   return done(c, 'applied', { status: 'received', delivery: status, application_id: appId }, wantsJson(request) ? 201 : 200);
 }
 
@@ -758,12 +761,12 @@ async function deleteMine(c) {
 
 // ---------- router ----------
 
-export async function accountRoute({ request, env, site, url, now, rate, mailer }) {
+export async function accountRoute({ request, env, site, url, now, rate, mailer, waitUntil = null }) {
   if (!accountsEnabled(env)) return err('not_found', 404);
   const m = PATH.exec(url.pathname);
   if (!m || m[1] !== site) return err('not_found', 404);
   const sub = m[2] || '';
-  const c = { request, env, site, url, now, rate, mailer };
+  const c = { request, env, site, url, now, rate, mailer, waitUntil };
   const method = request.method;
   if (method === 'GET' || method === 'HEAD') {
     if (sub === '') return new Response(null, { status: 301, headers: { Location: `/${site}/account/`, 'Cache-Control': 'no-store' } });

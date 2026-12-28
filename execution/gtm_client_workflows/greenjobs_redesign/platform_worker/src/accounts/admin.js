@@ -291,7 +291,7 @@ export function accountsConsoleHtml(site, email) {
 <form id="logo-form"><label>Company ID <input name="employer_id" required maxlength="120" pattern="(ie|uk):[a-z0-9]{1,16}:[A-Za-z0-9_.\-]{1,64}"></label>
 <label>Logo file <input name="logo" type="file" required accept="image/png,image/jpeg,image/webp"></label>
 <button type="submit">Upload logo</button></form><p id="logo-result" role="status"></p></section>
-<section id="pending-companies"><h2>Pending companies</h2><p>Companies that registered themselves on this board and confirmed their email address. They cannot post until approved. Approve gives the job credits you enter (default 0: assign credits here or in <a href="/admin/entitlements">Allowances</a>); the company is emailed. Reject keeps them from posting.</p>
+<section id="pending-companies"><h2>Pending companies</h2><p>Companies that registered themselves on this board and confirmed their email address. They cannot post until approved. Approve gives the job credits you enter (default 0: assign credits here or in <a href="/admin/entitlements">Allowances</a>); the company is emailed. Reject keeps them from posting. &quot;Possible duplicate&quot; means a company with the same name or contact email is already on this board: check before you approve.</p>
 <p><button type="button" id="pending-reload">Refresh</button></p><table><thead><tr><th>Registered</th><th>Company</th><th>Contact</th><th>Email</th><th>Phone</th><th>Website</th><th>Boards</th><th>Decision</th></tr></thead><tbody id="pending"></tbody></table>
 <p id="pending-result" role="status"></p></section></main>
 <script src="/admin/accounts.js" defer></script></body></html>`, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', ...HEADERS } });
@@ -326,14 +326,18 @@ const JS = `(() => {
     if (!rows.length) { const tr = document.createElement('tr'); cell(tr, 'No pending companies.').colSpan = 8; body.appendChild(tr); return; }
     for (const g of rows) {
       const tr = document.createElement('tr');
-      cell(tr, String(g.created_at).slice(0, 10)); cell(tr, g.company_name); cell(tr, g.contact_name); cell(tr, g.email_norm);
+      cell(tr, String(g.created_at).slice(0, 10)); const name = cell(tr, g.company_name); cell(tr, g.contact_name); cell(tr, g.email_norm);
       cell(tr, g.phone); cell(tr, g.website || ''); cell(tr, g.sites_requested);
+      const dup = g.possible_duplicates || [];
+      if (dup.length) { const n = document.createElement('p'); const b = document.createElement('strong'); b.textContent = 'Possible duplicate of: ';
+        n.append(b, dup.map((d) => d.name + ' (' + d.id + ', ' + d.state + ')').join('; ')); name.appendChild(n); }
       const td = cell(tr, '');
       const credits = document.createElement('input'); credits.type = 'number'; credits.min = '0'; credits.max = '1000'; credits.value = '0'; credits.setAttribute('aria-label', 'Job credits');
       const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Approve';
       const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Reject';
       const decide = async (action) => {
         if (action === 'reject' && !confirm('Reject ' + g.company_name + '?')) return;
+        if (action === 'approve' && dup.length && !confirm(g.company_name + ' may already be on this board (' + dup.map((d) => d.name).join('; ') + '). Approve it as a separate company?')) return;
         const payload = action === 'approve' ? { job_credits: Number(credits.value || 0) } : {};
         const d = await fetch('/api/admin/registrations/' + encodeURIComponent(g.employer_id) + '/' + action, { method: 'POST', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json', 'Idempotency-Key': uuid() }, body: JSON.stringify(payload) });

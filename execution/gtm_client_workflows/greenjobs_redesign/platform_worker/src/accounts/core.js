@@ -325,7 +325,7 @@ export function registerEmail(env, { to, site, link, kind }) {
     ]);
 }
 
-const boardName = (site) => (site === 'uk' ? 'greenjobs.co.uk' : 'greenjobs.ie');
+export const boardName = (site) => (site === 'uk' ? 'greenjobs.co.uk' : 'greenjobs.ie');
 const oneLine = (v) => String(v).replace(/[\r\n]+/g, ' ').slice(0, 200);
 
 /** Staff approved a company registration. Posting needs job credits: the mail says how many it has (0 = none yet). */

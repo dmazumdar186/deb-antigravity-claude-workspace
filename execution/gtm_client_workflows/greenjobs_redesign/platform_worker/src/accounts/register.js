@@ -24,6 +24,11 @@
 //                                            audit-logged; session. Pending or rejected companies cannot post
 //                                            (routes/employer.js authenticateEmployer: pending -> 403 pending_approval;
 //                                            rejected -> employer_accounts 'disabled' -> 403).
+//                                            ONE company per address and board (B13, SQL_OWN_COMPANY): a second link
+//                                            from the same address creates nothing and says so (the link proved the
+//                                            address, so this tells nobody else anything; the POST above stays neutral).
+//                                            Same company name from ANOTHER address: a separate pending company, never
+//                                            attached to the first, marked "possible duplicate" for staff.
 // Staff (index.js admin(): Cloudflare Access, same-origin Origin, JSON, Idempotency-Key; people only, never a service
 // token):
 //   GET  /api/admin/registrations[?status=pending|approved|rejected]   this site's company registrations
@@ -35,6 +40,7 @@
 // typed details (payload_json) are cleared when the link is used, and on expiry by the next registration.
 
 import { headerSafe } from '../mail.js';
+import { afterAnswer, welcomeCandidate } from '../candidate_mail.js';
 import {
   accountHelpEmail, accountKey, accountOrigin, mailFromFor, companyApprovedEmail, companyRejectedEmail, createSession, emailHash, existingAccountEmail,
   issueToken, randomToken, recipientCapped, registerEmail, SIGNIN_HELP, staffAddress, TOKEN_TTL_MIN,
@@ -267,8 +273,14 @@ export function registerVerifyPage(c) {
 
 const LINK_INVALID = 'That link is not valid, has expired or was already used. You can register again, or sign in if you already finished.';
 
-function linkInvalid(c, reason) {
+const LINK_USED_COMPANY = 'This link was already used, so your company registration has reached GreenJobs. You do not need to register again. Sign in to see it.';
+
+function linkInvalid(c, reason, kind) {
   if (wantsJson(c.request)) return json({ error: 'link_invalid', reason }, 400);
+  if (reason === 'used' && kind === 'employer') { // a double press: never send the person round to register a second time (B13)
+    return htmlPage(c.env, c.site, c.url, c.now, 'Link already used', `<h1>Link already used</h1><p class="lede" role="alert">${esc(LINK_USED_COMPANY)}</p>
+<p><a class="btn" href="/${c.site}/account/">Sign in</a></p>`, 400);
+  }
   return htmlPage(c.env, c.site, c.url, c.now, 'Link not valid', `<h1>Link not valid</h1><p class="lede" role="alert">${esc(LINK_INVALID)}</p>
 <p><a class="btn" href="/${c.site}/account/">Sign in</a> <a class="btn" href="/${c.site}/account/register">Create an account</a> <a class="btn" href="/${c.site}/account/register-company">Register your company</a></p>`, 400);
 }
@@ -286,7 +298,7 @@ async function checkSignup(env, token, now) {
   const th = await sha256Hex(token);
   const row = await env.DB.prepare('SELECT kind, site, payload_json, expires_at, used_at FROM account_signups WHERE token_hash = ?1').bind(th).first();
   if (!row) return { ok: false, reason: 'invalid' };
-  if (row.used_at) return { ok: false, reason: 'used' };
+  if (row.used_at) return { ok: false, reason: 'used', kind: row.kind };
   if (row.expires_at < nowIso(now)) return { ok: false, reason: 'expired' };
   let p = {};
   try { p = JSON.parse(row.payload_json); } catch { p = {}; }
@@ -325,6 +337,15 @@ async function accountFor(env, p, kind, site, now, consent) {
   return { ok: true, id, created: true, stmts };
 }
 
+/**
+ * The company an address (?1) can already use on a board (?2) at a time (?3): its login is active and staff have not
+ * switched the company off. Pending counts. A rejected, switched-off or lapsed one does not: that person may register
+ * again, and staff see the new one marked as a possible duplicate.
+ */
+const SQL_OWN_COMPANY = `SELECT ea.employer_id FROM employer_accounts ea JOIN employers own ON own.id = ea.employer_id
+  WHERE ea.email_norm = ?1 AND own.site = ?2 AND ea.status = 'active' AND (ea.expires_at IS NULL OR ea.expires_at > ?3)
+    AND NOT EXISTS (SELECT 1 FROM employer_status st WHERE st.employer_id = ea.employer_id AND st.disabled = 1)`;
+
 export async function registerVerify(c) {
   const { env, request, now, rate } = c;
   if (!accountKey(env)) return fail(c, 'auth_unavailable', 503);
@@ -333,7 +354,7 @@ export async function registerVerify(c) {
   const b = await readBody(request);
   if (!b.ok) return fail(c, 'invalid_form', b.status);
   const r = await checkSignup(env, str(b.get('t'), 600), now);
-  if (!r.ok) return linkInvalid(c, r.reason);
+  if (!r.ok) return linkInvalid(c, r.reason, r.kind);
   const p = r.payload;
   const site = r.site; // the board the registration was made on (site of origin)
   const consent = r.kind === 'candidate' && p.consent === true;
@@ -343,7 +364,7 @@ export async function registerVerify(c) {
   const t = nowIso(now);
   const rid = `register:${r.tokenHash.slice(0, 32)}`;
   const stmts = [r.claim, ...a.stmts]; // the claim first: one transaction with every write
-  const created = [];
+  const boardsAsked = []; // [{eid, at}]: `at` = the index of its employers INSERT, which decides whether it was created
   if (r.kind === 'candidate') {
     if (a.created && consent && !(await isSuppressed(db, site, p.email, ['newsletter_unsubscribed']))) {
       const nl = `${site}:nl:${(await sha256Hex(`${site}|${p.email}`)).slice(0, 24)}`;
@@ -359,30 +380,42 @@ export async function registerVerify(c) {
     for (const s of boards) {
       const uuid = await uuidFromSeed(`employer.register|${s}|${r.tokenHash}`);
       const eid = `${s}:gj:${uuid}`;
-      created.push(eid);
+      boardsAsked.push({ eid, at: stmts.length });
+      // The guard sits INSIDE the batch (one transaction), so two links pressed at the same moment cannot both pass it.
+      // Every later row is written only for a company that is there.
+      const made = 'WHERE EXISTS (SELECT 1 FROM employers WHERE id = ';
       stmts.push(
         db.prepare(`INSERT INTO employers (id, site, source, source_id, name, name_norm, contact_name, contact_email, phone, website, created_at, updated_at)
-          VALUES (?1, ?2, 'console', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10) ON CONFLICT DO NOTHING`)
-          .bind(eid, s, `reg-${uuid}`, p.company, nameNorm(p.company) || p.company.toLowerCase(), p.contact, p.email, p.phone, p.website || null, t),
+          SELECT ?4, ?2, 'console', ?5, ?6, ?7, ?8, ?1, ?9, ?10, ?3, ?3 WHERE NOT EXISTS (${SQL_OWN_COMPANY}) ON CONFLICT DO NOTHING`)
+          .bind(p.email, s, t, eid, `reg-${uuid}`, p.company, nameNorm(p.company) || p.company.toLowerCase(), p.contact, p.phone, p.website || null),
         db.prepare(`INSERT INTO employer_entitlements (employer_id, site, job_credits, pending, source, created_at, updated_at)
-          VALUES (?1, ?2, ?3, 1, 'console', ?4, ?4) ON CONFLICT DO NOTHING`).bind(eid, s, NEW_EMPLOYER_JOB_CREDITS, t),
+          SELECT ?1, ?2, ?3, 1, 'console', ?4, ?4 ${made}?1) ON CONFLICT DO NOTHING`).bind(eid, s, NEW_EMPLOYER_JOB_CREDITS, t),
         db.prepare(`INSERT INTO employer_accounts (email_norm, employer_id, status, expires_at, created_by, created_at, updated_at)
-          VALUES (?1, ?2, 'active', NULL, 'self-registration', ?3, ?3) ON CONFLICT DO NOTHING`).bind(p.email, eid, t),
+          SELECT ?1, ?2, 'active', NULL, 'self-registration', ?3, ?3 ${made}?2) ON CONFLICT DO NOTHING`).bind(p.email, eid, t),
         db.prepare(`INSERT INTO employer_registrations (employer_id, site, account_id, email_norm, company_name, contact_name, phone, website,
-          sites_requested, status, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'pending', ?10, ?10) ON CONFLICT DO NOTHING`)
+          sites_requested, status, created_at, updated_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'pending', ?10, ?10 ${made}?1) ON CONFLICT DO NOTHING`)
           .bind(eid, s, a.id, p.email, p.company, p.contact, p.phone, p.website || null, p.sites, t),
-        db.prepare(SQL_AUDIT).bind(t, 'account', 'employer.register', 'employer', eid, rid,
-          JSON.stringify({ account_id: a.id, site_of_origin: site, sites: p.sites, status: 'pending' })),
+        db.prepare(`INSERT OR IGNORE INTO audit_log (at, actor, action, entity, entity_id, request_id, detail_json)
+          SELECT ?1, 'account', 'employer.register', 'employer', ?2, ?3, ?4 ${made}?2)`)
+          .bind(t, eid, rid, JSON.stringify({ account_id: a.id, site_of_origin: site, sites: p.sites, status: 'pending' })),
+        db.prepare(`INSERT OR IGNORE INTO audit_log (at, actor, action, entity, entity_id, request_id, detail_json)
+          SELECT ?3, 'account', 'employer.register_exists', 'employer', employer_id, ?5, ?6 FROM (${SQL_OWN_COMPANY} ORDER BY ea.created_at, ea.employer_id LIMIT 1)
+          WHERE NOT EXISTS (SELECT 1 FROM employers WHERE id = ?4)`)
+          .bind(p.email, s, t, eid, rid, JSON.stringify({ account_id: a.id, site_of_origin: site, sites: p.sites })),
       );
     }
   }
   const res = await db.batch(stmts);
   // another request spent the link between our check and this batch: its writes (same ids, ON CONFLICT) stand; ours were no-ops
-  if ((res[0].meta?.changes ?? 0) !== 1) return linkInvalid(c, 'used');
-  if (r.kind === 'employer') await notifyStaff(c, p, created, now);
+  if ((res[0].meta?.changes ?? 0) !== 1) return linkInvalid(c, 'used', r.kind);
+  const created = boardsAsked.filter((x) => (res[x.at].meta?.changes ?? 0) === 1).map((x) => x.eid);
+  if (created.length) await notifyStaff(c, p, created, now);
   const s = await createSession(env, a.id, c.site, now);
-  return done(c, r.kind === 'candidate' ? (a.created ? 'registered' : 'signed_in') : 'company_registered',
-    r.kind === 'candidate' ? { created: a.created } : { employers: created, status: 'pending' }, 200, { 'Set-Cookie': s.cookie });
+  const cookie = { 'Set-Cookie': s.cookie };
+  if (r.kind === 'candidate' && a.created) await afterAnswer(c.waitUntil, () => welcomeCandidate(env, c.mailer, { accountId: a.id, to: p.email, site }, now));
+  if (r.kind === 'candidate') return done(c, a.created ? 'registered' : 'signed_in', { created: a.created }, 200, cookie);
+  if (!created.length) return done(c, 'company_exists', { employers: [], status: 'exists' }, 200, cookie);
+  return done(c, 'company_registered', { employers: created, status: 'pending' }, 200, cookie);
 }
 
 /**
@@ -392,6 +425,12 @@ export async function registerVerify(c) {
  */
 async function notifyStaff(c, p, employerIds, now) {
   const { env } = c;
+  const dup = [];
+  try {
+    for (const id of employerIds) dup.push(...((await possibleDuplicates(env.DB, id.slice(0, 2), id)).get(id) || []));
+  } catch (e) { // advice only: the mail itself must still go out
+    console.error('accounts: duplicate check for the staff mail failed', e?.message);
+  }
   // a comma-separated list: the GreenJobs staff who approve new companies (+ ops), each address validated
   const to = String(env.REGISTRATION_NOTIFY_EMAIL || env.OPS_ALERT_EMAIL || '').split(',').map((s) => s.trim()).filter((s) => s && isValidEmail(s));
   if (!to.length) {
@@ -407,6 +446,8 @@ async function notifyStaff(c, p, employerIds, now) {
       `A company registered itself and confirmed its email address. It cannot post until staff approve it.`, '',
       `Company: ${one(p.company)}`, `Contact: ${one(p.contact)}`, `Email: ${one(p.email)}`, `Phone: ${one(p.phone)}`,
       `Website: ${one(p.website) || '-'}`, `Boards: ${boards}`, '',
+      ...(dup.length ? ['POSSIBLE DUPLICATE: a company with the same name or contact email is already on the board. Please check before you approve:',
+        ...dup.map((d) => `${one(d.name)} (${d.id}, ${d.state})`), ''] : []),
       'Approve or reject (with the job credits to give) in the staff console:',
       ...employerIds.map((id) => `${boardOriginFor(env, id.slice(0, 2), c.url)}/admin/accounts#pending-companies (${id})`),
     ].join('\n'),
@@ -427,13 +468,39 @@ export async function registrationsOf(db, accountId) {
 export const REGISTRATIONS_PATH = '/api/admin/registrations';
 export const REGISTRATION_DECIDE = /^\/api\/admin\/registrations\/([^/]+)\/(approve|reject)$/;
 
+/**
+ * Companies already on the board with the same normalised name, or the same contact email, as a PENDING registration:
+ * Map(employer_id -> [{id, name, state}], at most 5 each). Advice for the staff decision, worked out on read (nothing
+ * stored); two offices or two firms with one name are legitimate, so nothing is blocked or joined up.
+ */
+export async function possibleDuplicates(db, site, onlyId = null) {
+  const { results } = await db.prepare(`SELECT r.employer_id, e.id, e.name,
+      CASE WHEN st.disabled = 1 THEN 'switched off' WHEN er.status = 'rejected' THEN 'rejected' WHEN en.pending = 1 THEN 'waiting for approval' ELSE 'on the board' END AS state
+    FROM employer_registrations r JOIN employers me ON me.id = r.employer_id
+    JOIN employers e ON e.site = r.site AND e.id <> r.employer_id AND (e.name_norm = me.name_norm OR lower(trim(e.contact_email)) = r.email_norm)
+    LEFT JOIN employer_status st ON st.employer_id = e.id
+    LEFT JOIN employer_registrations er ON er.employer_id = e.id
+    LEFT JOIN employer_entitlements en ON en.employer_id = e.id
+    WHERE r.site = ?1 AND r.status = 'pending' AND (?2 IS NULL OR r.employer_id = ?2)
+    ORDER BY r.employer_id, e.created_at, e.id LIMIT 1000`).bind(site, onlyId).all();
+  const out = new Map();
+  for (const x of results) {
+    const l = out.get(x.employer_id) || [];
+    if (l.length < 5) l.push({ id: x.id, name: x.name, state: x.state });
+    out.set(x.employer_id, l);
+  }
+  return out;
+}
+
 export async function staffListRegistrations(ctx) {
   const status = new URL(ctx.request.url).searchParams.get('status') || 'pending';
   if (!['pending', 'approved', 'rejected'].includes(status)) return json({ error: 'invalid_input', fields: ['status'] }, 400);
   const { results } = await ctx.env.DB.prepare(`SELECT employer_id, site, email_norm, company_name, contact_name, phone, website, sites_requested,
     status, decided_by, decided_at, created_at FROM employer_registrations WHERE site = ?1 AND status = ?2 ORDER BY created_at, employer_id LIMIT 200`)
     .bind(ctx.site, status).all();
-  return json({ registrations: results });
+  if (status !== 'pending' || !results.length) return json({ registrations: results });
+  const dup = await possibleDuplicates(ctx.env.DB, ctx.site);
+  return json({ registrations: results.map((x) => ({ ...x, possible_duplicates: dup.get(x.employer_id) || [] })) });
 }
 
 export async function staffDecideRegistration(ctx, rawId, action, mailer) {
