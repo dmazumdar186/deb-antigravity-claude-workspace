@@ -22,6 +22,7 @@
 
 import { displayLocations, intVar, nowIso, sha256Hex, todayUtc, err, json } from '../util.js';
 import { liveWhere } from '../live.js';
+import { regionTerms, splitRegions } from '../render/lib.js';
 import { isValidEmail, normEmail } from '../validate.js';
 import {
   CONFIRM_TTL_DAYS, DAY_MS, DONE_SQL, addDays, board, channelLive, emailHash, esc, heldConfirms, isSuppressed, isoWeek, ledgerMark,
@@ -60,7 +61,7 @@ export function canonicalJson(q) {
 function regionsOf(job) {
   let list = [];
   try { const v = JSON.parse(job.f_regions || '[]'); if (Array.isArray(v)) list = v.filter((x) => typeof x === 'string'); } catch { list = []; } // malformed list: fall back to the raw region
-  return list.length ? list : (job.region ? [job.region] : []);
+  return splitRegions(job.site, list.length ? list : (job.region ? [job.region] : []), job.f_workplace, job.f_loc);
 }
 
 function sectorsOf(job) {
@@ -94,8 +95,9 @@ export function jobMatches(job, q) {
   }
   if (q.region) {
     const r = lc(q.region);
+    const names = regionTerms(q.region); // GRE-1: an alert saved with the old combined label means both new regions
     // H21: any region of the job matches (job_facets list when present, else the single region)
-    if (!regionsOf(job).some((x) => lc(x) === r) && !lc(job.location).includes(r)) return false;
+    if (!regionsOf(job).some((x) => names.includes(lc(x))) && !lc(job.location).includes(r)) return false;
   }
   if (q.job_type && !lc(job.job_type).includes(lc(q.job_type))) return false;
   const boardCur = job.site === 'uk' ? 'GBP' : job.site === 'ie' ? 'EUR' : null;
@@ -401,12 +403,13 @@ async function reconfirmImports(ctx, secret, stats) {
 
 async function liveJobs(db, site, since, now) {
   const { results } = await db.prepare(`SELECT j.id, j.site, j.currency, j.title, j.location, j.region, j.job_type, j.sal_min, j.sal_max, j.sectors_json, j.summary,
-      j.description, COALESCE(j.posted_at, j.created_at) AS posted, e.name AS employer, f.regions_json AS f_regions
+      j.description, COALESCE(j.posted_at, j.created_at) AS posted, e.name AS employer, f.regions_json AS f_regions,
+      f.workplace AS f_workplace, f.loc_class AS f_loc
     FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_facets f ON f.job_id = j.id
     WHERE j.site = ?1 AND ${liveWhere('j', '?4')}
       AND COALESCE(j.posted_at, j.created_at) > ?2 AND COALESCE(j.posted_at, j.created_at) <= ?3
     ORDER BY posted DESC, j.id LIMIT 2000`).bind(site, since, nowIso(now), nowIso(now)).all();
-  return results;
+  return results.map((j) => ({ ...j, location: splitRegions(j.site, [j.location || ''], j.f_workplace, j.f_loc)[0] }));
 }
 
 async function digests(ctx, secret, stats) {

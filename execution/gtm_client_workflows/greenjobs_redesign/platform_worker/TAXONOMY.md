@@ -18,7 +18,7 @@
 - `agency`: names and whole-word markers that flag a recruitment agency.
 - `sites.{ie,uk}`: domain, currency, symbol, region unit, `regions` (the map regions, equal to
   `deliverables/greenjobs_redesign_2026-09-22/src/data/regions_{site}.json` keys; aliases stay in that file),
-  the `none` (nationwide/remote) and `elsewhere` buckets, which location classes the board carries, and the
+  the `none` (nationwide), `remote` and `elsewhere` buckets, which location classes the board carries, and the
   "hide abroad-only" home set.
 
 ## Changing it
@@ -31,6 +31,14 @@
    the file against `build_site.py` and the region tables; `parity.test.mjs` re-checks pages and figures.
 4. Template edits in the redesign (`_shell`, `job`, `jobs`, `_fit`) need `python3 tools/export_site_assets.py`
    so the Worker renders the same markup (`--check` fails the test run until you do).
+
+## Nationwide and Remote are two regions (GRE-1, 28 Dec 2026)
+
+`none` is "Nationwide" (IE) / "UK-wide" (UK) and `remote` is "Remote". The old combined label stays as `legacy_none`, never
+offered. No migration: `splitRegions` (`src/render/lib.js`, mirror `split_regions` in `build_site.py`) reads it, in a stored
+row or an API write, as Remote when workplace or loc_class is remote, else as `none`. An old search link or saved alert with
+it matches both (`regionTerms`; browser: `js/lib.js` filterJobs). `version` stays 1: the import refuses a batch of another
+version, and nothing re-classifies stored rows.
 
 ## Multiple regions per job (H21, 13 Dec 2026)
 

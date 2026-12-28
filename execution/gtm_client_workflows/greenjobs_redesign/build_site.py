@@ -64,10 +64,12 @@ STATS_OVERLAY = ".greenjobs-stats.json"  # --stats-json builds: the /api/stats b
 
 EDITIONS = {
     "ie": {"domain": "greenjobs.ie", "lang": "en-IE", "currency": "EUR", "sym": "€", "unit": "county",
-           "name": "Ireland", "short": "IE", "other": "uk", "elsewhere": "Elsewhere (UK & abroad)", "none": "Nationwide / remote",
+           "name": "Ireland", "short": "IE", "other": "uk", "elsewhere": "Elsewhere (UK & abroad)", "none": "Nationwide",
+           "remote": "Remote", "legacy_none": "Nationwide / remote",  # GRE-1: the one combined region, now two (split_regions)
            "outside_words": ["united kingdom", "uk", "england", "scotland", "wales", "northern ireland", "london"]},
     "uk": {"domain": "greenjobs.co.uk", "lang": "en-GB", "currency": "GBP", "sym": "£", "unit": "region",
-           "name": "the UK", "short": "UK", "other": "ie", "elsewhere": "Ireland & abroad", "none": "UK-wide / remote",
+           "name": "the UK", "short": "UK", "other": "ie", "elsewhere": "Ireland & abroad", "none": "UK-wide",
+           "remote": "Remote", "legacy_none": "UK-wide / remote",
            "outside_words": ["ireland", "dublin", "cork", "galway", "limerick"]},
 }
 
@@ -815,8 +817,15 @@ def loc_class(job: dict[str, Any], ie_places: list[str] | None = None, uk_places
         return "uk"
     if has_ie:
         return "ie"
+    # GRE-1: the edition's nationwide bucket named as the location or a region; ticked with Remote it stays home
+    home = str((EDITIONS.get(ed_key) or {}).get("none") or "").lower()
+    named = {x.strip() for x in reg.split(",")}
+    if home and home in named and "remote" in named:
+        return ed_key
     if has_remote:
         return "remote"
+    if home and (home in named or loc.strip() == home):
+        return ed_key
     if foreign:
         return "intl"
     if not loc.strip() and not country.strip():
@@ -941,16 +950,29 @@ def staff_regions(raw: Any) -> list[str]:
     return list(dict.fromkeys(x.strip() for x in v if isinstance(x, str) and x.strip()))
 
 
+def split_regions(ed: dict[str, Any], regions: list[str], workplace: Any = None, lc: Any = None) -> list[str]:
+    """GRE-1 (mirror of splitRegions in platform_worker/src/render/lib.js): the old combined label reads as Remote when
+    the job's workplace or loc_class is remote, else as the nationwide bucket; every other name is unchanged."""
+    to = ed["remote"] if "remote" in (workplace, lc) else ed["none"]
+    return list(dict.fromkeys(to if x.strip().lower() == ed["legacy_none"].lower() else x for x in regions))
+
+
+def loc_options(top_regions: list[dict[str, Any]], ed: dict[str, Any]) -> str:
+    """The board's location suggestions: the regions with jobs, then the nationwide bucket and Remote (render/pages.js)."""
+    return "".join(f'<option value="{esc(n)}">' for n in [r["name"] for r in top_regions] + [ed["none"], ed["remote"]])
+
+
 def resolve_regions(job: dict[str, Any], table: dict[str, Any], ed: dict[str, Any]) -> list[str]:
     # Request 4: a live job carries every region it was posted to; use those that name this edition's regions or its
-    # none / elsewhere bucket, so a Dublin + Cork job is listed under both. Unknown names fall back to the text match.
+    # none / remote / elsewhere bucket, so a Dublin + Cork job is listed under both. Unknown names fall back to the text match.
     chosen = job.get("staff_regions") or []
     if chosen:
-        valid = set(table["regions"]) | {ed["none"], ed["elsewhere"]}
+        valid = set(table["regions"]) | {ed["none"], ed["remote"], ed["elsewhere"]}
         picked = [x for x in chosen if x in valid]
         if picked:
             return picked
     text = " , ".join(str(job.get(k) or "") for k in ("region", "location")).lower()
+    text = text.replace(ed["legacy_none"].lower(), ed["none"].lower())  # its "remote" says nothing about the job
     found: list[str] = []
     for name, aliases in table["regions"].items():
         for alias in [name] + list(aliases):
@@ -964,11 +986,12 @@ def resolve_regions(job: dict[str, Any], table: dict[str, Any], ed: dict[str, An
         return found
     ed_key = "ie" if ed["short"] == "IE" else "uk"
     home_text = re.sub(r"northern\s+ireland", " ", text)
+    bucket = ed["remote"] if _word_hits(text, REMOTE_WORDS) or workplace_of(job) == "remote" else ed["none"]
     if _word_hits(home_text, HOME_WORDS[ed_key]):
-        return [ed["none"]]
+        return [bucket]
     if _word_hits(text, ed["outside_words"]):
         return [ed["elsewhere"]]
-    return [ed["none"]]
+    return [bucket]
 
 
 LINKEDIN_COMPANY = "https://www.linkedin.com/company/365837"
@@ -2369,13 +2392,19 @@ def d1_row_to_raw(r: dict[str, Any], ed_key: str) -> dict[str, Any]:
     except ValueError:
         sectors = []
     loc = " ".join(str(r.get("location") or "").split())
-    chosen = staff_regions(r.get("regions_json"))
+    ed = EDITIONS[ed_key]
+    split = lambda names: split_regions(ed, names, r.get("f_workplace"), r.get("f_loc"))  # noqa: E731
+    loc = split([loc])[0]
+    chosen = split(staff_regions(r.get("regions_json")))
+    region = split([str(r.get("region") or "")])[0]
+    if not chosen and region in (ed["none"], ed["remote"]):
+        chosen = [region]
     return {
         "id": slug, "slug": slug, "title": str(r.get("title") or ""), "employer": str(r.get("employer") or ""),
         "location": ", ".join(x.strip() for x in loc.split("||") if x.strip()) if "||" in loc else loc,
         # request 4: every chosen region feeds the region text (loc_class sees a London + abroad job as cross, not
         # as abroad-only) and resolve_regions lists the job under each one; no facets row -> the legacy region
-        "region": ", ".join(chosen) if chosen else str(r.get("region") or ""), "staff_regions": chosen,
+        "region": ", ".join(chosen) if chosen else region, "staff_regions": chosen,
         "type": str(r.get("job_type") or ""),
         "salary_min": r.get("sal_min"), "salary_max": r.get("sal_max"), "currency": r.get("currency") or None,
         "period": r.get("period") or None, "salary_text": str(r.get("sal_text") or ""),
@@ -3843,7 +3872,7 @@ def build_edition(
                  f"Filter {len(jobs)} live environmental and renewable energy roles by {ed['unit']}, sector, type and salary.",
                  {
                      "dataset": dataset_script(data, "index.html", True), "jsonld": jobs_jsonld(data, site_base) if site_base else "",
-                     "loc_options": "".join(f'<option value="{esc(r["name"])}">' for r in top_regions),
+                     "loc_options": loc_options(top_regions, ed),
                      "sector_select": select("f-sector", "Sector", [s["name"] for s in data["sectors"] if s["n"]], "All sectors"),
                      # Job type is folded into Contract + Workplace (visual 31); the hidden field keeps ?type= working as an alias.
                      "type_select": '<input type="hidden" id="f-type" name="type" value="">',

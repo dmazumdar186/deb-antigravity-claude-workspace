@@ -1,7 +1,7 @@
 {
  "edition": "ie",
  "unit": "county",
- "none_label": "Nationwide / remote",
+ "none_label": "Nationwide",
  "regions": {
   "Carlow": [],
   "Cavan": [],

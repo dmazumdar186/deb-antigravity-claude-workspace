@@ -5,12 +5,13 @@ import { renderDescription, safeParam } from '../validate.js';
 import { liveWhere } from '../live.js';
 import { isOldPlatformUrl } from '../oldplatform.js';
 import { descriptionHtml, redactContacts } from '../render/sanitise.js';
-import { feedHtml } from '../render/lib.js';
+import { feedHtml, splitRegions } from '../render/lib.js';
 import { boardOrigin } from '../formpage.js';
 
 const LIVE_SQL = `SELECT j.id, j.title, e.name AS employer, j.location, j.region, j.job_type, j.sal_min, j.sal_max,
   j.currency, j.period, j.sal_text, j.sectors_json, j.posted_at, j.closing_at, j.created_at, j.summary,
-  j.description, j.apply_mode, j.apply_url, COALESCE(pr.hide_contact, 0) AS hide_contact, f.regions_json AS regions_json
+  j.description, j.apply_mode, j.apply_url, COALESCE(pr.hide_contact, 0) AS hide_contact, f.regions_json AS regions_json,
+  f.workplace AS f_workplace, f.loc_class AS f_loc
   FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_promotions pr ON pr.job_id = j.id
   LEFT JOIN job_facets f ON f.job_id = j.id
   WHERE j.site = ?1 AND ${liveWhere('j', '?2')}`;
@@ -71,13 +72,15 @@ const shown = (r, s) => (hidden(r) ? redactContacts(s) : s);
 
 /** Shape of one entry in the static site's data/jobs.json. */
 export function toJobsJson(r) {
+  // GRE-1: a stored combined nationwide/remote label is emitted as the region it now is
+  const split = (list) => splitRegions(String(r.id).split(':')[0], list, r.f_workplace, r.f_loc);
   return {
     id: r.id,
     title: r.title,
     employer: r.employer || '',
-    location: displayLocations(r.location), // B5.1: old-platform "||" lists read "A, B"; D1 keeps the raw value
-    region: r.region || '', // legacy single region (the first one chosen)
-    regions: jobRegions(r), // request 4: all regions; additive, readers of `region` are unchanged
+    location: displayLocations(split([r.location || ''])[0]), // B5.1: old-platform "||" lists read "A, B"; D1 keeps the raw value
+    region: split([r.region || ''])[0], // legacy single region (the first one chosen)
+    regions: split(jobRegions(r)), // request 4: all regions; additive, readers of `region` are unchanged
     type: r.job_type || '',
     sal_text: r.sal_text || '',
     sectors: parseSectors(r.sectors_json),

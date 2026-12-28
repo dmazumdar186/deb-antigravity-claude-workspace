@@ -4,7 +4,7 @@
 // job type, level from the title, agency from the employer name, salary_label in the site currency).
 // Imports and feeds write the same table from the Python classifier; the Worker never classifies on read.
 
-import { TAXONOMY, edition, isAgency, levelOf, salaryLabel } from './render/lib.js';
+import { TAXONOMY, edition, isAgency, levelOf, salaryLabel, splitRegions } from './render/lib.js';
 import { descriptionHtml, stripTags } from './render/sanitise.js';
 import { renderDescription } from './validate.js';
 import { JOB_FACETS_UPSERT } from './sql_0003.js';
@@ -19,50 +19,53 @@ export const WORKPLACES = Object.keys(TAXONOMY.workplace);
 // lib.js TYPE_ALIAS: the job type folds into one contract tag (Home Based -> workplace remote instead).
 const TYPE_TO_CONTRACT = { Permanent: 'permanent', Contract: 'contract', 'Fixed-term': 'fixed-term', 'Full-time': 'full-time', 'Part-time': 'part-time', Volunteer: 'volunteer' };
 
-/** The region vocabulary of a site: its map regions plus the nationwide/remote and elsewhere buckets. */
+/** The region vocabulary of a site: its map regions plus the nationwide, remote and elsewhere buckets. */
 export function regionChoices(site) {
   const ed = edition(site);
-  return [...ed.regions, ed.none, ed.elsewhere];
+  return [...ed.regions, ed.none, ed.remote, ed.elsewhere];
 }
 
 export const MAX_REGIONS = 10; // job_facets.regions_json CHECK (json_array_length <= 10)
 
 /** Validate the taxonomy picks. Returns {ok, value:{sectors, region, regions, job_type, workplace}, errors}.
  * Regions: `regions` (a list of 1..10 distinct names from the site's vocabulary) wins when sent; otherwise the
- * single `region` of older clients is used as a one-item list. `region` in the value is always regions[0]. */
+ * single `region` of older clients is used as a one-item list. `region` in the value is always regions[0].
+ * GRE-1: the old combined nationwide/remote label is still accepted and stored as one of the two (splitRegions). */
 export function validatePicks(input, site) {
   const errors = [];
   const sectors = input.sectors ?? [];
   if (!Array.isArray(sectors) || sectors.length < 1 || sectors.length > 3 || new Set(sectors).size !== sectors.length || !sectors.every((s) => SECTOR_NAMES.has(s))) errors.push('sectors');
-  const choices = regionChoices(site);
+  const ed = edition(site);
+  const choices = [...regionChoices(site), ed.legacy_none];
+  const jobType = input.job_type === undefined || input.job_type === null || input.job_type === '' ? null : input.job_type;
+  const workplace = input.workplace === undefined || input.workplace === null || input.workplace === '' ? (jobType === 'Home Based' ? 'remote' : 'unspecified') : input.workplace;
   let region;
   let regions;
   if (input.regions !== undefined && input.regions !== null) {
     const list = input.regions;
     const good = Array.isArray(list) && list.length >= 1 && list.length <= MAX_REGIONS && list.every((r) => typeof r === 'string' && choices.includes(r)) && new Set(list).size === list.length;
     if (!good) errors.push('regions');
-    regions = good ? [...list] : [];
-    region = good ? list[0] : edition(site).none;
+    regions = good ? splitRegions(site, list, workplace) : [];
+    region = good ? regions[0] : ed.none;
   } else {
-    region = input.region === undefined || input.region === null || input.region === '' ? edition(site).none : input.region;
+    region = input.region === undefined || input.region === null || input.region === '' ? ed.legacy_none : input.region;
     if (!choices.includes(region)) errors.push('region');
-    regions = [region];
+    regions = splitRegions(site, [region], workplace);
+    region = regions[0];
   }
-  const jobType = input.job_type === undefined || input.job_type === null || input.job_type === '' ? null : input.job_type;
   if (jobType !== null && !CONSOLE_TYPES.includes(jobType)) errors.push('job_type');
-  const workplace = input.workplace === undefined || input.workplace === null || input.workplace === '' ? (jobType === 'Home Based' ? 'remote' : 'unspecified') : input.workplace;
   if (!WORKPLACES.includes(workplace)) errors.push('workplace');
   return { ok: errors.length === 0, value: { sectors, region, regions, job_type: jobType, workplace }, errors };
 }
 
 /** loc_class from the staff region pick: a mapped region is the site's own country (NI on the UK board),
- * the nationwide bucket is remote when the workplace is remote, the elsewhere bucket is international. */
+ * Remote is remote, the nationwide bucket is remote when the workplace is remote, the elsewhere bucket is international. */
 export function locClassFor(site, region, workplace) {
   const ed = edition(site);
   if (region === 'Northern Ireland') return 'ni';
   if (ed.regions.includes(region)) return site;
   if (region === ed.elsewhere) return 'intl';
-  return workplace === 'remote' ? 'remote' : site;
+  return region === ed.remote || workplace === 'remote' ? 'remote' : site;
 }
 
 /**
@@ -80,7 +83,7 @@ export function locClassForRegions(site, regions, workplace) {
   if (home) return site;
   if (ni) return 'ni';
   if (cls.has('intl')) return 'intl';
-  return locClassFor(site, list[0], workplace);
+  return cls.has(site) ? site : 'remote'; // only the nationwide and remote buckets are left
 }
 
 /** The job_facets row for a console write. job: validated job (title, employer, sal_*, currency, period, sal_text). */

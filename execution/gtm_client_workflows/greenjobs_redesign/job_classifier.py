@@ -424,8 +424,8 @@ MAX_REGIONS = 10  # job_facets.regions_json CHECK (json_array_length <= 10); the
 
 def facet_regions(regions: Any, site: str) -> list[str]:
     """Request 4: the regions for job_facets, distinct and in order. A job matched to more than MAX_REGIONS regions
-    covers most of the country, so it is filed under the edition's nationwide bucket ("Nationwide / remote" /
-    "UK-wide / remote") instead of being cut to its first ten regions (which hid it from the others)."""
+    covers most of the country, so it is filed under the edition's nationwide bucket ("Nationwide" /
+    "UK-wide") instead of being cut to its first ten regions (which hid it from the others)."""
     out = list(dict.fromkeys(x for x in (regions or []) if isinstance(x, str) and x))
     if len(out) > MAX_REGIONS:
         return [bs.EDITIONS[site]["none"]]

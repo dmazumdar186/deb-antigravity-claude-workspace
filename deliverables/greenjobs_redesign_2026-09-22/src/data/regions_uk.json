@@ -1,7 +1,7 @@
 {
  "edition": "uk",
  "unit": "region",
- "none_label": "UK-wide / remote",
+ "none_label": "UK-wide",
  "regions": {
   "London": [
    "Greater London",

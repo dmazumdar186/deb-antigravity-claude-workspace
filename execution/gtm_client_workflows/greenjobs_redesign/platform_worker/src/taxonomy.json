@@ -442,7 +442,9 @@
     "Wexford",
     "Wicklow"
    ],
-   "none": "Nationwide / remote",
+   "none": "Nationwide",
+   "remote": "Remote",
+   "legacy_none": "Nationwide / remote",
    "elsewhere": "Elsewhere (UK & abroad)",
    "edition_includes": [
     "cross",
@@ -481,7 +483,9 @@
     "Wales",
     "Northern Ireland"
    ],
-   "none": "UK-wide / remote",
+   "none": "UK-wide",
+   "remote": "Remote",
+   "legacy_none": "UK-wide / remote",
    "elsewhere": "Ireland & abroad",
    "edition_includes": [
     "cross",

@@ -354,6 +354,9 @@ tables only) must run before any of them; statements live in `build/d1/upserts_0
   sector or (feed only) an unfrozen taxonomy -> `needs_review`, suggestions kept, never a guess. Vocabulary: the frozen
   `platform_worker/src/taxonomy.json` when present (tolerant shape: names or `{name, aliases}`; malformed = exit 2),
   else `build_site.TAXONOMY` marked not frozen. Optional Jev (`--jev`), cached; any failure stays queued.
+- **Regions (GRE-1, 28 Dec 2026):** "Nationwide" / "UK-wide" and "Remote" are two regions. The old combined label
+  (`legacy_none`) is still read and accepted: Remote when workplace or loc_class is remote, else the nationwide bucket; old
+  search links and alerts match both. No migration, taxonomy version unchanged (`platform_worker/TAXONOMY.md`).
 - **Gaia feed -> D1** `gaia_d1_sync.py --feed feed.json | --once [--offline SNAPSHOT]` -> `--emit-sql` / `--emit-json` /
   `--post URL` (bearer `BUILD_TOKEN`). Ids `{site}:gaia:<wp id>` (`source='feed'`, `source_id='gaia:<wp id>'`); review
   jobs are `draft` with a `job_review` row (`hold=1`); E2 duplicates become `job_links`, not jobs; E2 `queue` pairs are

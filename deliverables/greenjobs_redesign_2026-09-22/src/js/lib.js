@@ -210,19 +210,18 @@
     opts = opts || {};
     var raw = st || {}, typ = snorm(raw.type);
     st = normaliseState(st);
-    var loc = snorm(st.loc);
+    /* GRE-1: an old link with the combined label (taxonomy.json legacy_none) means both regions it became */
+    var loc = snorm(st.loc), regs = /^(nation|uk-)wide \/ remote$/.test(loc) ? loc.split(' / ') : [loc];
     /* ?type= is exactly the Worker's rule (board.js applyFilters: the scraped type, or the contract tag); the ct / wp
        facet its alias set is display only, never a second filter (F24). */
     var tyWp = typ && !raw.wp, tyCt = typ && !raw.ct;
     /* sector accepts several values joined with "|" (any-of), as the multi-sector landing pages link */
     var secs = snorm(st.sector).split('|').map(function (x) { return x.trim(); }).filter(Boolean);
-    var smin = st.smin ? parseFloat(st.smin) : null, smax = st.smax ? parseFloat(st.smax) : null;
-    if (smin != null && isNaN(smin)) smin = null;
-    if (smax != null && isNaN(smax)) smax = null;
+    var num = function (x) { x = parseFloat(x || ''); return isNaN(x) ? null : x; }, smin = num(st.smin), smax = num(st.smax);
     var home = opts.home || ['ie', 'cross', 'remote'];
     var out = jobs.filter(function (j) {
       if (!matchesQ(j, st.q)) return false;
-      if (loc && !(snorm(j.location).indexOf(loc) >= 0 || (j.regions || []).some(function (r) { return snorm(r) === loc; }))) return false;
+      if (loc && !(snorm(j.location).indexOf(loc) >= 0 || (j.regions || []).some(function (r) { return regs.indexOf(snorm(r)) >= 0; }))) return false;
       if (secs.length && !(j.sectors || []).some(function (s) { return secs.indexOf(snorm(s)) >= 0; })) return false;
       if (typ && snorm(j.type) !== typ && (j.contract || []).indexOf(typ.replace(/ /g, '-')) < 0) return false;
       if (st.sal && j.sal_min == null && j.sal_max == null) return false;

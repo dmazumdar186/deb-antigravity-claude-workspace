@@ -36,6 +36,8 @@ import { verifyAccessJwt } from '../auth.js';
 import { clientIp, CONSOLE_CSP, csvList, err, intVar, json, nowIso, SECURITY_HEADERS, todayUtc, UUID_RE, uuidFromSeed } from '../util.js';
 import { safeParam, validateJob } from '../validate.js';
 import * as Q from '../sql_0003.js';
+import { splitRegions } from '../render/lib.js';
+import { jobRegions } from './public.js';
 import { closeJob, editJob, parseJobId, publicUrl, readJson, SQL_AUDIT, titleQuery, TITLE_MATCH } from './admin.js';
 import { boardOrigin, wantsHtml } from '../formpage.js';
 import { consoleFacets, facetsStmt, validatePicks } from '../facets.js';
@@ -154,7 +156,7 @@ async function listOwn(ctx, who) {
   const { results: rows } = await env.DB.prepare(
     `SELECT j.id, j.title, e.name AS employer, j.location, j.status, j.closing_at, j.version, j.apply_mode, j.apply_url,
             j.job_type, j.sal_text, j.summary, j.description, j.sectors_json, j.employer_id,
-            j.apply_email, j.sal_min, j.sal_max, j.currency, j.period, j.region, fc.regions_json AS f_regions, fc.workplace AS f_workplace,
+            j.apply_email, j.sal_min, j.sal_max, j.currency, j.period, j.region, fc.regions_json AS f_regions, fc.workplace AS f_workplace, fc.loc_class AS f_loc,
             COALESCE(f.featured, 0) AS featured, COALESCE(p.premium, 0) AS premium,
             (SELECT COUNT(*) FROM applications a WHERE a.job_id = j.id) AS apps_all,
             (SELECT COUNT(*) FROM applications a WHERE a.job_id = j.id AND a.source = 'apply') AS apps_new,
@@ -170,7 +172,7 @@ async function listOwn(ctx, who) {
   )
     .bind(site, ids, offset, status, title, page + 1)
     .all();
-  const results = rows.slice(0, page);
+  const results = rows.slice(0, page).map((r) => ({ ...r, f_list: splitRegions(site, jobRegions({ regions_json: r.f_regions, region: r.region }), r.f_workplace, r.f_loc) }));
   return json({
     next_offset: rows.length > page ? offset + page : null, offset, limit: page,
     jobs: results.map((r) => ({
@@ -180,8 +182,8 @@ async function listOwn(ctx, who) {
       employer_id: r.employer_id, featured: r.featured === 1, premium: r.premium === 1, ...jobCounts(r),
       // B3 D1: every field the posting form fills on Edit, so a Save never blanks the apply email, salary or region
       apply_email: r.apply_email, sal_min: r.sal_min, sal_max: r.sal_max, currency: r.currency, period: r.period,
-      region: (() => { try { return JSON.parse(r.f_regions || '[]')[0] || r.region; } catch { return r.region; } })(),
-      regions: (() => { try { const a = JSON.parse(r.f_regions || '[]'); return Array.isArray(a) && a.length ? a : (r.region ? [r.region] : []); } catch { return r.region ? [r.region] : []; } })(),
+      region: r.f_list[0] ?? r.region,
+      regions: r.f_list,
       workplace: r.f_workplace || 'unspecified', url: publicUrl(env, r.id),
       sectors: (() => { try { return JSON.parse(r.sectors_json || '[]'); } catch { return []; } })(),
     })),
@@ -232,7 +234,7 @@ async function createOwn(ctx, who) {
   const consoleShaped = body.workplace !== undefined || rbs !== undefined || input.regions !== undefined;
   const pk = consoleShaped ? validatePicks({ ...input, workplace: body.workplace }, site) : null;
   if (!v.ok || (pk && !pk.ok)) return json({ error: 'invalid_input', fields: [...new Set([...(v.ok ? [] : v.errors), ...(pk ? pk.errors : [])])] }, 400);
-  const j = pk ? { ...v.value, region: pk.value.region, job_type: pk.value.job_type, sectors: pk.value.sectors } : v.value;
+  const j = pk ? { ...v.value, region: pk.value.region, job_type: pk.value.job_type, sectors: pk.value.sectors } : { ...v.value, region: v.value.region && splitRegions(site, [v.value.region], v.value.job_type === 'Home Based' ? 'remote' : '')[0] };
   const id = `${site}:gj:${await uuidFromSeed(`employer.job.create|${site}|${who.email}|${idemKey}`)}`;
   const ts = nowIso(now);
   // Job credits (migration 0007, Recruiters JobCredits): an employer-posted job uses one, once per job id (a replay of

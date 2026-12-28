@@ -282,7 +282,7 @@ export function listPage({ site, today, all, shown, page, pages, filters, tally,
   const body = {
     dataset: `<script type="application/json" id="gj-data">${jsonEmbed(payload)}</script>`,
     jsonld: `<script type="application/ld+json">${jsonLd({ '@context': 'https://schema.org', '@type': 'ItemList', itemListElement: items })}</script>`,
-    loc_options: topRegions.map((r) => `<option value="${esc(r.name)}">`).join(''),
+    loc_options: [...topRegions.map((r) => r.name), ed.none, ed.remote].map((n) => `<option value="${esc(n)}">`).join(''),
     sector_select: selectPairs('f-sector', 'Sector', tally.sectors.filter((s) => s.n).map((s) => [s.name, s.name]), 'All sectors', filters.sector),
     type_select: `<input type="hidden" id="f-type" name="type" value="${esc(filters.type)}">`,
     wp_select: selectPairs('f-wp', 'Workplace', ['office', 'hybrid', 'remote', 'site', 'unspecified'].filter((k) => has((j) => j.workplace === k)).map((k) => [k, WORKPLACE_LABEL[k]]), 'Any workplace'),
