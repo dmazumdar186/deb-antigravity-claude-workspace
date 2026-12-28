@@ -2,9 +2,14 @@
 
 import importlib.util
 import json
+import shutil
+import subprocess
 import sys
 from datetime import date
 from pathlib import Path
+
+import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 G = ROOT / "execution/gtm_client_workflows/greenjobs_redesign"
@@ -142,3 +147,68 @@ def test_report_lines_never_invent_numbers():
         }
     )
     assert "3 known" in bad[0] and "due for a routine update" in bad[1]
+
+
+# ── greenjobs_audit.yml: the alert step itself (failed 15 and 21 Dec 2026 before the issue was updated) ──────────
+
+AUDIT_YML = ROOT / ".github/workflows/greenjobs_audit.yml"
+BASH = shutil.which("bash")
+
+
+def _audit_steps() -> dict:
+    wf = yaml.safe_load(AUDIT_YML.read_text(encoding="utf-8"))
+    return {s.get("name"): s for s in wf["jobs"]["audit"]["steps"]}
+
+
+def _run_issue_step(tmp_path, script, compat=None):
+    """The step's own shell under GitHub's flags (bash -e -o pipefail), with a stub gh that logs its calls."""
+    a = tmp_path / "a"
+    a.mkdir()
+    (a / "audit.md").write_text("- ws (high)\n", encoding="utf-8")
+    if compat is not None:
+        (a / "compat.md").write_text(compat, encoding="utf-8")
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    log = tmp_path / "gh.log"
+    gh = bin_ / "gh"
+    gh.write_text(f'#!/bin/bash\necho "$*" >> "{log}"\n[ "$1 $2" = "issue list" ] && echo 52\nexit 0\n', encoding="utf-8")
+    gh.chmod(0o755)
+    f = tmp_path / "step.sh"
+    f.write_text(script, encoding="utf-8")
+    env = {
+        "PATH": f"{bin_}:/usr/bin:/bin", "RUNNER_TEMP": str(tmp_path), "GITHUB_RUN_ID": "7",
+        "GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "o/r",
+    }
+    p = subprocess.run([BASH, "--noprofile", "--norc", "-e", "-o", "pipefail", str(f)], env=env, capture_output=True,
+                       text=True, encoding="utf-8", errors="replace")
+    body = a / "body.md"
+    return p, body.read_text(encoding="utf-8") if body.exists() else "", log.read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(BASH is None, reason="bash not installed")
+def test_audit_issue_step_updates_the_issue_with_and_without_compat(tmp_path):
+    script = _audit_steps()["Open or update the single alert issue"]["run"]
+    for name, compat in (("without", None), ("with", "compat 95 days old\n")):
+        d = tmp_path / name
+        d.mkdir()
+        p, body, calls = _run_issue_step(d, script, compat)
+        assert p.returncode == 0, p.stderr
+        assert "- ws (high)" in body and "Run: https://github.com/o/r/actions/runs/7" in body
+        assert ("compat 95 days old" in body) is (compat is not None)
+        assert "issue edit 52" in calls
+
+
+@pytest.mark.skipif(BASH is None, reason="bash not installed")
+def test_audit_issue_step_old_form_is_the_december_failure(tmp_path):
+    old = '{ cat "$RUNNER_TEMP/a/audit.md"; echo; cat "$RUNNER_TEMP/a/compat.md" 2>/dev/null; echo; } > "$RUNNER_TEMP/a/body.md"\n'
+    p, _, calls = _run_issue_step(tmp_path, "gh label create x || true\n" + old + "gh issue edit 52\n")
+    assert p.returncode != 0
+    assert "issue edit" not in calls
+
+
+def test_audit_finding_still_fails_the_job():
+    steps = _audit_steps()
+    fail, issue = steps["Fail the job on a finding"], steps["Open or update the single alert issue"]
+    assert fail["run"].strip() == "exit 1"
+    assert fail["if"] == issue["if"] == "steps.sum.outputs.rc != '0' || steps.compat.outputs.rc != '0'"
+    assert not any(s.get("continue-on-error") for s in steps.values())

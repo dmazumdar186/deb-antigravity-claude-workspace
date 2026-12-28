@@ -593,6 +593,17 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ""
         run: python "$GJ/release_ledger_r2.py" lock --env "$STAGE_ENV" --holder "$HOLDER" --sha "$SHA" --execute
 
+      # The runner starts empty, so release.py's Gaia feed fallback needs the snapshot of an earlier run (25 Dec run
+      # 51779335740: feed HTTP 403, no snapshot). Advice only: if this read fails, a deploy with a live feed still goes
+      # ahead and a deploy without one still fails. release.py states the snapshot's age and refuses it past its maximum.
+      - name: Last good Gaia feed snapshot from R2 (used only when the live feed fails)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ""
+        run: |
+          python "$GJ/release_ledger_r2.py" pull --env "$STAGE_ENV" --local-dir "$LEDGER" --names gaia_feed_last_good.json --allow-absent --execute \
+            || echo "::warning::last good Gaia feed snapshot could not be read from R2; no fallback in this run"
+
       - name: Deploy to staging (D1 schema + migrations + public seed, Worker, both boards)
         id: deploy
         run: python "$GJ/release.py" stage --env "$STAGE_ENV" --execute --sha "$SHA" --ledger-dir "$LEDGER" --payload-dir .
@@ -826,6 +837,16 @@ jobs:
           [ -f "$LEDGER/deploy_record.json" ] || { echo "no deploy record to push"; exit 0; }
           names=(deploy_record.json); [ -f "$LEDGER/smoke.json" ] && names+=(smoke.json)
           python "$GJ/release_ledger_r2.py" push --env "$STAGE_ENV" --sha "$SHA" --local-dir "$LEDGER" --names "${names[@]}" --execute
+
+      - name: Last good Gaia feed snapshot to R2 (for later runs)
+        if: always() && steps.deploy.outcome != 'skipped'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ""
+        run: |
+          [ -f "$LEDGER/gaia_feed_last_good.json" ] || { echo "no Gaia feed snapshot to push"; exit 0; }
+          python "$GJ/release_ledger_r2.py" push --env "$STAGE_ENV" --local-dir "$LEDGER" --names gaia_feed_last_good.json --execute \
+            || echo "::warning::last good Gaia feed snapshot was not stored in R2; a later feed outage has no fresh fallback"
 
       - name: Remove the Access session files (job end, whatever happened)
         if: always()
