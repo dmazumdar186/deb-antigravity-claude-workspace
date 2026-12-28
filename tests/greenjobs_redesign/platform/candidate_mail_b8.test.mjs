@@ -281,6 +281,26 @@ test('its own daily budget: over it the mail is dropped with one ops alert a day
   assert.ok(await regLink(w));
 });
 
+test('failed candidate mails raise ONE ops alert a day, not one each, and no delivery.failed row (the alert reserve stays for uptime and applications)', async () => {
+  for (const how of ['refuses', 'throws', 'suppressed']) {
+    const w = await withProvider({}, async (p) => {
+      if (how === 'suppressed' || !CANDIDATE.test(p.subject)) return null;
+      if (how === 'throws') throw new Error('socket');
+      return { ok: false, status: 500 };
+    });
+    if (how === 'suppressed') {
+      const { listHash } = await workerModule('listmail/suppression.js');
+      for (let i = 0; i < 4; i++) w.db.sqlite.prepare("INSERT INTO mail_suppression (site, email_hash, scope, reason, origin, created_at) VALUES ('all', ?1, 'all', 'hard_bounce', 'import', '2026-11-01T00:00:00Z')").run(await listHash(`a${i}@example.ie`));
+    }
+    for (let i = 0; i < 4; i++) await go(w, form(seed(w), 'ie', { email: `a${i}@example.ie` }));
+    const alerts = w.mail.calls.filter((c) => /could not be sent|delivery failed/.test(c.payload.subject));
+    assert.equal(alerts.length, 1, how);
+    assert.ok(!/@example\.ie/.test(alerts[0].payload.text), 'no applicant address in the alert');
+    assert.equal(toEmployer(w).length, 4, how);
+    assert.equal(n(w, "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'delivery.failed'"), 0, how);
+  }
+});
+
 test('company registration sends no candidate welcome', async () => {
   const w = await world();
   const token = await regLink(w, 'ie', { company_name: 'Bright Wind Ltd', contact_name: 'Pat Byrne', email: 'pat@brightwind.example', phone: '+353 1 234 5678', website: 'brightwind.example', sites: 'ie' }, 'register-company');

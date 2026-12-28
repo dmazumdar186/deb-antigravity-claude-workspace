@@ -40,6 +40,8 @@ let scratch = null;
 let server = null;
 let base = '';
 const job = {};
+const extJob = {}; // first fixture job per board with the side Apply button (F18); opened without scripts, which
+// remove the button once the fixture's closing date has passed
 
 before(async () => {
   if (SKIP) return;
@@ -48,6 +50,13 @@ before(async () => {
   const b = spawnSync('python3', [join(REPO, 'execution/gtm_client_workflows/greenjobs_redesign/build_site.py'), '--src', SRC, '--out', site, '--edition', 'both', '--data-fixture', join(SRC, 'data', '_fixture.json')], { encoding: 'utf8' });
   assert.equal(b.status, 0, b.stdout + b.stderr);
   for (const ed of ['ie', 'uk']) job[ed] = `/${ed}/jobs/${readdirSync(join(site, ed, 'jobs')).find((d) => existsSync(join(site, ed, 'jobs', d, 'index.html')))}/index.html`;
+  for (const ed of ['ie', 'uk']) {
+    const d = readdirSync(join(site, ed, 'jobs')).find((x) => {
+      const f = join(site, ed, 'jobs', x, 'index.html');
+      return existsSync(f) && /class="job__aside[\s\S]*?data-apply[\s\S]*?tag__t[\s\S]*?<\/aside>/.test(readFileSync(f, 'utf8'));
+    });
+    extJob[ed] = d && `/${ed}/jobs/${d}/index.html`;
+  }
   const worker = Object.fromEntries(['ie', 'uk'].map((ed) => [`/worker-${ed}`, gonePage({ site: ed, today: '2026-12-28', status: 404, title: 'Gone', nJobs: 3 })]));
   server = createServer((req, res) => {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -67,8 +76,8 @@ after(async () => {
   if (scratch) rmSync(scratch, { recursive: true, force: true });
 });
 
-async function open(path, width) {
-  const page = await browser.newPage({ viewport: { width, height: 900 } });
+async function open(path, width, javaScriptEnabled = true) {
+  const page = await browser.newPage({ viewport: { width, height: 900 }, javaScriptEnabled });
   await page.route((u) => u.origin !== base, (r) => r.abort());
   await page.goto(base + path, { waitUntil: 'load' });
   return page;
@@ -172,3 +181,32 @@ for (const width of WIDTHS) {
     try { assert.ok((await page.locator('footer').innerText()).replace(/\s+/g, ' ').includes(NETWORK)); } finally { await page.close(); }
   });
 }
+
+// F18: "Apply on <long host>" on an external-link job stays inside the green button beside the description. The host is one
+// unbreakable word, so the label must be allowed to break anywhere (class tag__t). The last case is the control: without
+// the class the same label does run out, so the check can fail.
+const LONG = 'Apply on careers-balfourbeatty.icims.recruitment-portal.example.com';
+const overflow = (page, strip) => page.evaluate(({ LONG, strip }) => {
+  const a = document.querySelector('.job__aside a[data-apply]');
+  const label = a.querySelector('.tag__t');
+  label.textContent = LONG;
+  if (strip) label.removeAttribute('class');
+  const g = document.createRange(); g.selectNodeContents(a);
+  const t = g.getBoundingClientRect(); const q = a.getBoundingClientRect();
+  return Math.max(q.left - t.left, t.right - q.right, q.top - t.top, t.bottom - q.bottom);
+}, { LONG, strip });
+
+for (const ed of ['ie', 'uk']) for (const width of [320, 390, 1280]) {
+  test(`F18 ${ed} ${width}px: a long "Apply on" label stays inside its button`, { skip: SKIP }, async () => {
+    assert.ok(extJob[ed], 'the fixture has a job with the side Apply button');
+    const page = await open(extJob[ed], width, false);
+    try {
+      const out = await overflow(page, false);
+      assert.ok(out <= 0, `label runs ${out} px out of the button`);
+    } finally { await page.close(); }
+  });
+}
+test('F18 control: without the wrapping class the same label runs out', { skip: SKIP }, async () => {
+  const page = await open(extJob.uk, 1280, false);
+  try { assert.ok(await overflow(page, true) > 1); } finally { await page.close(); }
+});

@@ -327,7 +327,16 @@ export function createMailer({ transport } = {}) {
       }
       const send = transport || resendTransport();
       const fail = async (reason, status) => {
-        await onFailure(env, db, send, idempotencyKey, reason, now, status);
+        if (kind === 'candidate') {
+          // Courtesy mails: one ops alert a day, never one each, so they cannot use up the alert reserve that uptime
+          // and application failures need (audit of 28 Dec 2026).
+          console.error('mail: candidate_failed', idempotencyKey, reason);
+          const day = todayUtc(now);
+          await opsAlert(env, db, { action: 'ops.candidate_mail_failed', entity: 'mail', key: day, detail: { first: idempotencyKey, reason },
+            email: { subject: `GreenJobs: a candidate mail could not be sent (${reason})`,
+              text: [`First one today: ${idempotencyKey}${status ? ` (provider HTTP ${status})` : ''}. More may have failed; this alert goes once a day.`,
+                'It was an "application sent" or welcome mail. It is not retried. The application or account itself is not affected.'].join('\n') } }, now);
+        } else await onFailure(env, db, send, idempotencyKey, reason, now, status);
         return { status: 'failed', reason };
       };
       if (db && (await blockedFor(db, null, payload && payload.to, 'transactional'))) return fail('suppressed');
