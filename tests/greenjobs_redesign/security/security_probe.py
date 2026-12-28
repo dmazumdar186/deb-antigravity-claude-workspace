@@ -13,6 +13,7 @@ outputs: JSON {checks:[{id,area,name,status,severity,evidence}]}; exit 1 when an
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import re
 import sys
@@ -474,14 +475,18 @@ def sqli_checks() -> None:
 
 
 # ── 4. auth bypass ─────────────────────────────────────────────────────────
-FORGED_JWT_NONE = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJlbWFpbCI6ImRlYmFuamFuQHByb2RjcmFmdC5meWkiLCJhdWQiOlsiYzU5YTM2ZmVjNjYwYTcyY2ZiZWRjODAxNjg0ODA1Yjg0ZjhkODhlOWU2NmQ1YmFiMjEzNTllYmY1ZGRlNjdmNSJdLCJleHAiOjk5OTk5OTk5OTl9."
-FORGED_JWT_RS = (
-    FORGED_JWT_NONE.replace(
-        "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0",
-        "eyJhbGciOiJSUzI1NiIsImtpZCI6ImZha2UiLCJ0eXAiOiJKV1QifQ",
-    )
-    + "c2lnbmF0dXJl"
-)
+def _forged_jwt(header, signature=""):
+    """A made-up staff token no key ever signed: the platform must refuse it."""
+    claims = {"email": "debanjan@prodcraft.fyi", "aud": ["c59a36fec660a72cfbedc801684805b84f8d88e9e66d5bab21359ebf5dde67f5"], "exp": 9999999999}
+    parts = [
+        base64.urlsafe_b64encode(json.dumps(p, separators=(",", ":")).encode()).rstrip(b"=").decode()
+        for p in (header, claims)
+    ]
+    return ".".join([*parts, signature])
+
+
+FORGED_JWT_NONE = _forged_jwt({"alg": "none", "typ": "JWT"})
+FORGED_JWT_RS = _forged_jwt({"alg": "RS256", "kid": "fake", "typ": "JWT"}, "c2lnbmF0dXJl")
 
 
 def auth_checks(secrets: dict) -> None:
