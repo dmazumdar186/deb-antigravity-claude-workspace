@@ -291,6 +291,12 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
   (Proposal :92/:137); `incidents.py ack <id>` records the response. SLA1 = 99.9% monthly uptime, SLA2 = responses
   on time; both on the status page and in the overall grade. The monthly client report states uptime as a measured
   figure only, with no "agreed" target (2026-11-24: the contract makes no uptime commitment).
+- **Daily metrics** `metrics_daily.py` (workflow `greenjobs-metrics`, 00:47 UTC, read-only D1 SELECTs + `/api/stats`): runs
+  `metrics.py` on a temporary export and adds uptime, apply, email, sign-in and live-jobs-vs-stats; targets with their
+  written source in `metrics_targets.json` (null = none written, recorded only). A missed target, a failed read or an
+  unmeasured `required` metric (M3, M8) fails the run and sends one Telegram alert. `report_only` metrics (M6: the Gaia feed is
+  off and was never promised) show a missed target and a warning but do not fail the run; a failed read still does. Artifact: numbers and statuses only.
+  M3 here is the Worker's 10-minute check of the 4 board pages, not §4's 5-minute probe of all 10 domains.
 - **Metrics** `metrics.py [--inputs DIR]` (`--send` refused), daily: SLA1-2, M1-M11 (SYNTHESIS §4 thresholds), B1 backup age
   (≤26 h PASS, ≤48 h WARN), B2 restore drill (passed within 92 days), NET1 (optional domains, INFO), CPO1-4 and
   CDO1-4 (INFO: no §4 threshold). A missing input is UNMEASURED with value null; `metric()` forces that, so nothing
@@ -986,6 +992,19 @@ On failure it prints one line naming the first failing tier/test; `--alert` send
   Worker cron mails real recipients without any visitor (expiry reminders, digests to consented imported alerts): the two
   sending keys go in right after the DNS flip (CUTOVER_RUNBOOK row 7c). An importer that keeps 0 rows writes no SQL file.
   Production has `workers_dev = false`: before the flip nothing can reach the Worker.
+
+## Continuity layers from a D1 export (2026-12-28)
+
+Register `docs/continuity/greenjobs.json`, open layers and drill steps `docs/continuity/greenjobs_layer_plan.md`. Input of the
+first two: the daily export turned into SQLite by `ops/d1_dump_to_sqlite.py`, inside `$GJ_RUN_DIR`.
+- `ops/mirror_deploy.py --sqlite DB [--at ISO] [--live]`: read-only boards for Vercel, live jobs only, application forms replaced
+  by an email link. Dry run by default; exit 2 when an edition has 0 live jobs. It could not build between 4 and 28 Dec: rule A
+  refuses the September snapshot it used, and nothing re-ran it. Re-run the dry run after any `build_site.py` change.
+- `ops/staff_exports.py --sqlite DB --out DIR [--days 30]`: `jobs_live.csv` and `applications.csv` for staff. Personal data:
+  written only inside the run folder.
+- `ops/maintenance_page.py --out DIR`: one self-contained page (`index.html`, `404.html`) for any static host.
+- A layer is `ready` only after a real drill; `shared_domain` marks one that works but stops with the primary or a sibling layer.
+- Tests: `tests/greenjobs_redesign/ops/test_continuity_layers.py`.
 
 ## Matrix runner (2026-12-09)
 

@@ -406,8 +406,8 @@ def test_r8_every_production_mutation_sits_in_a_production_environment_job():
 
 def test_r8_audit_covers_every_greenjobs_workflow():
     assert (
-        len(_workflows()) == 8
-    ), "the audit must see every greenjobs workflow (8 on disk, incl. greenjobs_trusted_ci_run.yml)"
+        len(_workflows()) == 9
+    ), "the audit must see every greenjobs workflow (9 on disk, incl. greenjobs_trusted_ci_run.yml and greenjobs_metrics.yml)"
 
 
 # ── R5: a typed NotFound is absent; a transient read failure is never absent ────────────────────────
@@ -467,6 +467,61 @@ def test_r5_pull_transient_failure_is_never_treated_as_absent(
 def test_r5_pull_absent_without_allow_absent_still_fails(monkeypatch, tmp_path):
     rc, target = _run_pull(monkeypatch, tmp_path, ledger_cli.NOT_FOUND, [])
     assert rc != 0 and not target.exists()
+
+
+# ── last good Gaia feed snapshot between fresh CI runners (staging run 51779335740, 25 Dec) ──────────────
+
+
+def _snap_cli(monkeypatch, action, local, store, *extra):
+    """The ledger CLI against an in-memory R2 (key -> bytes)."""
+
+    def runner(argv, env):
+        op, key = argv[argv.index("object") + 1], argv[argv.index("object") + 2]
+        f = Path(argv[argv.index("--file") + 1])
+        if op == "put":
+            store[key] = f.read_bytes()
+        elif key not in store:
+            return ledger_cli.NOT_FOUND
+        else:
+            f.write_bytes(store[key])
+        return 0
+
+    monkeypatch.setattr(ledger_cli.F, "token", lambda env: "tok-test")
+    monkeypatch.setattr(ledger_cli.F, "account", lambda env: "acct-test")
+    argv = [action, "--env", "staging", "--names", ledger_cli.GAIA_SNAPSHOT, "--execute", "--local-dir", str(local)]
+    return ledger_cli.main([*argv, *extra], runner=runner, local=local, environ={})
+
+
+def test_gaia_snapshot_survives_to_a_fresh_runner(monkeypatch, tmp_path):
+    assert ledger_cli.GAIA_SNAPSHOT == release.GAIA_LAST_GOOD
+    a, b, store = tmp_path / "a", tmp_path / "b", {}
+    a.mkdir()
+    body = {"env": "staging", "fetched_at": "2026-12-25T06:00:00+00:00", "jobs": [{"id": "1"}]}
+    (a / ledger_cli.GAIA_SNAPSHOT).write_text(json.dumps(body), encoding="utf-8")
+    assert _snap_cli(monkeypatch, "push", a, store) == 0
+    assert list(store) == [f"greenjobs-backups/release/staging/{ledger_cli.GAIA_SNAPSHOT}"]
+    assert _snap_cli(monkeypatch, "pull", b, store) == 0
+    assert json.loads((b / ledger_cli.GAIA_SNAPSHOT).read_text(encoding="utf-8")) == body
+
+
+@pytest.mark.parametrize("change", [{"env": "production"}, {"fetched_at": None}, {"jobs": []}])
+def test_gaia_snapshot_of_another_env_undated_or_empty_is_not_stored(monkeypatch, tmp_path, change):
+    body = {"env": "staging", "fetched_at": "2026-12-25T06:00:00+00:00", "jobs": [{"id": "1"}]} | change
+    (tmp_path / ledger_cli.GAIA_SNAPSHOT).write_text(json.dumps(body), encoding="utf-8")
+    store = {}
+    assert _snap_cli(monkeypatch, "push", tmp_path, store) != 0
+    assert store == {}
+
+
+def test_staging_workflow_pulls_the_snapshot_before_and_pushes_it_after_the_deploy():
+    wf = yaml.safe_load((WORKFLOWS / "greenjobs_cd_staging.yml").read_text(encoding="utf-8"))
+    steps = next(j["steps"] for j in wf["jobs"].values() if any(s.get("id") == "deploy" for s in j["steps"]))
+    is_snap = lambda s, op: f"release_ledger_r2.py\" {op} " in s.get("run", "") and release.GAIA_LAST_GOOD in s["run"]  # noqa: E731
+    at = {s.get("id") or s.get("name"): n for n, s in enumerate(steps)}
+    pull = next(n for n, s in enumerate(steps) if is_snap(s, "pull"))
+    push = next(n for n, s in enumerate(steps) if is_snap(s, "push"))
+    assert pull < at["deploy"] < push
+    assert not any(s.get("continue-on-error") for s in steps if "smoke.py" in s.get("run", "") or s.get("id") == "deploy")
 
 
 # ── R9: fault injection at the recovered stage; fake clock for the lease ─────────────────────────────

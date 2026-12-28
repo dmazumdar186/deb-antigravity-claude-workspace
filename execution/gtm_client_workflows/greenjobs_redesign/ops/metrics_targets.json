@@ -1,0 +1,24 @@
+{
+  "about": "Targets for ops/metrics_daily.py. Each target is copied from a written source; null = no written target, the number is recorded only. SYN4 = deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-20/SYNTHESIS.md section 4. DIR = directives/gtm_client_workflows/greenjobs_redesign.md, Ops, Metrics. required = the daily run fails when it cannot be measured. report_only = a missed target is shown and warned about but does not fail the run; it needs a reason, and a failed read still fails the run.",
+  "not_reported": "metrics.py SLA1/SLA2 (internal aims, need the probe and incident logs), NET1 (optional domains), CPO1-4 and CDO1-4 (no written threshold): see the operator status page.",
+  "metrics": {
+    "M1": {"name": "Migration fidelity, imported / exported", "op": ">=", "target": 1.0, "source": "SYN4 M1"},
+    "M2": {"name": "Redirect coverage", "op": ">=", "target": 0.99, "source": "SYN4 M2"},
+    "M3": {"name": "Availability, 7 days (Worker check every 10 min, board pages)", "op": ">=", "target": 0.995, "required": true, "source": "SYN4 M3"},
+    "M4": {"name": "Email records and test mail match", "op": ">=", "target": 1, "source": "SYN4 M4"},
+    "M5": {"name": "Time to live, p90 minutes", "op": "<=", "target": 15, "source": "SYN4 M5"},
+    "M6": {"name": "Gaia jobs arriving by feed, 30 days", "op": ">=", "target": 0.95, "source": "SYN4 M6", "report_only": true, "reason": "the feed import is off in production (FEED_IMPORT_ENABLED=0) and was never promised (handover/RUNBOOK.md section 4); the miss is shown every day but does not fail the run"},
+    "M7": {"name": "Staff hours per month", "op": "<=", "target": 4, "source": "SYN4 M7"},
+    "M8": {"name": "Apply delivery, sent / (sent + failed), all live applications", "op": ">=", "target": 0.99, "required": true, "source": "SYN4 M8"},
+    "M9": {"name": "Alerts sent without marketing consent", "op": "<=", "target": 0, "source": "SYN4 M9"},
+    "M10": {"name": "Job pages with valid JobPosting data", "op": ">=", "target": 1.0, "source": "SYN4 M10"},
+    "M11": {"name": "Search clicks vs baseline", "op": ">=", "target": 0.9, "source": "SYN4 M11 (by week 6)"},
+    "B1": {"name": "Backup age, hours", "op": "<=", "target": 26, "source": "DIR B1"},
+    "B2": {"name": "Restore drill age, days", "op": "<=", "target": 92, "source": "DIR B2"},
+    "APPLY_7D": {"name": "Apply delivery, applications of the last 7 days", "target": null, "note": "SYN4 M8 gives no window; the target is applied to M8 only"},
+    "EMAIL_7D": {"name": "Transactional email not hard-bounced, 7 days", "target": null, "note": "no written target"},
+    "SIGNIN_7D": {"name": "Sign-in links used / issued, 7 days", "target": null, "note": "no written target; the monitor's 20% is an alert limit"},
+    "JOBS_IE": {"name": "greenjobs.ie live jobs, /api/stats minus database", "target": null, "note": "no written target; /api/stats is cached up to 5 min"},
+    "JOBS_UK": {"name": "greenjobs.co.uk live jobs, /api/stats minus database", "target": null, "note": "no written target; /api/stats is cached up to 5 min"}
+  }
+}
