@@ -30,8 +30,40 @@ def ago(**kw) -> str:
     return G.iso(NOW - timedelta(**kw))
 
 
+# Fixed statements: table and column names never come from a caller, and a wrong column fails the insert.
+INSERT = {
+    "audit_log": (
+        "INSERT INTO audit_log (at, actor, action, entity, entity_id, request_id, detail_json) "
+        "VALUES (:at, :actor, :action, :entity, :entity_id, :request_id, :detail_json)"
+    ),
+    "applications": (
+        "INSERT INTO applications (id, site, source, job_id, applicant_name, applicant_email, delivery_status, dedupe_key, submitted_at, created_at, updated_at) "
+        "VALUES (:id, :site, :source, :job_id, :applicant_name, :applicant_email, :delivery_status, :dedupe_key, :submitted_at, :created_at, :updated_at)"
+    ),
+    "employers": (
+        "INSERT INTO employers (id, site, source, name, name_norm, created_at, updated_at) "
+        "VALUES (:id, :site, :source, :name, :name_norm, :created_at, :updated_at)"
+    ),
+    "jobs": (
+        "INSERT INTO jobs (id, site, source, employer_id, title, location, description, status, closing_at, posted_at, created_by, created_at, updated_at) "
+        "VALUES (:id, :site, :source, :employer_id, :title, :location, :description, :status, :closing_at, :posted_at, :created_by, :created_at, :updated_at)"
+    ),
+    "mail_events": (
+        "INSERT INTO mail_events (event_id, stream, kind, email_hash, day, created_at) "
+        "VALUES (:event_id, :stream, :kind, :email_hash, :day, :created_at)"
+    ),
+    "account_login_tokens": (
+        "INSERT INTO account_login_tokens (token_hash, email_hash, purpose, site, expires_at, used_at, created_at) "
+        "VALUES (:token_hash, :email_hash, :purpose, :site, :expires_at, :used_at, :created_at)"
+    ),
+}
+
+
 def ins(con, table, **kw):
-    con.execute(f"INSERT INTO {table} ({','.join(kw)}) VALUES ({','.join('?' * len(kw))})", list(kw.values()))
+    sql = INSERT[table]
+    row = dict.fromkeys(re.findall(r":(\w+)", sql))
+    assert kw.keys() <= row.keys(), f"{table}: not in its statement: {kw.keys() - row.keys()}"
+    con.execute(sql, row | kw)
 
 
 def audit(con, action, entity, entity_id, at):
