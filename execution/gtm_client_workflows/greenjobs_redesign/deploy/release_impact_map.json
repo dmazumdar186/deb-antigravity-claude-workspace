@@ -175,6 +175,23 @@
     "J1-POST-007"
    ]
   },
+  "release_2_time_limits": {
+   "comment": "within.js (time limit on database reads that never answer, G79), rate_counter.js and ratelimit.js (what holds when the shared counter does not answer), auth.js (Access keys asked for once more). Every request passes them, so: public search and board (J3-SEARCH-001, -003), staff and tenant gates (J1-PERM-003, -004), register and sign-in checks (J1-SIGNIN-013) and the member flow that hung on staging on 28 Dec (J3-PROFILE-002). No case here shows a 429 on staging: J6-PERF-002 has no runner and J5-NEG-006 posts to /api/apply, which this lane bars; the limits are proven by the routes, worker and no_answer_g79 node tests in CI.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/within.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/rate_counter.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/ratelimit.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/auth.js"
+   ],
+   "cases": [
+    "J1-PERM-003",
+    "J1-PERM-004",
+    "J1-SIGNIN-013",
+    "J3-PROFILE-002",
+    "J3-SEARCH-001",
+    "J3-SEARCH-003"
+   ]
+  },
   "release_2_live_counts": {
    "comment": "live_stamp.js (counts written into the built pages at the edge), edge_cache.js (list pages follow a closed job) and ops/board_counts.py (the guard that compares every live count; the release's own copy is run by live_counts_h30). J3-SEARCH-008 requires the release's own unit tests of all three at the release sha.",
    "globs": [
