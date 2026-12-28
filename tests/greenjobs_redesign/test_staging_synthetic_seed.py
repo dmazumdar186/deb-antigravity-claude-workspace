@@ -67,3 +67,23 @@ def test_refuses_production_and_unknown_envs(monkeypatch):
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "not-the-pinned-account")
     with pytest.raises(SystemExit):
         seed.staging_target("staging-gj")
+
+
+def test_dry_run_prints_a_command_that_names_the_environment_and_its_config(tmp_path, monkeypatch, capsys):
+    """RCA D-7: two databases are named greenjobs-staging; a bare-name command writes to the old one."""
+    monkeypatch.delenv("CLOUDFLARE_ACCOUNT_ID", raising=False)
+    monkeypatch.setattr(seed, "staging_target", lambda env: seed.json.loads(seed.CFG.read_text(encoding="utf-8"))["envs"][env])
+    assert seed.main(["--out", str(tmp_path), "--scale", "0.005"]) == 0
+    lines = [x for x in capsys.readouterr().out.splitlines() if x.startswith("would run:")]
+    assert lines and all("--env staging-gj" in x and f"--config {seed.WORKER_DIR}/wrangler.toml" in x for x in lines)
+
+
+def test_matrix_signin_prints_a_command_that_names_the_environment_and_its_config(tmp_path):
+    import subprocess
+
+    r = subprocess.run([sys.executable, str(ROOT / "execution/gtm_client_workflows/greenjobs_redesign/matrix_signin.py"),
+                        "--emit-seed-sql", str(tmp_path / "seed")], cwd=ROOT, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=120)
+    assert r.returncode == 0, r.stderr[-300:]
+    assert "--env staging-gj" in r.stdout and f"--config {seed.WORKER_DIR}/wrangler.toml" in r.stdout
+    assert "staging only" in r.stdout

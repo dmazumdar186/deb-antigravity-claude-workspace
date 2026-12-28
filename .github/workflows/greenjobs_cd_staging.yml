@@ -88,6 +88,7 @@ jobs:
           echo "pinned tooling sha: $T"
 
       - name: Checkout the pinned main tooling for the release gate (the branch under test never supplies its own gate)
+        id: gate_tooling
         uses: actions/checkout@v4
         with:
           ref: ${{ steps.tooling.outputs.sha }}
@@ -107,6 +108,20 @@ jobs:
           fi
           python3 _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy/release_branch_gate.py \
             --sha "$SHA" --branch "$BR" --repo .
+
+      # Offline, seconds: what the later gates would refuse after CI and a deploy, listed here all at once (28 Dec: 6 runs
+      # each stopped at one new reason). It also runs when the step above refused, so its other findings are not hidden;
+      # that refusal still fails the job. The later gates stay.
+      - name: Release preflight (every refusal at once, before CI and the deploy)
+        if: ${{ !cancelled() && steps.gate_tooling.outcome == 'success' }}
+        env:
+          BASELINE: ${{ inputs.baseline_sha }}
+          RUN_LANE: ${{ github.event_name == 'workflow_dispatch' && inputs.lane || 'full' }}
+          PINNED: ${{ steps.tooling.outputs.sha }}
+        run: |
+          PF=_gate/execution/gtm_client_workflows/greenjobs_redesign/deploy/release_preflight.py
+          [ -f "$PF" ] || { echo "::error::[missing] pinned tooling $PINNED has no release_preflight.py: pin a newer tooling_sha"; exit 1; }
+          python3 "$PF" --repo . --sha "$SHA" --branch "$HEAD_BRANCH" --baseline-sha "$BASELINE" --lane "$RUN_LANE" --tooling-sha "$PINNED"
 
   # Trusted CI (operator Option A, 15 Dec): EVERY required greenjobs-ci job (sast, python-pytest, tests, worker-vitest,
   # journeys, security-tenant-isolation) runs from the PINNED main tooling against the exact candidate payload. deploy/trusted_ci.py overlays only the allowlisted
@@ -426,7 +441,8 @@ jobs:
     if: ${{ !cancelled() && needs.authorize.result == 'success' }}
     runs-on: ubuntu-latest
     # 75 min: deploy + full smoke + the 97-case staging evidence matrix (the matrix needs ~30 min on top of 45)
-    timeout-minutes: 75
+    # 110: those 75 plus the up to ~33 min the retries below can wait; must stay under the R2 lock's 120-min ttl
+    timeout-minutes: 110
     environment: staging-gj
     # one deploy per environment at a time (7 Dec failure b: two sessions deployed one staging). A running deploy is
     # never cancelled (cancel-in-progress: false); the group is taken only after `authorize`, so an unauthorized
@@ -638,6 +654,15 @@ jobs:
           [ "$rc" -eq 0 ] || { echo "::error::seed failed (wrangler exit $rc)"; exit "$rc"; }
           [ -n "$DB_ID" ] && grep -qF "($DB_ID)" <<<"$OUT" || { echo "::error::seed did not reach the D1 the staging Worker uses ($DB_ID)"; exit 1; }
 
+      # Each run asks for sign-in links for the same synthetic @example.com addresses and the Worker allows 6 per address
+      # in 24 h, so the 7th run of a day failed. Removes the link rows of exactly those addresses (list and guards in
+      # staging_prepare.py), then reads back that the seed and the smoke account are in the Worker's own database.
+      - name: Prepare the synthetic sign-in accounts (staging-gj only; fixed address list, read back)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ env.GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID }}
+        run: python "$GJ/staging_prepare.py" --env "$STAGE_ENV" --payload-dir . --execute
+
       # smoke.py's browser checks run main's browser_smoke.mjs from _gate/, which resolves the playwright npm package
       # from its own ancestors; install it there, pinned as CI (15 Dec staging run 49534887086: playwright not installed).
       - name: Install Playwright for the browser smoke (npm, pinned, where _gate's browser_smoke.mjs resolves it)
@@ -659,7 +684,16 @@ jobs:
       - name: "Sanity (the record is promotable: CI green, executed, full smoke, 0 FAIL / 0 SKIP)"
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python "$GJ/release.py" verify-promotable --record "$LEDGER/deploy_record.json" --sha "$SHA"
+        # Only an unanswered GitHub API read is asked again; any verdict (CI red, record not promotable) stands at once.
+        run: |
+          for w in 15 30 60 0; do
+            rc=0; OUT="$(python "$GJ/release.py" verify-promotable --record "$LEDGER/deploy_record.json" --sha "$SHA" 2>&1)" || rc=$?
+            printf '%s\n' "$OUT"
+            [ "$rc" = 0 ] && exit 0
+            grep -qF 'GitHub API read failed' <<<"$OUT" || exit "$rc"
+            [ "$w" = 0 ] && { echo "::error::the CI status could not be read from GitHub in 4 attempts"; exit "$rc"; }
+            echo "::warning::GitHub did not answer the CI status read; next attempt in ${w}s"; sleep "$w"
+          done
 
       # Staging evidence for the promote gate (operator 15 Dec): every pre_deploy case must PASS here before promote.
       # Case failures do not fail this job; release_count_gate.py check-evidence judges them at promote, by class.
@@ -670,7 +704,34 @@ jobs:
           python -m playwright install --with-deps chromium
 
       - name: Download the trusted-CI evidence of this run (absent = the gate's CI and test checks stay as strict as before)
+        id: tci_dl
         if: steps.deploy.outcome == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: greenjobs-trusted-ci-${{ github.event.workflow_run.head_sha || inputs.sha }}
+          path: .tmp/trusted_ci
+
+      # Same step, asked again: one failed download read as "CI job absent" and failed the run. Still absent = still judged.
+      - name: Wait before the 2nd trusted-CI download
+        if: steps.tci_dl.outcome == 'failure'
+        run: sleep 30
+
+      - name: Download the trusted-CI evidence of this run (2nd attempt)
+        id: tci_dl2
+        if: steps.tci_dl.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: greenjobs-trusted-ci-${{ github.event.workflow_run.head_sha || inputs.sha }}
+          path: .tmp/trusted_ci
+
+      - name: Wait before the 3rd trusted-CI download
+        if: steps.tci_dl2.outcome == 'failure'
+        run: sleep 60
+
+      - name: Download the trusted-CI evidence of this run (3rd attempt)
+        if: steps.tci_dl2.outcome == 'failure'
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
@@ -820,6 +881,41 @@ jobs:
           # the gate above has reported by class; evidence the verifier rejects never leaves this run as a success
           [ "$tci_rc" = 0 ] || { echo "::error::[ci] trusted-CI evidence failed trusted_ci.py verify: this run cannot vouch for $SHA"; exit 1; }
 
+      # The cause of a stop used to be only in the artifact. Report only: the verdict is the step above.
+      - name: Every matrix case that did not pass, with its reason
+        if: always() && steps.evidence.outcome != 'skipped'
+        run: |
+          python3 - <<'PY'
+          import glob, json, os, re
+          led = os.environ["LEDGER"]
+          keep = {os.environ.get("SHA"), os.environ.get("TOOLING_SHA")}
+          hide = [v for k, v in os.environ.items() if re.search(r"TOKEN|SECRET|SESSION|PASSWORD|KEY|COOKIE", k) and len(v) >= 8]
+          def clean(x):
+              s = str(x if x not in (None, "") else "no reason recorded")
+              for v in sorted(hide, key=len, reverse=True):
+                  s = s.replace(v, "***")
+              s = re.sub(r"(?i)\b(token|secret|session|cookie|password|csrf|key|code)=[^\s&;,'\"]+", r"\1=***", s)
+              s = re.sub(r"(?i)\b(bearer|basic)\s+[^\s'\"]+", r"\1 ***", s)
+              s = re.sub(r"[\w-]*\d[\w-]*", lambda m: m[0] if len(m[0]) < 32 or m[0] in keep else "***", s)
+              s = re.sub(r"[\w.+-]+@(?!example\.com\b)[\w-]+(\.[\w-]+)+", "***@***", s)
+              return s[:600].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          files, total, bad = sorted(glob.glob(os.path.join(led, "matrix_*.json"))), 0, 0
+          for f in files:
+              try:
+                  rows = json.load(open(f, encoding="utf-8"))["rows"]
+              except (OSError, ValueError, KeyError, TypeError) as e:
+                  print(f"::error::{os.path.basename(f)} is not a readable matrix result ({type(e).__name__})")
+                  continue
+              for r in rows:
+                  total += 1
+                  if r.get("status") != "PASS":
+                      bad += 1
+                      print(f"::error::{clean(r.get('case_id'))} [{clean(r.get('site') or '-')}] {clean(r.get('status'))}: {clean(r.get('reason'))}")
+          if not files:
+              print("::error::the matrix left no result file")
+          print(f"{total - bad} of {total} matrix rows passed")
+          PY
+
       - name: Upload staging evidence artifact (read by greenjobs-promote for exactly this sha)
         if: always() && steps.evidence.outcome != 'skipped'
         uses: actions/upload-artifact@v4
@@ -843,7 +939,13 @@ jobs:
         run: |
           [ -f "$LEDGER/deploy_record.json" ] || { echo "no deploy record to push"; exit 0; }
           names=(deploy_record.json); [ -f "$LEDGER/smoke.json" ] && names+=(smoke.json)
-          python "$GJ/release_ledger_r2.py" push --env "$STAGE_ENV" --sha "$SHA" --local-dir "$LEDGER" --names "${names[@]}" --execute
+          # cloud_release.sh's backoff (8 Dec throttling); exit 2 is a refusal, which waiting cannot change
+          for w in 60 120 240 480 0; do
+            rc=0; python "$GJ/release_ledger_r2.py" push --env "$STAGE_ENV" --sha "$SHA" --local-dir "$LEDGER" --names "${names[@]}" --execute || rc=$?
+            [ "$rc" = 0 ] && exit 0
+            [ "$rc" = 2 ] || [ "$w" = 0 ] && { echo "::error::R2 ledger push failed (exit $rc)"; exit "$rc"; }
+            echo "::warning::R2 ledger push failed (exit $rc); next attempt in ${w}s"; sleep "$w"
+          done
 
       - name: Last good Gaia feed snapshot to R2 (for later runs)
         if: always() && steps.deploy.outcome != 'skipped'
@@ -864,7 +966,14 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ""
-        run: python "$GJ/release_ledger_r2.py" unlock --env "$STAGE_ENV" --holder "$HOLDER" --execute
+        run: |
+          # cloud_release.sh's backoff (8 Dec throttling); exit 2 is a refusal, which waiting cannot change
+          for w in 60 120 240 480 0; do
+            rc=0; python "$GJ/release_ledger_r2.py" unlock --env "$STAGE_ENV" --holder "$HOLDER" --execute || rc=$?
+            [ "$rc" = 0 ] && exit 0
+            [ "$rc" = 2 ] || [ "$w" = 0 ] && { echo "::error::R2 deploy lock release failed (exit $rc)"; exit "$rc"; }
+            echo "::warning::R2 deploy lock release failed (exit $rc); next attempt in ${w}s"; sleep "$w"
+          done
 
       - name: Ledger to job summary
         if: always()
@@ -884,3 +993,18 @@ jobs:
             ${{ env.LEDGER }}/summary.md
           if-no-files-found: warn
           retention-days: 90
+
+      # greenjobs-promote refuses unless its inputs match this run's. Printed only; the operator dispatches it.
+      - name: The promote command for this passed run
+        if: success() && github.event_name == 'workflow_dispatch'
+        env:
+          IN_BRANCH: ${{ inputs.release_branch }}
+          IN_LANE: ${{ inputs.lane }}
+          IN_BASELINE: ${{ inputs.baseline_sha }}
+        run: |
+          printf 'All steps passed. To promote exactly this run (within 24 h):\n\n'
+          printf 'gh api -X POST repos/%s/actions/workflows/425884928/dispatches -f ref=main' "$GITHUB_REPOSITORY"
+          for kv in "sha=$SHA" "release_branch=$IN_BRANCH" "lane=$IN_LANE" "baseline_sha=$IN_BASELINE" "tooling_sha=$TOOLING_SHA"; do
+            printf ' -f %q' "inputs[${kv%%=*}]=${kv#*=}"
+          done
+          printf '\n'

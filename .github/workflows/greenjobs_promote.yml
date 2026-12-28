@@ -13,6 +13,11 @@ name: greenjobs-promote
 # deploy (15 Dec, D4): no lkg.json in R2 = stop, run the protected bootstrap (bootstrap_lkg: true) once. Bootstrap mode
 # runs the same preflight + fail-closed checks + R2 lock in the same `production` job (same approvals), writes the
 # first lkg.json from LIVE production (refused if one exists), and never deploys.
+# Recover mode (recover: true, 28 Dec 2026): a promote that died between its intent and its commit leaves an open
+# promotion_intent.json, and every later promote is refused until `release.py recover` has run. Dispatch with BOTH
+# recover: true and bootstrap_lkg: true: bootstrap_lkg already turns every evidence, deploy and promote step of the
+# `production` job off, and recover replaces the bootstrap itself by release.py recover (dry run, then --execute), under
+# the same approval, concurrency group and R2 lock. recover alone is refused in `verify`, so it can never deploy.
 
 on:
   workflow_dispatch:
@@ -38,6 +43,11 @@ on:
         type: string
       bootstrap_lkg:
         description: "Protected bootstrap: write the FIRST lkg.json from live production (refused when lkg.json exists in R2) and exit without deploying"
+        required: false
+        default: false
+        type: boolean
+      recover:
+        description: "Recover an incomplete promote: tick bootstrap_lkg as well and give the sha of the promote that failed. Restores the last-known-good Worker + Pages, then smokes production; never deploys"
         required: false
         default: false
         type: boolean
@@ -83,6 +93,13 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+
+      # bootstrap_lkg is what turns the deploy steps off; without it a recover dispatch would also promote the sha
+      - name: Refuse recover without bootstrap_lkg (it would not switch the deploy steps off)
+        if: ${{ inputs.recover && !inputs.bootstrap_lkg }}
+        run: |
+          echo "::error title=recover needs bootstrap_lkg::dispatch again with recover AND bootstrap_lkg ticked; nothing was deployed or recovered"
+          exit 1
 
       # Option A (operator 15 Dec): the release tooling is one exact sha for the run, never the moving main ref.
       - name: Pin the release tooling sha (the staging run's; empty refused outside bootstrap) and require it on main
@@ -146,7 +163,9 @@ jobs:
       SHA: ${{ inputs.sha }}
       LEDGER: .tmp/greenjobs_release/production
       HOLDER: promote-${{ github.run_id }}-${{ github.run_attempt }}
-      BOOTSTRAP_LKG: ${{ inputs.bootstrap_lkg }}
+      # false in recover mode: an lkg.json must exist there, and must not exist for a bootstrap
+      BOOTSTRAP_LKG: ${{ inputs.bootstrap_lkg && !inputs.recover }}
+      RECOVER: ${{ inputs.recover }}
       GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       GREENJOBS_RELEASE_TARGET: production
       # R7: release.py refuses production --execute unless this is set. Self-asserted here; the real gate is the
@@ -155,6 +174,22 @@ jobs:
       GREENJOBS_PROD_CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_PROD_CLOUDFLARE_API_TOKEN || secrets.GREENJOBS_CF_TOKEN || secrets.GREENJOBS_CF_TOKEN_B }}
       GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID || '6b0991735e0b119bf486ac8a99291402' }}
     steps:
+      - name: The inputs this run compares with the staging evidence (print only; the checks are below)
+        if: ${{ !inputs.bootstrap_lkg }}
+        env:
+          IN_LANE: ${{ inputs.lane }}
+          IN_BASELINE: ${{ inputs.baseline_sha }}
+          IN_BRANCH: ${{ inputs.release_branch }}
+          MAX_AGE_H: "24"  # release_count_gate.py MAX_AGE_H_DEFAULT (no step here overrides it; pinned by test)
+        run: |
+          # %q keeps each value on its own line, whatever was typed into the dispatch form
+          printf 'sha              %q (evidence .app_sha)\n' "$SHA"
+          printf 'tooling_sha      %q (evidence .tooling_sha)\n' "$TOOLING_SHA"
+          printf 'lane             %q (evidence gate record .lane)\n' "$IN_LANE"
+          printf 'baseline_sha     %q (evidence .baseline_sha)\n' "$IN_BASELINE"
+          printf 'release_branch   %q (checked in verify; the evidence does not record it)\n' "$IN_BRANCH"
+          printf 'evidence age     at most %q h (evidence .generated_at)\n' "$MAX_AGE_H"
+
       - name: Checkout the promoted sha (application payload only)
         uses: actions/checkout@v4
         with:
@@ -345,10 +380,41 @@ jobs:
           echo "REL_SCOPE_REPORT=$rel" >> "$GITHUB_ENV"
           echo "EVIDENCE_TOOLING_SHA=$TOOLING_SHA" >> "$GITHUB_ENV"
 
+      - name: After a stop, name the input that does not match the staging evidence (print only; decides nothing)
+        if: ${{ failure() && !inputs.bootstrap_lkg }}
+        env:
+          IN_LANE: ${{ inputs.lane }}
+          IN_BASELINE: ${{ inputs.baseline_sha }}
+          MAX_AGE_H: "24"  # as in the first step
+        run: |
+          ev=staging_evidence/staging_evidence.json
+          jq -e 'type == "object"' "$ev" >/dev/null 2>&1 || { echo "no readable staging evidence was downloaded: nothing to compare the inputs with"; exit 0; }
+          bad=0
+          differs() { bad=1; printf '::error title=Input does not match the staging evidence::%s: input %q, evidence %q\n' "$1" "$2" "$3"; }
+          got() { jq -r --arg k "$1" '.[$k] // "absent" | tostring' "$ev"; }
+          [ "$(got app_sha)" = "$SHA" ] || differs sha "$SHA" "$(got app_sha)"
+          [ "$(got tooling_sha)" = "$TOOLING_SHA" ] || differs tooling_sha "$TOOLING_SHA" "$(got tooling_sha)"
+          # only the change-set lane writes a gate record with a .lane; full and presentation runs have none
+          mapfile -t recs < <(compgen -G "staging_evidence/gate/*_gate_${SHA:0:12}.json" || compgen -G "staging_evidence/*/gate/*_gate_${SHA:0:12}.json" || true)
+          ev_lane=""; [ "${#recs[@]}" = 0 ] || ev_lane="$(jq -r 'objects | .lane // empty' "${recs[@]}" 2>/dev/null | sort -u | paste -sd, -)"
+          case "$IN_LANE" in
+            full|presentation) [ -z "$ev_lane" ] || differs lane "$IN_LANE" "$ev_lane" ;;
+            *) [ "$ev_lane" = "$IN_LANE" ] || differs lane "$IN_LANE" "${ev_lane:-full or presentation}"
+               [ "$(got baseline_sha)" = "$IN_BASELINE" ] || differs baseline_sha "$IN_BASELINE" "$(got baseline_sha)" ;;
+          esac
+          if made="$(date -d "$(got generated_at)" +%s 2>/dev/null)"; then
+            age=$(( $(date +%s) - made ))
+            [ "$age" -le $(( MAX_AGE_H * 3600 )) ] || { bad=1; echo "::error title=The staging evidence is too old::generated $(( age / 3600 )) h ago, limit $MAX_AGE_H h: run greenjobs-cd-staging again for this sha"; }
+          else
+            differs generated_at "a time" "$(got generated_at)"
+          fi
+          [ "$bad" = 1 ] || echo "the inputs match the staging evidence: the stop has another cause (see the failed step)"
+
       # The production smoke's browser checks run main's browser_smoke.mjs from _gate/, which resolves the playwright
       # npm package from its own ancestors (15 Dec staging run 49534887086: playwright not installed -> FAIL -> rollback).
       - name: Install Playwright for the post-deploy matrix and the browser smoke (pinned, as the other workflows)
-        if: ${{ !inputs.bootstrap_lkg }}
+        if: ${{ !inputs.bootstrap_lkg || inputs.recover }}
+        continue-on-error: ${{ inputs.recover }}  # a failed browser install must not hold a recovery up; its smoke then fails
         run: |
           python -m pip install --quiet playwright==1.63.0
           python -m playwright install --with-deps chromium
@@ -427,6 +493,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
         run: |
+          [ "${RECOVER:-false}" != "true" ] || { echo "recover mode: no bootstrap"; exit 0; }
           python "$GJ/release.py" bootstrap --execute --env production --authorised-by "$GITHUB_ACTOR" --ledger-dir "$LEDGER"
           [ -f "$LEDGER/lkg.json" ] || { echo "::error::bootstrap returned without writing lkg.json"; exit 1; }
           echo "lkg.json bootstrapped from live production and pushed to R2; nothing was deployed"
@@ -518,6 +585,58 @@ jobs:
             || { echo "::error::production still failing smoke after rollback: production is NOT healthy; act now"; exit 1; }
           echo "::error::production promote of $SHA failed and was rolled back; see the ledger artifact"
 
+      # Recover mode (A3, 28 Dec 2026): these steps run only with recover: true. release.py recover puts back the exact
+      # last-known-good Worker and Pages versions held in the open intent (or only closes the intent of a release that
+      # was in fact committed). It never migrates or restores D1: it prints the manual D1 command. A re-run finds
+      # nothing to recover. The record push, the unlock and the artifact are the always() steps below.
+      - name: Recover, dry run (prints what would be restored; changes nothing)
+        if: ${{ inputs.recover }}
+        run: |
+          python "$GJ/release.py" recover --env production --sha "$SHA" --ledger-dir "$LEDGER" --payload-dir .
+          intent="$LEDGER/promotion_intent.json"
+          if [ -f "$intent" ]; then
+            jq -r '"intent: run \(.run_id), stage \(.stage), target sha \(.target_sha)"' "$intent"
+            # the recovery record is filed under the dispatched sha, so an open intent of another sha stops here
+            jq -e --arg s "$SHA" '.target_sha == $s or (.stage | IN("committed", "recovered", "rolled_back"))' "$intent" >/dev/null \
+              || { echo "::error title=Wrong sha for this recovery::the open intent is for $(jq -r '.target_sha' "$intent"): dispatch recover again with that sha; nothing was changed"; exit 1; }
+          fi
+
+      - name: Recover, execute (restores the recorded last-known-good Worker + Pages, or closes a committed intent)
+        id: recover
+        if: ${{ inputs.recover }}
+        env:
+          # release.py pushes lkg.json / promotion_intent.json to R2 itself (r2_persist)
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
+        run: |
+          python "$GJ/release.py" recover --execute --env production --sha "$SHA" --ledger-dir "$LEDGER" --payload-dir . \
+            --authorised-by "$GITHUB_ACTOR run $GITHUB_RUN_ID"
+          if [ ! -f "$LEDGER/promotion_intent.json" ]; then
+            echo "no promotion intent in the ledger: nothing was recovered"; exit 0
+          fi
+          stage="$(jq -r '.stage // ""' "$LEDGER/promotion_intent.json")"
+          case "$stage" in
+            committed|recovered|rolled_back) echo "the intent is closed at stage $stage: the next promote is no longer refused for it" ;;
+            *) echo "::error::release.py recover returned but the intent is still open at stage ${stage:-none}: promotes stay refused"; exit 1 ;;
+          esac
+
+      # The smoke the automatic rollback runs on a restored production. The production_only matrix and the post-deploy
+      # gate judge a NEW release, so they are not run on a restored one.
+      - name: Recover, smoke tests against production (read-only)
+        id: recover_smoke
+        if: ${{ inputs.recover }}
+        env:
+          GREENJOBS_SMOKE_BUILD_TOKEN: ${{ secrets.GREENJOBS_PROD_BUILD_TOKEN }}
+        run: |
+          # the record names the release that serves now: the restored last-known-good, or the target of a committed intent
+          served="$SHA"; intent="$LEDGER/promotion_intent.json"
+          if [ -f "$intent" ]; then
+            served="$(jq -r '(if (.stage | IN("recovered", "rolled_back")) then .lkg.sha else .target_sha end) // "unknown"' "$intent")"
+          fi
+          echo "smoke of the release now serving: $served"
+          python "$GJ/smoke.py" --env production --mode read_only \
+            --sha "$served" --out "$LEDGER/smoke_after_recover.json" \
+            || { echo "::error::production fails smoke after the recovery: production is NOT healthy; act now"; exit 1; }
+
       - name: Production record + smoke.json to R2 (durable ledger, 7 Dec failure d)
         if: always()
         env:
@@ -555,6 +674,15 @@ jobs:
             ${{ env.LEDGER }}/summary.md
           if-no-files-found: warn
           retention-days: 400
+
+      - name: Recover, report a recovery that did not finish (fails loud)
+        if: ${{ (failure() || cancelled()) && inputs.recover }}
+        env:
+          RECOVER_OUTCOME: ${{ steps.recover.outcome }}
+          SMOKE_OUTCOME: ${{ steps.recover_smoke.outcome }}
+        run: |
+          echo "::error title=GreenJobs production recovery FAILED::$SHA recover=$RECOVER_OUTCOME smoke=$SMOKE_OUTCOME. While the intent is open every promote is refused. See the failed step."
+          exit 1
 
       - name: Alert - the production promote attempt failed (fails loud; the record above says what happened)
         if: always() && steps.promote.outcome != 'skipped' && (steps.promote.outcome != 'success' || steps.smoke.outcome != 'success' || steps.record.outcome != 'success')

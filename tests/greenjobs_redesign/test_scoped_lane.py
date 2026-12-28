@@ -302,6 +302,80 @@ def test_cli_judge_scoped_exit_codes(tmp_path, capsys):
     )
 
 
+def judge_cli(tmp_path, capsys, rec, pl, problems):
+    """(exit code, ::error:: lines, ::warning::[tolerated] lines, last line) of the judge CLI in the scoped lane."""
+    for n, o in (("r", rec), ("p", pl), ("m", maint(problems))):
+        (tmp_path / f"{n}.json").write_text(json.dumps(o), encoding="utf-8")
+    rc = rsg._cli(["judge", "--lane", "scoped", "--sha", SHA, "--scoped-plan", str(tmp_path / "p.json"), "--maintenance",
+                   str(tmp_path / "m.json"), "--maintenance-rc", "1", "--scoped", str(tmp_path / "r.json")])
+    out = capsys.readouterr().out.strip().splitlines()
+    return (rc, [x for x in out if x.startswith("::error::")], [x for x in out if x.startswith("::warning::[tolerated")],
+            out[-1])
+
+
+REAL = "[artifact] payload digest mismatch"
+REQUIRED_NOT_RUN = "[failed] J3-PROFILE-002 required: NOT_RUN"
+COUNTED = 3  # of the 5 NOT_RUN_OUTSIDE lines: judge() skips the 2 acceptance ones in every lane, so they never print
+
+
+def test_a_failed_record_prints_the_tolerated_lines_as_warnings_and_the_real_reasons_as_errors(tmp_path, capsys):
+    """RCA D-6: with a failed record every not-run case outside the release was printed as a blocking error, so the
+    one real reason was lost among them."""
+    rec, pl = scoped_inputs()
+    bad = dict(rec, verdict="FAIL", blocking=["x"])
+    tolerable = NOT_RUN_OUTSIDE + ABSENT_ROW_OUTSIDE
+    rc, errors, tolerated, last = judge_cli(tmp_path, capsys, bad, pl, tolerable + [REAL, REQUIRED_NOT_RUN])
+    assert rc == 1 and len(tolerated) == COUNTED + len(ABSENT_ROW_OUTSIDE), (
+        errors,
+        tolerated,
+    )
+    assert (
+        len(errors) == 3
+    ), errors  # the failed record, the digest and the required case
+    assert any("[scoped]" in e for e in errors)
+    assert any("payload digest mismatch" in e for e in errors) and any("J3-PROFILE-002" in e for e in errors)
+    assert not any("J5-NEG-003" in e for e in errors)  # not run, outside the required set
+    assert last == f"release-scope judge: FAIL ({len(errors) + len(tolerated)} blocking)"  # the count is unchanged
+
+
+def test_tolerated_lines_after_a_real_reason_are_labelled_too(tmp_path, capsys):
+    rec, pl = scoped_inputs()
+    rc, errors, tolerated, _ = judge_cli(tmp_path, capsys, rec, pl, [REAL] + NOT_RUN_OUTSIDE)
+    assert rc == 1 and len(errors) == 1 and "payload digest mismatch" in errors[0]
+    assert len(tolerated) == COUNTED
+
+
+def test_nothing_is_labelled_tolerated_without_a_usable_plan(tmp_path, capsys):
+    rec, pl = scoped_inputs()
+    rc, errors, tolerated, _ = judge_cli(tmp_path, capsys, rec, dict(pl, ok=False), NOT_RUN_OUTSIDE)
+    assert rc == 1 and tolerated == [] and len(errors) == 1 + COUNTED
+
+
+def test_the_tolerated_label_changes_no_verdict_and_no_exit_code(tmp_path, capsys):
+    """Exit codes for pass and fail records equal the recorded ones of the version before the label (28 Dec) and
+    judge()'s own verdict, which release.py and the promote read."""
+    rec, pl = scoped_inputs()
+    bad = dict(rec, verdict="FAIL", blocking=["x"])
+    before = [
+        (rec, pl, NOT_RUN_OUTSIDE, 0),
+        (rec, pl, [], 1),  # maintenance gate exited 1 with no problems: crash
+        (rec, pl, [REAL], 1),
+        (rec, pl, [REQUIRED_NOT_RUN], 1),
+        (rec, pl, NOT_RUN_OUTSIDE + [REAL], 1),
+        (bad, pl, NOT_RUN_OUTSIDE, 1),  # only tolerated lines beside the failed record: still a FAIL
+        (bad, pl, [REAL], 1),
+        (dict(rec, sha=BASE), pl, NOT_RUN_OUTSIDE, 1),
+        (rec, dict(pl, ok=False), NOT_RUN_OUTSIDE, 1),
+        (None, pl, NOT_RUN_OUTSIDE, 1),
+    ]
+    for r, p, problems, want in before:
+        rc, errors, _, last = judge_cli(tmp_path, capsys, r, p, problems)
+        ok, why = rsg.judge(None, maint(problems), SHA, 1, scoped=r, scoped_plan=p, lane="scoped")
+        assert rc == want == (0 if ok else 1), (problems, last)
+        assert last == ("release-scope judge: PASS" if ok else f"release-scope judge: FAIL ({len(why)} blocking)")
+        assert bool(errors) is (rc == 1), "a FAIL always names at least one error"
+
+
 # ---------------------------------------------------------------- the case filter (matrix_run --ids per needs group)
 def test_the_lane_asks_the_matrix_for_only_the_required_ids_of_each_group():
     import matrix_run

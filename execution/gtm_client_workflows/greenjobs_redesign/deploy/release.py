@@ -455,6 +455,7 @@ def check_wrangler_toml(
         problems.append(f"env.{env}.d1_databases must be exactly [{ec['d1']!r}]")
     elif not d1[0].get("migrations_dir"):
         problems.append(f"env.{env}.d1_databases[0].migrations_dir is missing")
+    problems += d1_id_problems(sec, ec, ec["wrangler_env"])
     r2 = sec.get("r2_buckets") or []
     want_r2 = [ec["r2"]] if ec.get("r2") else []  # "" = no CV bucket (staging until R2 is enabled on the account)
     if [b.get("bucket_name") for b in r2] != want_r2:
@@ -507,7 +508,28 @@ def check_wrangler_toml(
     return problems
 
 
-def _check_extra_worker(data: dict[str, Any], primary: dict[str, Any], ec: dict[str, Any], env: str, xw: dict[str, Any]) -> list[str]:
+def d1_id_problems(sec: dict[str, Any], ec: dict[str, Any], section: str) -> list[str]:
+    """Every D1 a Worker binds must be the database pinned as d1_id in the TOOLING's environments.json (28 Dec: the
+    account holds two databases named greenjobs-staging, so the name check passed a release bound to the old one).
+    The payload's own environments.json is not read: older release branches do not have the field.
+    """
+    want = ec.get("d1_id")
+    if not want:
+        return [f"env.{section}: environments.json pins no d1_id for this environment"]
+    return [
+        f"env.{section}.d1_databases: database_id is {d.get('database_id')!r}, expected {want!r} (environments.json d1_id)"
+        for d in sec.get("d1_databases") or []
+        if d.get("database_id") != want
+    ]
+
+
+def _check_extra_worker(
+    data: dict[str, Any],
+    primary: dict[str, Any],
+    ec: dict[str, Any],
+    env: str,
+    xw: dict[str, Any],
+) -> list[str]:
     """A second Worker deployment of the same code for one site (staging-uk: its own workers.dev host, the same D1).
     It must share the primary's D1 binding exactly, carry every var with the same mail pins, map ONLY its own
     host to its site, and run no cron (the primary's */10 cron already drains the shared D1; two would race)."""
@@ -525,8 +547,13 @@ def _check_extra_worker(data: dict[str, Any], primary: dict[str, Any], ec: dict[
         return [{k: d.get(k) for k in ("binding", "database_name", "database_id")} for d in ds or []]
 
     if strip(sec.get("d1_databases")) != strip(primary.get("d1_databases")):
-        out.append(f"env.{name}.d1_databases must equal env.{ec['wrangler_env']}'s (one D1 per environment)")
-    if [b.get("bucket_name") for b in sec.get("r2_buckets") or []] != [b.get("bucket_name") for b in primary.get("r2_buckets") or []]:
+        out.append(
+            f"env.{name}.d1_databases must equal env.{ec['wrangler_env']}'s (one D1 per environment)"
+        )
+    out += d1_id_problems(sec, ec, name)
+    if [b.get("bucket_name") for b in sec.get("r2_buckets") or []] != [
+        b.get("bucket_name") for b in primary.get("r2_buckets") or []
+    ]:
         out.append(f"env.{name}.r2_buckets must equal env.{ec['wrangler_env']}'s")
     if (sec.get("triggers") or {}).get("crons") != []:
         out.append(f"env.{name}.triggers.crons must be [] (the primary Worker's cron already serves the shared D1)")
@@ -2578,7 +2605,7 @@ class Release:
                 "extra_worker_versions": dict(lkg.get("extra_worker_versions") or {}),
                 "d1_bookmark": stored.get("d1_bookmark"),
             }
-            result = self.rollback(rec)
+            result = self.rollback(rec, skip_serving=True)
             self.mark("recovered")
             return {
                 "status": "recovered",
@@ -2651,8 +2678,29 @@ class Release:
             if token is not None:
                 self.release_lock(token)
 
-    def rollback(self, record: dict[str, Any]) -> dict[str, Any]:
-        """Restore the recorded previous Worker version and Pages deployments of `record`."""
+    def already_serving(
+        self, name: str, target: str, read: Callable[[], str | None]
+    ) -> bool:
+        """True only when `read` shows that `target` serves now. An unreadable answer is False: roll it back."""
+        try:
+            now = read()
+        except (StepError, GateError) as e:
+            print(
+                f"[{self.env}] {name}: serving version unreadable ({e}); rolling back to {target}"
+            )
+            return False
+        if not self.execute or now != target:
+            return False
+        print(f"[{self.env}] {name}: already serving {target}; no rollback needed")
+        return True
+
+    def rollback(
+        self, record: dict[str, Any], skip_serving: bool = False
+    ) -> dict[str, Any]:
+        """Restore the recorded previous Worker version and Pages deployments of `record`. skip_serving (recover only):
+        leave alone a target that already serves its recorded version; Cloudflare may refuse a Pages rollback onto
+        the deployment in service, which would keep the intent open for ever. The Pages re-read covers them too.
+        """
         self.record = record
         prev = record.get("previous") or {}
         wv, pages = prev.get("worker_version_id"), prev.get("pages_deployments") or {}
@@ -2689,21 +2737,44 @@ class Release:
                 "rollback target missing from the record (first deploy?); restore by hand"
             )
         self.preflight()
-        done = []
+        done: list[str] = []
+        kept: list[str] = (
+            []
+        )  # targets left alone because they already serve the recorded version (recover only)
+
+        def already(name: str, target: str, read: Callable[[], str | None]) -> bool:
+            if not skip_serving or not self.already_serving(name, target, read):
+                return False
+            kept.append(name)
+            return True
+
         try:
-            self.run(
-                f"Worker rollback -> {wv}",
-                self.wr(
-                    "rollback",
-                    wv,
-                    "--message",
-                    f"auto-rollback of {record['sha'][:12]}",
-                    "--yes",
-                ),
-            )
-            done.append("worker")
+            if not already(
+                "worker",
+                wv,
+                lambda: self.previous_version("Worker version serving now")[0],
+            ):
+                self.run(
+                    f"Worker rollback -> {wv}",
+                    self.wr(
+                        "rollback",
+                        wv,
+                        "--message",
+                        f"auto-rollback of {record['sha'][:12]}",
+                        "--yes",
+                    ),
+                )
+                done.append("worker")
             for xw in self.ec.get("extra_workers") or []:
-                xv = extra[xw["worker"]]
+                xv, xenv = extra[xw["worker"]], xw["wrangler_env"]
+                if already(
+                    f"worker:{xw['worker']}",
+                    xv,
+                    lambda w=xw["worker"], e=xenv: self.previous_version(
+                        f"{w} version serving now", wrangler_env=e
+                    )[0],
+                ):
+                    continue
                 self.run(
                     f"Worker rollback {xw['worker']} -> {xv}",
                     self.wr(
@@ -2712,11 +2783,17 @@ class Release:
                         "--message",
                         f"auto-rollback of {record['sha'][:12]}",
                         "--yes",
-                        wrangler_env=xw["wrangler_env"],
+                        wrangler_env=xenv,
                     ),
                 )
                 done.append(f"worker:{xw['worker']}")
             for site, dep in sorted(pages.items()):
+                if already(
+                    f"pages:{site}",
+                    dep,
+                    lambda s=site: self.serving_pages_deployment(self.ec["pages"][s]),
+                ):
+                    continue
                 self.call_api(
                     f"Pages rollback {site} -> {dep}",
                     "POST",
@@ -2729,6 +2806,8 @@ class Release:
                     raise StepError(f"Pages {site}: serving {serving} after rollback, recorded target {dep}")
         except (StepError, GateError):
             record["rollback"] = {"status": "partial", "done": done}
+            if skip_serving:
+                record["rollback"]["already_serving"] = kept
             record["rolled_back"] = False
             record.pop("rollback_pending", None)
             # lkg.json and the intent stay untouched: the intent is incomplete, so `release.py recover` is the path
@@ -2748,6 +2827,8 @@ class Release:
             "done": done,
             "d1_manual_restore": manual,
         }
+        if skip_serving:
+            record["rollback"]["already_serving"] = kept
         if self.execute:
             record["rolled_back"] = True
             record.pop("rollback_pending", None)

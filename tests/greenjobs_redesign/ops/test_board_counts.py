@@ -1,6 +1,9 @@
 """ops/board_counts.py (H30): the guard must fire on an empty or stale board and stay quiet on a cache race."""
+import email.message
+import io
 import json
 import sys
+import urllib.response
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -138,3 +141,105 @@ def test_the_nightly_live_case_runs_the_guard():
     src = (P / "matrix_run.py").read_text(encoding="utf-8")
     body = src.split("def c_J6_SMOKE_001(")[1].split("\n    def ")[0]
     assert "board_counts.check(" in body
+
+
+# ---------------------------------------------------------------- --access-from-env (D-3): staging boards only
+STG = "https://greenjobs-gj-stg-ie.pages.dev"
+CID, SECRET = "id-not-real.access", "secret-not-real"  # placeholders
+
+
+@pytest.fixture
+def wire(monkeypatch):
+    """Every request that would leave the machine, as (url, headers); `answers` maps a url to (status, headers, body)."""
+    sent, answers = [], {}
+
+    class Wire(bc.urllib.request.HTTPSHandler):
+        def https_open(self, req):
+            sent.append((req.full_url, {k.lower(): v for k, v in req.header_items()}))
+            code, headers, body = answers.get(req.full_url, (200, {}, "ok"))
+            msg = email.message.Message()
+            for k, v in headers.items():
+                msg[k] = v
+            r = urllib.response.addinfourl(io.BytesIO(body.encode()), msg, req.full_url, code)
+            r.msg = "x"
+            return r
+
+        def http_open(self, req):
+            return self.https_open(req)
+
+    class PlainWire(bc.urllib.request.HTTPHandler):
+        http_open = Wire.https_open
+
+    real = bc.urllib.request.build_opener
+    monkeypatch.setattr(bc.urllib.request, "build_opener", lambda *h: real(Wire, PlainWire, *h))
+    monkeypatch.setattr(bc.urllib.request, "urlopen", lambda req, timeout=None: real(Wire, PlainWire).open(req))
+    monkeypatch.setattr(bc.time, "sleep", lambda s: None)
+    monkeypatch.setenv("GREENJOBS_SMOKE_ACCESS_CLIENT_ID", CID)
+    monkeypatch.setenv("GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET", SECRET)
+    return sent, answers
+
+
+def signed(headers):
+    return headers.get("cf-access-client-id") == CID and headers.get("cf-access-client-secret") == SECRET
+
+
+def test_the_token_goes_to_the_staging_board_it_was_asked_for(wire, capsys):
+    sent, answers = wire
+    answers[f"{STG}/api/stats?site=ie"] = (200, {}, json.dumps(Site().stats))
+    bc.main(["--site", "ie", "--settle", "0", "--base", STG, "--access-from-env"])
+    assert len(sent) > 5 and all(u.startswith(STG + "/") and signed(h) for u, h in sent)
+    out = "".join(capsys.readouterr())
+    assert CID not in out and SECRET not in out
+
+
+def test_without_the_option_no_request_carries_the_token(wire):
+    sent, _ = wire
+    assert bc.main(["--site", "ie", "--settle", "0", "--base", STG]) == 2
+    assert bc.main(["--site", "both", "--settle", "0"]) == 2
+    assert len(sent) == 3 and not any("access" in k for _, h in sent for k in h)
+
+
+@pytest.mark.parametrize("where,carries", [
+    ("https://www.greenjobs.ie/x", False), ("https://login.example.com/x", False),
+    ("http://greenjobs-gj-stg-ie.pages.dev/x", False), ("https://greenjobs-stg-ie.pages.dev/x", False),
+    (f"{STG}:8443/x", False), (f"{STG}/x", True)])
+def test_a_redirect_carries_the_token_only_to_the_same_staging_site(wire, where, carries):
+    sent, answers = wire
+    answers[f"{STG}/"] = (302, {"Location": where}, "")
+    assert bc.access_get(bc.staging_hosts(STG), {"CF-Access-Client-Id": CID, "CF-Access-Client-Secret": SECRET})(f"{STG}/")[1] == where
+    assert [u for u, _ in sent] == [f"{STG}/", where] and signed(sent[0][1])
+    assert signed(sent[1][1]) is carries and any("access" in k for k in sent[1][1]) is carries
+
+
+@pytest.mark.parametrize("base", [
+    None, "https://www.greenjobs.ie", "https://greenjobs.ie", "https://greenjobs.co.uk", "https://windjobsuk.com",
+    "http://greenjobs-gj-stg-ie.pages.dev", "https://greenjobs-gj-stg-ie.pages.dev.evil.example",
+    "https://greenjobs-gj-stg-ie.pages.dev@evil.example", f"{STG}:8443", f"{STG}:x"])
+def test_the_option_is_refused_for_any_address_that_is_not_a_staging_host(wire, capsys, base):
+    with pytest.raises(SystemExit) as e:
+        bc.main(["--site", "ie", "--settle", "0", "--access-from-env", *(["--base", base] if base else [])])
+    out = "".join(capsys.readouterr())
+    assert e.value.code == 2 and wire[0] == [] and "needs --base" in out and SECRET not in out
+
+
+@pytest.mark.parametrize("unset", list(bc.ACCESS) if hasattr(bc, "ACCESS") else ["-"])
+def test_a_missing_token_is_named_and_nothing_is_read(wire, monkeypatch, capsys, unset):
+    monkeypatch.setenv(unset, " ")
+    with pytest.raises(SystemExit) as e:
+        bc.main(["--site", "ie", "--settle", "0", "--base", STG, "--access-from-env"])
+    out = "".join(capsys.readouterr())
+    assert e.value.code == 2 and wire[0] == [] and unset in out and CID not in out and SECRET not in out
+
+
+def test_no_public_host_is_ever_a_staging_host():
+    envs = json.loads((P / "deploy/environments.json").read_text(encoding="utf-8"))["envs"]
+    for env in envs.values():
+        for base in env["board_urls"].values():
+            assert (urlsplit(base).hostname in bc.staging_hosts(base)) is (env["kind"] == "staging"), base
+    assert not any(bc.staging_hosts(b) for b in (*bc.HOSTS.values(), *(f"https://{d}" for d in bc.DOMAINS)))
+
+
+def test_the_headers_are_the_ones_smoke_sends():
+    src = (P / "deploy/smoke.py").read_text(encoding="utf-8")
+    for var, header in bc.ACCESS.items():
+        assert f'"{var}"' in src and f'"{header}": ' in src

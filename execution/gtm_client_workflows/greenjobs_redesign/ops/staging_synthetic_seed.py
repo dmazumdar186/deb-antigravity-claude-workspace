@@ -586,7 +586,7 @@ def main(argv: list[str] | None = None) -> int:
     if not a.execute:
         for f in m["files"]:
             print(
-                f"would run: wrangler d1 execute {ec['d1']} --remote --file {a.out / f} --env {ec['wrangler_env']}"
+                f"would run: wrangler d1 execute {ec['d1']} --remote --file {a.out / f} --env {ec['wrangler_env']} --config {WORKER_DIR}/wrangler.toml"
             )
         print(
             json.dumps({"status": "dry_run", **{k: m[k] for k in ("counts", "bytes")}})

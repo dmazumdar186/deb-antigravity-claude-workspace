@@ -77,6 +77,27 @@ def tables_json(names) -> str:
     return "noise\n" + json.dumps([{"results": [{"name": n} for n in names], "success": True}])
 
 
+PROD_ID = "80afd052-3b92-419e-8ad9-b5b3d8fc445b"
+STAGING_ID = "d7358cab-85f3-45cd-b926-24b58f59c991"
+
+
+def is_identity(cmd) -> bool:
+    return cmd[4:6] == ["d1", "list"]
+
+
+def d1_list(*rows) -> str:
+    """`wrangler d1 list --json`: every database of the account."""
+    return json.dumps([{"uuid": u, "name": n, "created_at": "2026-12-01T00:00:00Z"} for n, u in rows])
+
+
+D1_LIST = d1_list(("greenjobs-staging", STAGING_ID), ("greenjobs", PROD_ID))
+
+
+def answers_identity(run):
+    """`run` behind the production identity check every live backup makes first (28 Dec)."""
+    return lambda cmd: (0, D1_LIST) if is_identity(cmd) else run(cmd)
+
+
 def is_table_list(cmd) -> bool:
     return "--command" in cmd and cmd[cmd.index("--command") + 1] == BK.LIST_TABLES_SQL
 
@@ -93,7 +114,7 @@ def test_backup_counts_exit_0_with_empty_or_unparseable_output_fails_loud(tmp_pa
             return 0, tables_json(BK.tables())
         return 0, output  # the counts query "succeeds" but prints nothing usable
 
-    r = BK.backup(tmp_path, "2026-12-04", "greenjobs", "b", live=True, runner=run)
+    r = BK.backup(tmp_path, "2026-12-04", "greenjobs", "b", live=True, runner=answers_identity(run))
     assert r["status"] == "failed" and r["ok"] is False and "row counts" in r["error"]
     assert len(calls) == 2, "no export and no upload after a failed count"
     log = [json.loads(x) for x in (tmp_path / "backup_log.jsonl").read_text().splitlines()]
@@ -106,6 +127,8 @@ def fake_wrangler(src_dump: Path, counts: dict[str, int], uploads: list, live_ta
     live = list(counts) if live_tables is None else list(live_tables)
 
     def run(cmd):
+        if is_identity(cmd):
+            return 0, D1_LIST
         if cmd[4:6] == ["d1", "export"]:
             Path(cmd[cmd.index("--output") + 1]).write_text(src_dump.read_text())
             return 0, ""
@@ -194,7 +217,7 @@ def test_backup_table_list_empty_unparseable_or_below_floor_fails_loud(tmp_path,
     monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
     calls = []
-    r = BK.backup(tmp_path, "2026-12-14", "greenjobs", "b", True, lambda c: calls.append(c) or (0, output))
+    r = BK.backup(tmp_path, "2026-12-14", "greenjobs", "b", True, answers_identity(lambda c: calls.append(c) or (0, output)))
     assert r["status"] == "failed" and "table list" in r["error"] and len(calls) == 1
 
 
@@ -235,7 +258,7 @@ def test_live_table_count_ceiling_fails_loud_with_evidence(tmp_path, monkeypatch
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
     calls = []
     out = tables_json(at_ceiling + ["extra_zzz"])
-    r = BK.backup(tmp_path, "2026-12-14", "greenjobs", "b", True, lambda c: calls.append(c) or (0, out))
+    r = BK.backup(tmp_path, "2026-12-14", "greenjobs", "b", True, answers_identity(lambda c: calls.append(c) or (0, out)))
     assert r["status"] == "failed" and "table list" in r["error"] and str(len(at_ceiling) + 1) in r["error"]
     assert len(calls) == 1, "no counts, no export, no upload above the ceiling"
 
@@ -588,3 +611,76 @@ def test_restore_drill_verify_fails_on_a_changed_row_and_still_deletes_scratch(t
 def test_restore_drill_rejects_a_key_outside_the_backup_layout(tmp_path):
     with pytest.raises(ValueError):
         RD.drill(tmp_path, "b", False, key="../greenjobs.sql")
+
+
+# ---- production identity (28 Dec, RCA A9): never back up a database that only shares the name ------------------
+
+
+@pytest.mark.parametrize("answer, needle", [
+    ((0, d1_list(("greenjobs", STAGING_ID))), STAGING_ID),  # the name resolves to another database
+    ((0, d1_list(("greenjobs-staging", STAGING_ID))), "0 databases"),  # the token sees another account
+    ((0, d1_list(("greenjobs", PROD_ID), ("greenjobs", STAGING_ID))), "2 databases"),
+    ((0, "[]"), "0 databases"),
+    ((0, ""), "unreadable"),
+    ((0, "wrangler noise, no json"), "unreadable"),
+    ((0, '{"uuid": "x"}'), "unreadable"),
+    ((0, '[1, "greenjobs", null]'), "0 databases"),
+    ((1, "Authentication error [code: 10000]"), "10000"),
+])
+def test_live_backup_stops_unless_wrangler_reports_the_configured_production_id(tmp_path, monkeypatch, answer, needle):
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    dump = tmp_path / "src.sql"
+    counts = make_dump(dump)
+    uploads, calls = [], []
+    inner = fake_wrangler(dump, counts, uploads)
+
+    def run(cmd):
+        calls.append(cmd)
+        return answer if is_identity(cmd) else inner(cmd)
+
+    r = BK.backup(tmp_path, "2026-12-28", "greenjobs", "b", True, run)
+    assert r["status"] == "failed" and r["ok"] is False and needle in r["error"], r
+    assert len(calls) == 1 and uploads == [], "nothing is read, exported or uploaded"
+    row = C.read_jsonl(tmp_path / "backup_log.jsonl")[-1]
+    assert row["ok"] is False and "production database id" in row["error"]
+
+
+def test_live_backup_addresses_production_through_its_config_and_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    dump = tmp_path / "src.sql"
+    counts = make_dump(dump)
+    uploads, calls = [], []
+    inner = fake_wrangler(dump, counts, uploads)
+    r = BK.backup(tmp_path, "2026-12-28", "greenjobs", "b", True, lambda c: calls.append(c) or inner(c))
+    assert r["status"] == "ok" and uploads == ["b/d1/2026-12-28.sql.gz"]
+    d1 = [c for c in calls if c[4:6] in (["d1", "execute"], ["d1", "export"])]
+    assert len(d1) == 3 and is_identity(calls[0])
+    for c in d1:
+        assert c[c.index("--env") + 1] == "production" and "--remote" in c
+        cfg = c[c.index("--config") + 1]
+        assert cfg.endswith("platform_worker/wrangler.toml") and Path(cfg).is_file(), "found from any folder"
+    assert all("--env" not in c for c in calls if c[4:6] == ["r2", "object"]), "the upload is unchanged"
+
+
+def test_the_backup_pin_is_the_release_pin_and_a_missing_pin_fails(tmp_path, monkeypatch):
+    env = json.loads(BK.ENVIRONMENTS.read_text(encoding="utf-8"))["envs"]["production"]
+    assert (env["d1"], env["d1_id"]) == ("greenjobs", PROD_ID)
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    p = tmp_path / "environments.json"
+    p.write_text(json.dumps({"envs": {"production": {k: v for k, v in env.items() if k != "d1_id"}}}), encoding="utf-8")
+    monkeypatch.setattr(BK, "ENVIRONMENTS", p)
+    calls = []
+    r = BK.backup(tmp_path, "2026-12-28", "greenjobs", "b", True, lambda c: calls.append(c) or (0, D1_LIST))
+    assert r["status"] == "failed" and "production database id" in r["error"] and calls == []
+
+
+def test_live_backup_of_another_database_is_refused(tmp_path, monkeypatch):
+    """greenjobs-staging is the name of two databases, and a non-production dump would sit under production's key."""
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    calls = []
+    r = BK.backup(tmp_path, "2026-12-28", "greenjobs-staging", "b", True, lambda c: calls.append(c) or (0, D1_LIST))
+    assert r["status"] == "failed" and "production database id" in r["error"] and calls == []

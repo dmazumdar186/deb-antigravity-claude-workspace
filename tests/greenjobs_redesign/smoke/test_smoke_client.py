@@ -750,6 +750,15 @@ def test_production_browser_check_never_submits_a_form(cfg, fake_browser):
     res, by, _, _ = run(cfg, env="production", mode="read_only", secrets={})
     kinds = {t["kind"] for spec in fake_browser.specs for t in spec["tasks"]}
     assert "apply" not in kinds and {"link", "layout"} <= kinds
+    # RCA C-4: the sign-in form is submitted on staging only. A synthetic address over its mail cap can therefore never
+    # fail the production smoke, whose failure rolls the release back
+    assert "account_signin" not in kinds
+
+
+def test_staging_browser_check_submits_the_sign_in_form_on_both_boards(cfg, fake_browser):
+    run(cfg)
+    got = [t["name"] for t in fake_browser.specs[0]["tasks"] if t["kind"] == "account_signin"]
+    assert sorted(got) == ["browser_account_signin[ie]", "browser_account_signin[uk]"]
 
 
 def test_id_of_slug_matches_the_worker():
@@ -1037,3 +1046,116 @@ def test_admin_list_concurrency_hits_both_boards_x5(cfg):
 def test_admin_list_concurrency_fails_on_any_500(cfg):
     _, by, _, _ = run(cfg, list_status=500)
     assert by["admin_list_concurrency"]["status"] == "fail" and "not 200" in by["admin_list_concurrency"]["detail"]
+
+
+# ── RCA C-4: what the browser sign-in check accepts ─────────────────────────────
+
+SENT = ("If we can deliver to that address, an email from GreenJobs is on its way: your sign-in link if it has a GreenJobs "
+        "account (it works once, for 15 minutes), or what to do next if not. Nothing within 5 minutes? Check your spam.")
+THROTTLED = "That address already asked for an email from GreenJobs within the last hour, so we did not send another one now."
+THROTTLED_DAY = ("That address already asked for several emails from GreenJobs in the last 24 hours, so we did not send "
+                 "another one.")
+REGISTERED = "If we can deliver to that address, an email from GreenJobs is on its way: the link that creates your account."
+NOTE = '<p class="note" role="status">{}</p>'
+ERROR = '<h1>Not done</h1><p class="lede" role="alert">{}</p>'
+
+
+@pytest.fixture(scope="module")
+def sign_in_results():
+    """The real browser_smoke.mjs in Chromium against a local copy of the Worker's sign-in flow: a plain form whose
+    POST answers 303 to ?m=<key> (sent, throttled and throttled_day alike) or an error page with its own status."""
+    import shutil
+    import subprocess
+    import threading
+    import time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    if not shutil.which("node"):
+        pytest.fail("node is required for the browser smoke")
+    cases = {  # name -> (POST status, page after it)
+        "sent": (303, NOTE.format(SENT)),
+        "slow": (303, NOTE.format(SENT)),
+        "throttled": (303, NOTE.format(THROTTLED)),
+        "throttled_day": (303, NOTE.format(THROTTLED_DAY)),
+        "no_note": (303, ""),
+        "other_note": (303, NOTE.format(REGISTERED)),
+        "s429": (429, ERROR.format("Too many requests. Please wait ten minutes and try again.")),
+        "s500": (500, "Internal Server Error"),
+        "s503": (503, ERROR.format("Sign-in is not available right now. Please try again later.")),
+        "s500_sent": (500, NOTE.format(SENT)),
+        "s403": (403, ERROR.format("This form must be sent from the GreenJobs site.")),
+    }
+    nav = "<nav>" + "GreenJobs navigation and search. " * 30 + "</nav>"  # the note is far beyond the first 400 characters
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):  # quiet test server
+            return
+
+        def page(self, code, body):
+            data = f"<!doctype html><html><body>{nav}{body}</body></html>".encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            path, _, q = self.path.partition("?")
+            case = path.split("/")[1]
+            form = f'<form method="post" action="/{case}/account/sign-in"><input name="email"><button type="submit">Send</button></form>'
+            if case == "slow" and q:
+                time.sleep(2)
+            self.page(200, (cases[case][1] if q else "") + form)
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            case = self.path.split("/")[1]
+            code, body = cases[case]
+            if code != 303:
+                return self.page(code, body)
+            self.send_response(303)
+            self.send_header("Location", f"/{case}/account/?m=x")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    class Srv(ThreadingHTTPServer):
+        def handle_error(self, request, client_address):  # Chromium drops keep-alive sockets on exit
+            return
+
+    srv = Srv(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        tasks = [{"kind": "account_signin", "name": n, "url": f"{base}/{n}/account/", "email": "x@example.com"} for n in cases]
+        res = subprocess.run(["node", str(smoke.BROWSER_SCRIPT)], input=json.dumps({"tasks": tasks}), capture_output=True,
+                             text=True, encoding="utf-8", errors="replace", timeout=300)
+        return {c["name"]: c for c in json.loads(res.stdout.strip().splitlines()[-1])["checks"]}
+    finally:
+        srv.shutdown()
+
+
+@pytest.mark.parametrize("case", ["sent", "slow"])
+def test_browser_sign_in_passes_on_the_link_sent_screen(sign_in_results, case):
+    c = sign_in_results[case]
+    assert c["ok"] is True and "303" in c["detail"], c
+
+
+@pytest.mark.parametrize("case, status", [("throttled", 303), ("throttled_day", 303), ("s429", 429)])
+def test_browser_sign_in_over_the_mail_cap_is_not_a_success_and_says_why(sign_in_results, case, status):
+    c = sign_in_results[case]
+    assert c["ok"] is False and "RATE LIMITED" in c["detail"] and str(status) in c["detail"], c
+
+
+@pytest.mark.parametrize("case, status", [("s500", 500), ("s503", 503), ("s500_sent", 500), ("s403", 403), ("no_note", 303),
+                                          ("other_note", 303)])
+def test_browser_sign_in_fails_on_an_error_or_without_the_link_sent_screen(sign_in_results, case, status):
+    c = sign_in_results[case]
+    assert c["ok"] is False and "RATE LIMITED" not in c["detail"] and str(status) in c["detail"], c
+
+
+def test_the_sign_in_texts_the_browser_check_reads_are_the_workers():
+    """The phrases in browser_smoke.mjs are the Worker's own: a reworded screen fails here, not on staging."""
+    src = (ROOT / "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/routes.js").read_text(encoding="utf-8")
+    js = smoke.BROWSER_SCRIPT.read_text(encoding="utf-8")
+    for phrase in ("your sign-in link if it has a GreenJobs account", "That address already asked for"):
+        assert phrase in src and phrase in js, phrase
