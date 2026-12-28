@@ -162,6 +162,18 @@ const redirect = (location) => new Response(null, { status: 301, headers: { Loca
 const BOARD = /^\/(ie|uk)\/(jobs|sectors|employers)\/(?:([^/]+)\/(?:index\.html)?)?(index\.html)?$/;
 const SHORT = /^\/(jobs|sectors)(\/.*)?$/;
 
+// The query parameters each public read uses. The last good copy (edge_cache.js) is filed under these only, so one that
+// changes the answer must be listed here: json_last_good_h28.test.mjs fails when a route reads another.
+export const SITE_PARAMS = ['site']; // statsRoute, homeRoute
+export const BOARD_JOBS_PARAMS = ['after', 'limit', 'site', 'text', 'view']; // boardJobsRoute (view picks the route)
+const SECTOR_PAGE_PARAMS = ['loc', 'only', 'page', 'q', 'region', 'type']; // region = loc in older links
+/** The same for a page: the job list, a sector page; every other page (job, employer, landing, sitemap, feed) reads none. */
+export function pageParams(path) {
+  const [, , kind, slug] = BOARD.exec(path) || [];
+  if (kind === 'jobs' && !slug) return [...SECTOR_PAGE_PARAMS, 'sector'];
+  return kind === 'sectors' ? SECTOR_PAGE_PARAMS : [];
+}
+
 // U-S2: per-job views since the switch (job_counters, migration 0010). Counted for a human GET of a live job page only:
 // never HEAD, never a crawler / monitor / link-preview fetch (User-Agent below, or none at all). Non-blocking through
 // ctx.waitUntil when the caller passes the Worker's ctx; otherwise awaited, and recordJobView never throws, so a failed

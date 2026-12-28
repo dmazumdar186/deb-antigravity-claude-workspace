@@ -20,6 +20,9 @@ const LIVE_SQL = `SELECT j.id, j.title, e.name AS employer, j.location, j.region
 export const PAGE_DEFAULT = 500;
 export const PAGE_MAX = 1000;
 
+/** The query parameters listJobs reads (the last good copy is filed under these only, edge_cache.js); getJob reads none. */
+export const JOBS_PARAMS = ['after', 'limit'];
+
 /** Parse ?limit= and ?after=. Returns {ok, limit, after} or {ok:false, res}. */
 export function parsePage(q, cors) {
   const n = Number.parseInt(q.get('limit') || '', 10);
