@@ -19,12 +19,6 @@ export function inboxFor(env, site) {
   return site === 'uk' ? env.APPLY_INBOX_UK : env.APPLY_INBOX_IE;
 }
 
-/** The sender of every mail that belongs to a board: MAIL_FROM_IE / MAIL_FROM_UK by site, else MAIL_FROM. */
-export function mailFromFor(env, site) {
-  const own = site === 'ie' || site === 'uk' ? String(env[`MAIL_FROM_${site.toUpperCase()}`] || '').trim() : '';
-  return own || env.MAIL_FROM;
-}
-
 /** CORS headers for a public response, or null when the Origin is not allowed. Same-origin is always allowed. */
 export function corsHeaders(request, env) {
   const origin = request.headers.get('Origin');
