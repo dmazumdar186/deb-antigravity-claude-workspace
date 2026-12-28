@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
+import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -643,3 +646,51 @@ def test_staging_evidence_runs_in_the_scoped_staging_gj_job_with_the_staging_gj_
     up = next(s for s in steps if "greenjobs-staging-evidence-" in str((s.get("with") or {}).get("name", "")))
     # dispatches carry the sha in inputs.sha; the artifact promote downloads must be named for it either way
     assert up["with"]["name"] == "greenjobs-staging-evidence-${{ github.event.workflow_run.head_sha || inputs.sha }}"
+
+
+# ── the J3-PROFILE-002 seed must reach the database the staging Worker uses (28 Dec, run 52384594284) ──
+
+
+def _seed_step():
+    steps = _wfd("greenjobs_cd_staging.yml")["jobs"]["deploy-staging"]["steps"]
+    return next(s for s in steps if s.get("env", {}).get("SEED_DB"))
+
+
+def _staging_db_id():
+    toml = ROOT / "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler.toml"
+    dbs = tomllib.loads(toml.read_text(encoding="utf-8"))["env"]["staging-gj"]["d1_databases"]
+    return next(d["database_id"] for d in dbs if d["binding"] == "DB")
+
+
+def _run_seed(tmp_path, reported_id, rc=0):
+    """Run the workflow's own shell with a stand-in npx that records its arguments and reports a database id."""
+    fake = tmp_path / "npx"
+    fake.write_text(
+        f'#!/bin/bash\nprintf "%s\\n" "$*" > "{tmp_path}/args"\n'
+        f'echo "Executing on remote database greenjobs-staging ({reported_id}):"\nexit {rc}\n',
+        encoding="utf-8",
+    )
+    fake.chmod(0o755)
+    env = {**dict(os.environ), "PATH": f"{tmp_path}:{os.environ['PATH']}", "GITHUB_WORKSPACE": str(ROOT)}
+    env |= {"GJ": "execution/gtm_client_workflows/greenjobs_redesign/deploy", "SEED_DB": _seed_step()["env"]["SEED_DB"]}
+    env |= {"STAGE_ENV": "staging-gj", "GREENJOBS_RELEASE_TARGET": "staging-gj"}
+    return subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", _seed_step()["run"]],
+        cwd=ROOT, env=env, capture_output=True, encoding="utf-8", errors="replace", timeout=60,
+    )  # fmt: skip
+
+
+def test_seed_goes_through_the_staging_worker_config(tmp_path):
+    r = _run_seed(tmp_path, _staging_db_id())
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert " --env staging-gj " in (tmp_path / "args").read_text(encoding="utf-8")
+
+
+def test_seed_fails_when_another_database_of_the_same_name_answers(tmp_path):
+    r = _run_seed(tmp_path, "0fdfac64-cd0f-47f0-b59e-9ada16d6ec21")
+    assert r.returncode != 0 and "did not reach the D1 the staging Worker uses" in r.stdout
+
+
+def test_seed_fails_when_wrangler_fails(tmp_path):
+    r = _run_seed(tmp_path, _staging_db_id(), rc=3)
+    assert r.returncode == 3 and "seed failed" in r.stdout

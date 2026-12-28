@@ -611,6 +611,9 @@ jobs:
       # J3-PROFILE-002 (staging_write) erases a synthetic candidate; re-seed it after the migrations so each run starts
       # from an active row. Idempotent upsert (main's static file from _gate/). Hard guard: only greenjobs-staging, only
       # when environments.json maps staging-gj to it and the target is staging-gj; never a production D1 name.
+      # The name alone does not pick the database: without --env, wrangler looks it up in the ACCOUNT, where an older D1
+      # has the same name (28 Dec run 52384594284 seeded that one). --env takes the id the Worker is deployed with, and
+      # the step fails unless wrangler reports exactly that id.
       - name: Seed the J3-PROFILE-002 synthetic candidate (greenjobs-staging only, idempotent upsert)
         env:
           SEED_DB: greenjobs-staging
@@ -629,7 +632,11 @@ jobs:
           SQL="$GITHUB_WORKSPACE/$GJ/staging_write_seed.sql"
           grep -qiE '^\s*(drop|delete|update|alter)\b' "$SQL" && { echo "::error::seed file must only upsert"; exit 1; }
           cd execution/gtm_client_workflows/greenjobs_redesign/platform_worker
-          npx wrangler d1 execute "$SEED_DB" --remote --file "$SQL" </dev/null
+          DB_ID="$(python3 -c 'import os,tomllib; c=tomllib.load(open("wrangler.toml","rb"))["env"][os.environ["STAGE_ENV"]]["d1_databases"]; print(next(d["database_id"] for d in c if d["binding"]=="DB" and d["database_name"]==os.environ["SEED_DB"]))')"
+          rc=0; OUT="$(npx wrangler d1 execute "$SEED_DB" --env "$STAGE_ENV" --remote --file "$SQL" </dev/null 2>&1)" || rc=$?
+          printf '%s\n' "$OUT"
+          [ "$rc" -eq 0 ] || { echo "::error::seed failed (wrangler exit $rc)"; exit "$rc"; }
+          [ -n "$DB_ID" ] && grep -qF "($DB_ID)" <<<"$OUT" || { echo "::error::seed did not reach the D1 the staging Worker uses ($DB_ID)"; exit 1; }
 
       # smoke.py's browser checks run main's browser_smoke.mjs from _gate/, which resolves the playwright npm package
       # from its own ancestors; install it there, pinned as CI (15 Dec staging run 49534887086: playwright not installed).
