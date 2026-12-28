@@ -153,6 +153,8 @@ test('Chromium: staff form shows the two options in the select and the More regi
   const js = await consoleAsset('console.js').text();
   const css = await consoleAsset('console.css').text();
   const posts = [];
+  // launched first: a missing browser must fail here, not leave the server below open and hang the run
+  const browser = await pw.chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] });
   const server = createServer((req, res) => {
     let body = '';
     req.on('data', (c) => { body += c; });
@@ -167,7 +169,6 @@ test('Chromium: staff form shows the two options in the select and the More regi
     });
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const browser = await pw.chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] });
   try {
     const page = await browser.newPage();
     await page.goto(`http://127.0.0.1:${server.address().port}/admin/`);
