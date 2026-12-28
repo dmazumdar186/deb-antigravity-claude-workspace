@@ -1,0 +1,7 @@
+H10 board logos: measured 24 Dec 2026, 18:47-18:58 UTC, live sha f4fee8e8. Read-only (GET only).
+1. Live script https://www.greenjobs.co.uk/js/main.js holds the board-logo code (6 matching lines).
+2. 8 of 8 logo files answer 200 image/jpeg at /assets/boards/<board>-<hash>.jpg on the live UK host.
+3. Domain forwards, www and bare, 301 to /uk/jobs/?board=<board>&sector=<sector>: checked conservationjobsuk.com, ecologyjobsuk.com, windjobsuk.com (6 of 6 carry board=).
+4. Real browser (Chromium), starting at https://www.<board>jobsuk.com/, widths 1280 and 390: header image is the board's own file, loaded, visible, no sideways overflow, for all 8 boards (16 of 16 loads). Plain /uk/jobs/ keeps the GreenJobs logo (2 of 2).
+5. Staging https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?board=<board>, width 1280: 8 of 8 show the board's own file, loaded.
+Not checked: Rashieda's own confirmation; the logos' look was measured by file, size and load state, not reviewed by eye.

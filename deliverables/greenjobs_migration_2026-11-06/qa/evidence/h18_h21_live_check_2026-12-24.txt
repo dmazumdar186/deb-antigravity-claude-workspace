@@ -1,0 +1,18 @@
+H18 item 2 and H21 (H18 item 4): live read-only checks, 24 Dec 2026, live version f4fee8e8
+
+H18 item 2 (employer email links with a copy fallback), about 19:00 UTC, anonymous GET of the static page:
+  IE employers page  200: 3 copy buttons, 3 Gmail compose links, 0 mailto links
+  UK employers page  200: 4 copy buttons, 4 Gmail compose links, 0 mailto links
+  served js/main.js on both boards holds the copy click handler
+  Not run: a real click on Copy (clipboard result), phone width.
+
+H21 (several regions per job), 19:07-19:12 UTC:
+  Live staff job form, real browser, desktop width, signed in as the operator's own test address,
+  every non-GET request aborted (0 were attempted), nothing saved:
+    IE console: 2 "More regions" groups in the page (28 IE boxes, 14 UK boxes); on Edit of the first job
+                1 group shown, legend "More regions (IE), optional, up to 10 in total", 0 boxes ticked
+    UK console: same counts; legend "More regions (UK), optional, up to 10 in total", 0 boxes ticked
+  Staff job list API: 50 of 50 jobs carry a regions list on each board; 0 jobs have more than one region.
+  Public job API /api/jobs?limit=50: IE 200, UK 200; 50 of 50 jobs carry a regions list; 0 with more than one.
+  Not proven: a job page showing several regions (no live job has more than one, and none was saved to test);
+  saving several regions on live; the employer form; phone width.
