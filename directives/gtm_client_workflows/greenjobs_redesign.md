@@ -1034,6 +1034,11 @@ the schema and the counts by journey, status and needs.
      id set against that employer's live roles. Live 9 Dec: job pages have no employer link, and company pages leave
      out roles posted that day. The page is not edge-cached (`cf-cache-status: DYNAMIC`).
 
+Real state per case (2026-12-28): edit `tests/greenjobs_matrix/case_state.json`, then run `matrix_state.py --write`; it
+generates `deliverables/greenjobs_migration_2026-11-06/qa/TEST_MATRIX_STATE.md` (`--check` fails when they differ). The
+nightly job `matrix-offline` runs the `ci` cases whose files are on main; add an id there when its file is merged.
+`test_case_state.py` also checks every code line and test title cited in `qa/B9_PARITY_SPEC.md`.
+
 ## Maintenance release gate (2026-12-15)
 
 `release_count_gate.py` has two gate modes. `strict` (default) needs all 97 cases PASS. `maintenance` (staging CD, promote, post-deploy) still reports all 97 cases and makes them non-blocking only through the reviewable policy `deploy/release_impact.json`.
