@@ -899,7 +899,8 @@ review" block, `platform/panel_2026_11_24.test.mjs`).
 - UK: `strategies_import.py` / `reconcile_jobs.py` refuse `--expect-site-tag` with `--site uk` (the 8 sector domains'
   rows live in the UK export).
 - Mail streams: transactional (MAIL_FROM on send.*, key secret named by `MAIL_KEY_NAME`, cap `MAIL_DAILY_CAP` counting
-  transactional only) and list (LIST_FROM_* on alerts.*, `LIST_MAIL_PROVIDER`, `LIST_MAIL_KEY_NAME`, `LIST_MAIL_DAILY_CAP`
+  transactional only; a mail that belongs to a board leaves from `MAIL_FROM_IE` / `MAIL_FROM_UK`, else MAIL_FROM, through
+  `mailFromFor` in `src/site.js`; operator alerts always MAIL_FROM) and list (LIST_FROM_* on alerts.*, `LIST_MAIL_PROVIDER`, `LIST_MAIL_KEY_NAME`, `LIST_MAIL_DAILY_CAP`
   plus ramp `LIST_MAIL_RAMP_START` (production 2000), doubling after a clean yesterday, else paused). Pause rule
   (2026-12-28): from 50 sends yesterday (`LIST_MAIL_RAMP_MIN_SAMPLE`) hard bounces >= 2% or complaints >= 0.1%; below 50,
   >= 5 hard bounces (`LIST_MAIL_RAMP_MAX_BOUNCES`) or >= 2 complaints (`LIST_MAIL_RAMP_MAX_COMPLAINTS`); a failed lookup
