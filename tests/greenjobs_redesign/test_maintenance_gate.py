@@ -560,7 +560,7 @@ def test_complete_evidence_passes_and_reports_all_97(repo):
         pol,
     )
     assert rep["verdict"] == "PASS", rep["problems"]
-    assert rep["cases_total"] == 109 and sum(rep["counts"].values()) == 109
+    assert rep["cases_total"] == 114 and sum(rep["counts"].values()) == 114
     for p in PROTECTED:
         assert rep["cases"][p]["status"] == "PROTECTED_NOT_VERIFIED"
         assert (
@@ -686,7 +686,7 @@ def test_missing_evidence_fails(repo):
     assert (
         rep["verdict"] == "FAIL"
         and "missing" in rep["classes"]
-        and rep["cases_total"] == 109
+        and rep["cases_total"] == 114
     )
 
 
@@ -1215,7 +1215,7 @@ def test_release_c_files_have_policy_entries():
     assert gate.capabilities_for(feature, REAL_POLICY) == ["public_board"]
     assert gate.capabilities_for(G + "job_classifier.py", REAL_POLICY) == ["job_classifier"]
     cap = REAL_POLICY["capabilities"]["job_classifier"]
-    assert cap["cases"] == ["J1-ACCOUNTS-010"] and cap["tests"] and cap["tooling"] is True
+    assert cap["cases"] == ["J1-ACCOUNTS-010", "J1-ACCOUNTS-011"] and cap["tests"] and cap["tooling"] is True
     doc = G + "platform_worker/TAXONOMY.md"
     assert gate.capabilities_for(doc, REAL_POLICY) == [] and doc in REAL_POLICY["non_runtime"]
     # the bundled taxonomy and the other Python runtime modules are still not non_runtime

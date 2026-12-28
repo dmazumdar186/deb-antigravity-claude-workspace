@@ -1,5 +1,5 @@
 {
- "version": "2026-12-23.3",
+ "version": "2026-12-28.1",
  "note": "path glob -> feature -> case ids. A changed file matching no glob requires ALL cases. Globs use fnmatch on repo-relative paths. Scoped lane (operator 22 Dec 2026, release_impact_gate.py plan/scoped): an unmapped file REFUSES the lane; only the mapped cases run and all of them must PASS. Known gap (23 Dec 2026): the presentation cases check mobile layout, public counts and page timing; none asserts a logo, footer or badge. A presentation release therefore also needs a real-browser look at the changed pages after it is live.",
  "features": {
   "presentation": {
@@ -173,6 +173,83 @@
    "cases": [
     "J1-POST-007"
    ]
+  },
+  "release_2_live_counts": {
+   "comment": "live_stamp.js (counts written into the built pages at the edge), edge_cache.js (list pages follow a closed job) and ops/board_counts.py (the guard that compares every live count; the release's own copy is run by live_counts_h30). J3-SEARCH-008 requires the release's own unit tests of all three at the release sha.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/live_stamp.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/edge_cache.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/ops/board_counts.py"
+   ],
+   "cases": [
+    "J3-SEARCH-008"
+   ]
+  },
+  "release_2_mail": {
+   "comment": "candidate_mail.js (application confirmation, welcome), site.js (sender per board), listmail/ core, measures and newsletter (sending pauses), mail_events.js and uptime.js (alert on the second failed check). J6-EMAIL-004 requires the release's own unit tests at the release sha.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/candidate_mail.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/listmail/core.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/listmail/measures.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/listmail/newsletter.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/mail_events.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/uptime.js"
+   ],
+   "cases": [
+    "J6-EMAIL-004"
+   ]
+  },
+  "release_2_member_apply": {
+   "comment": "accounts/member_apply.js (saved CV and account link on the apply form) and accounts/core.js (shared account reads). J2-APPS-003 and J6-EMAIL-004 require the release's own unit tests at the release sha.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/member_apply.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/core.js"
+   ],
+   "cases": [
+    "J2-APPS-003",
+    "J6-EMAIL-004"
+   ]
+  },
+  "release_2_companies": {
+   "comment": "accounts/admin.js and accounts/register.js (duplicate registrations), routes/logos.js (whole files only) and routes/review.js (no live job for a disabled company). J1-COMPANY-009 requires the release's own unit tests at the release sha.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/admin.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/register.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/logos.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/review.js"
+   ],
+   "cases": [
+    "J1-COMPANY-009"
+   ]
+  },
+  "release_2_region_split": {
+   "comment": "taxonomy.json (region names) and the two feed scripts that write them. J1-ACCOUNTS-011 requires the release's own region tests and runs its classifier at the release sha.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/taxonomy.json",
+    "execution/gtm_client_workflows/greenjobs_redesign/gaia_d1_sync.py",
+    "execution/gtm_client_workflows/greenjobs_redesign/gaia_feed_sync.py"
+   ],
+   "cases": [
+    "J1-ACCOUNTS-011"
+   ]
+  },
+  "release_2_site_validator": {
+   "comment": "validate_site.py checks the built static pages during the Pages build (it is not served). The two public-page cases look at the pages it lets through.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/validate_site.py"
+   ],
+   "cases": [
+    "J6-UX-001",
+    "J6-UX-002"
+   ]
+  },
+  "matrix_runner_payload_copy": {
+   "comment": "[] because no matrix case runs the payload copy of this file: a release executes the PINNED runner from main (_gate), never the candidate's. Covered by the trusted CI tests/greenjobs_matrix and the tooling integrity check, as deploy_tooling.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py"
+   ],
+   "cases": []
   }
  }
 }

@@ -636,3 +636,52 @@ def test_the_alert_wording_branch_is_allowlisted_at_its_sha():
 def test_the_font_sizes_branch_is_allowlisted_at_its_sha():
     rel = json.loads((GJ / "deploy/release_branches.json").read_text(encoding="utf-8"))["releases"]
     assert rel["release/2026-12-25-font-sizes"] == ["ab5554e71f53b2944668f08e8ecda6cd82db18ab"]
+
+
+# ---------------------------------------------------------------- Release 2 of 28 Dec 2026
+W2 = P + "platform_worker/src/"
+RELEASE_2_FILES = {
+    W2 + "live_stamp.js": ["J3-SEARCH-008"],
+    W2 + "edge_cache.js": ["J3-SEARCH-008"],
+    P + "ops/board_counts.py": ["J3-SEARCH-008"],
+    W2 + "candidate_mail.js": ["J6-EMAIL-004"],
+    W2 + "accounts/member_apply.js": ["J2-APPS-003", "J6-EMAIL-004"],
+    W2 + "accounts/admin.js": ["J1-COMPANY-009"],
+    W2 + "routes/logos.js": ["J1-COMPANY-009"],
+    W2 + "taxonomy.json": ["J1-ACCOUNTS-011"],
+    P + "validate_site.py": ["J6-UX-001", "J6-UX-002"],
+}
+RELEASE_2_CI = ["J1-ACCOUNTS-011", "J1-COMPANY-009", "J2-APPS-003", "J3-SEARCH-008", "J6-EMAIL-004"]
+RELEASE_2_FEATURES = sorted(n for n in IMAP["features"] if n.startswith("release_2_"))
+
+
+def test_each_release_2_file_is_mapped_to_its_own_cases():
+    for path, want in RELEASE_2_FILES.items():
+        pl = plan([path])
+        assert pl["ok"] and pl["refusals"] == [] and pl["unmapped_files"] == [], path
+        assert pl["required_cases"] == want, path
+
+
+def test_the_release_2_features_are_exact_files_that_need_cases_and_never_post_to_apply():
+    assert len(RELEASE_2_FEATURES) == 6
+    globs = [gl for n in RELEASE_2_FEATURES for gl in IMAP["features"][n]["globs"]]
+    assert set(RELEASE_2_FILES) <= set(globs) and not any(ch in gl for gl in globs for ch in "*?[")
+    pl = plan(globs)
+    assert pl["ok"] and pl["unmapped_files"] == []
+    assert pl["required_cases"] == sorted([*RELEASE_2_CI, "J6-UX-001", "J6-UX-002"])
+    assert not set(pl["required_cases"]) & set(g.apply_posting_cases())
+    by_id = {c["id"]: c for c in CASES["cases"]}
+    assert all(by_id[i]["needs"] == "ci" and by_id[i]["phase"] == "pre_deploy" for i in RELEASE_2_CI)
+
+
+def test_a_release_2_feature_stripped_of_its_cases_refuses():
+    for name in RELEASE_2_FEATURES:
+        imap = json.loads(json.dumps(IMAP))
+        imap["features"][name]["cases"] = []
+        pl = g.plan(imap["features"][name]["globs"][:1], imap, CASES)
+        assert not pl["ok"] and any(r.startswith("[empty]") for r in pl["refusals"]), name
+
+
+def test_the_matrix_runner_copy_alone_is_not_a_release():
+    pl = plan([P + "matrix_run.py"])
+    assert not pl["ok"] and any(r.startswith("[empty]") for r in pl["refusals"])

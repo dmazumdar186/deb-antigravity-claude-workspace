@@ -94,9 +94,6 @@ jobs:
   production-regression:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -125,14 +122,35 @@ jobs:
           path: ${{ runner.temp }}/prod_regression/
           retention-days: 30
 
-      - name: Alert on failure
-        if: failure()
+  # A separate job, so the job that talks to production holds no secret. It also fires when that job timed out.
+  production-regression-alert:
+    needs: production-regression
+    if: always() && needs.production-regression.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install pinned Python packages
+        run: python -m pip install --quiet -r execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt
+
+      - name: Send the alert
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RESULT: ${{ needs.production-regression.result }}
         run: |
           python execution/gtm_client_workflows/greenjobs_redesign/ops/telegram_alert.py --send \
-            --message "GreenJobs nightly production check FAILED $(date -u +%F): see Actions run ${{ github.run_id }}"
+            --message "GreenJobs nightly production check FAILED $(date -u +%F) ($RESULT): see Actions run ${{ github.run_id }}"
 
   # The matrix cases that check code, not a site (needs = ci): sign-in list, smoke and gate behaviour, rollback, mail
-  # fields. Offline: no session, no write, no mail. The other five ci cases need test files that are only on the release
+  # fields. Offline: no session, no write, no mail. The other ten ci cases need test files that are only on the release
   # branches; add their ids here when those files reach main (state per case: tests/greenjobs_matrix/case_state.json).
   matrix-offline:
     runs-on: ubuntu-latest
