@@ -3,13 +3,21 @@
 // again (retryRead), then the last good copy is served (edge_cache.js), then this 503 page. Every step logs one line.
 import { shellCtx, shellPage } from './render/pages.js';
 import { esc } from './render/lib.js';
-import { SECURITY_HEADERS, todayUtc } from './util.js';
+import { SECURITY_HEADERS, err, todayUtc } from './util.js';
+import { TimeLimit } from './within.js';
 
 export const RETRY_WAITS_MS = [100, 300];
 export const RETRY_BUDGET_MS = 1000; // everything after the first failure, waits and reads together
 
 /** Name and, for D1's own errors (they carry no bound values), the message: what a log line may show of an error. */
 export const errorText = (e) => [e && e.name ? e.name : 'Error', e && typeof e.message === 'string' && e.message.startsWith('D1_') ? e.message.slice(0, 200) : ''].filter(Boolean).join(' ');
+
+/**
+ * True when the database did not answer or failed itself; false for a fault in our own code. A wrong SQL statement or
+ * a wrong value also comes back as a D1 error ("D1_ERROR: no such column ... SQLITE_ERROR", "D1_TYPE_ERROR"): a bug.
+ */
+export const isReadFailure = (e) => e instanceof TimeLimit
+  || (e instanceof Error && e.message.startsWith('D1_ERROR') && !/SQLITE_(ERROR|MISMATCH|RANGE|CONSTRAINT)|no such (table|column|function)|syntax error/i.test(e.message));
 
 /** Run `read` (reads only: it may run three times); after a failure try again, for at most RETRY_BUDGET_MS more. */
 export async function retryRead(read, path) {
@@ -37,6 +45,9 @@ export async function retryRead(read, path) {
   }
   throw error;
 }
+
+/** The same last resort for the public JSON reads. */
+export const unavailableJson = (cors) => err('unavailable', 503, { ...cors, 'Retry-After': '60' });
 
 /** The last resort: 503 with Retry-After, never cached. A page of a board gets the site's own look, a feed plain text. */
 export function unavailable(request, url, now) {

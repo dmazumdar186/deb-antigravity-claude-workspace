@@ -13,7 +13,7 @@ import { SIGN_OUT_PATH, signedOutPage, staffSignOut, withSignOut } from './staff
 import { runOpsChecks } from './opscheck.js';
 import { guardReads } from './within.js';
 import { cached, purgeAfterWrite } from './edge_cache.js';
-import { errorText, retryRead, unavailable } from './page_fallback.js';
+import { errorText, isReadFailure, retryRead, unavailable, unavailableJson } from './page_fallback.js';
 import { createRateLimiter } from './ratelimit.js';
 import { withSecurityHeaders } from './security_headers.js';
 import { isStaffIdpPath, staffIdpRoute } from './staff_idp.js';
@@ -497,15 +497,26 @@ export function createHandler(deps = {}) {
 
     const cors = corsHeaders(request, env);
     if (cors === null) return err('origin_not_allowed', 403);
-    if (method === 'GET' && path === '/api/stats') return cached(request, ctx, { env, site: readSite(url, site), now }, () => statsRoute(env, site, now, url, cors));
+    // The public JSON reads: when the database does not answer or fails, the last good copy (edge_cache.js, same rules as
+    // the pages), else 503. Any other error is a bug and stays the 500 below.
+    const publicRead = async (o, produce) => {
+      try {
+        return await cached(request, ctx, { env, now, cors, lastGood: isReadFailure, ...o }, produce);
+      } catch (e) {
+        if (!isReadFailure(e)) throw e;
+        console.error('worker: public JSON read failed, no good copy, 503', errorText(e), path);
+        return unavailableJson(cors);
+      }
+    };
+    if (method === 'GET' && path === '/api/stats') return publicRead({ site: readSite(url, site) }, () => statsRoute(env, site, now, url, cors));
     if (method === 'GET' && path === '/api/config') return configRoute(env, readSite(url, site), cors);
-    if (method === 'GET' && path === '/api/home') return cached(request, ctx, { env, site: readSite(url, site), now }, () => homeRoute(env, readSite(url, site), now, url, cors));
+    if (method === 'GET' && path === '/api/home') return publicRead({ site: readSite(url, site) }, () => homeRoute(env, readSite(url, site), now, url, cors));
     if (method === 'GET' && path === '/api/jobs' && url.searchParams.get('view') === 'board') {
-      return cached(request, ctx, { env, site: readSite(url, site), now }, () => boardJobsRoute(env, readSite(url, site), now, url, cors));
+      return publicRead({ site: readSite(url, site) }, () => boardJobsRoute(env, readSite(url, site), now, url, cors));
     }
-    if (method === 'GET' && path === '/api/jobs') return listJobs(env, site, now, cors, url);
+    if (method === 'GET' && path === '/api/jobs') return publicRead({ site, entry: false }, () => listJobs(env, site, now, cors, url));
     const m = JOB_PATH.exec(path);
-    if (method === 'GET' && m) return getJob(env, site, m[1], now, cors);
+    if (method === 'GET' && m) return publicRead({ site, entry: false }, () => getJob(env, site, m[1], now, cors));
     // Cross-origin from an ALLOWED_ORIGINS board (staging: one Pages project carries both editions), ?site= names
     // the edition of the job, exactly as for the sign-ups; same-origin, the Host decides.
     // A browser form posted without JS (Accept: text/html) gets the site's HTML result page, never raw JSON (eye r3 R3-2).
