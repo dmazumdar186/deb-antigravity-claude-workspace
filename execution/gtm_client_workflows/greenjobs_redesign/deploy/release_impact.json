@@ -42,6 +42,7 @@
     "tests/greenjobs_redesign/test_pages_files.py",
     "tests/greenjobs_redesign/test_brand_live.py",
     "tests/greenjobs_redesign/test_d1_classifier_import.py",
+    "tests/greenjobs_redesign/test_gaia_feed_sync.py",
     "tests/greenjobs_redesign/quick_match_privacy.test.mjs"
    ],
    "evidence": "run_tests.sh"
@@ -283,7 +284,8 @@
    "paths": [
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/mail.js",
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/mail_events.js",
-    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/listmail/**"
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/listmail/**",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/candidate_mail.js"
    ],
    "cases": [
     "J1-COMPANY-001",
@@ -430,7 +432,8 @@
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/board.js",
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/landing.js",
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/logos.js",
-    "deliverables/greenjobs_migration_2026-11-06/build/features/boards_current_jobs.feature"
+    "deliverables/greenjobs_migration_2026-11-06/build/features/boards_current_jobs.feature",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/edge_cache.js"
    ],
    "cases": [
     "J3-SEARCH-003",
@@ -629,6 +632,26 @@
    "deployed_by_promote": true,
    "tooling": true,
    "rationale": "job classifier (facet_row / facet_regions): a Python module run from a checkout by the import and feed-sync scripts and by release.py's staging seed; never bundled into the Worker or the Pages build. J1-ACCOUNTS-010 calls the release checkout's facet_row"
+  },
+  "feed_import": {
+   "paths": [
+    "execution/gtm_client_workflows/greenjobs_redesign/gaia_feed_sync.py",
+    "execution/gtm_client_workflows/greenjobs_redesign/gaia_d1_sync.py"
+   ],
+   "cases": [
+    "J1-ACCOUNTS-010",
+    "J1-ACCOUNTS-011"
+   ],
+   "tests": [
+    "tests/greenjobs_redesign/test_gaia_feed_sync.py",
+    "tests/greenjobs_redesign/platform/job_lifecycle_feed.test.mjs"
+   ],
+   "ci_jobs": [
+    "tests"
+   ],
+   "deployed_by_promote": true,
+   "tooling": true,
+   "rationale": "external job feed import: Python run from a checkout, never bundled into the Worker or the Pages build; it writes a job's region and workplace facets, which J1-ACCOUNTS-010 and J1-ACCOUNTS-011 check"
   }
  },
  "non_runtime": [
