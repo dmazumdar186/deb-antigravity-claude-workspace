@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
+import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -643,3 +646,271 @@ def test_staging_evidence_runs_in_the_scoped_staging_gj_job_with_the_staging_gj_
     up = next(s for s in steps if "greenjobs-staging-evidence-" in str((s.get("with") or {}).get("name", "")))
     # dispatches carry the sha in inputs.sha; the artifact promote downloads must be named for it either way
     assert up["with"]["name"] == "greenjobs-staging-evidence-${{ github.event.workflow_run.head_sha || inputs.sha }}"
+
+
+# ── the J3-PROFILE-002 seed must reach the database the staging Worker uses (28 Dec, run 52384594284) ──
+
+
+def _seed_step():
+    steps = _wfd("greenjobs_cd_staging.yml")["jobs"]["deploy-staging"]["steps"]
+    return next(s for s in steps if s.get("env", {}).get("SEED_DB"))
+
+
+def _staging_db_id():
+    toml = ROOT / "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler.toml"
+    dbs = tomllib.loads(toml.read_text(encoding="utf-8"))["env"]["staging-gj"]["d1_databases"]
+    return next(d["database_id"] for d in dbs if d["binding"] == "DB")
+
+
+def _run_seed(tmp_path, reported_id, rc=0):
+    """Run the workflow's own shell with a stand-in npx that records its arguments and reports a database id."""
+    fake = tmp_path / "npx"
+    fake.write_text(
+        f'#!/bin/bash\nprintf "%s\\n" "$*" > "{tmp_path}/args"\n'
+        f'echo "Executing on remote database greenjobs-staging ({reported_id}):"\nexit {rc}\n',
+        encoding="utf-8",
+    )
+    fake.chmod(0o755)
+    env = {**dict(os.environ), "PATH": f"{tmp_path}:{os.environ['PATH']}", "GITHUB_WORKSPACE": str(ROOT)}
+    env |= {"GJ": "execution/gtm_client_workflows/greenjobs_redesign/deploy", "SEED_DB": _seed_step()["env"]["SEED_DB"]}
+    env |= {"STAGE_ENV": "staging-gj", "GREENJOBS_RELEASE_TARGET": "staging-gj"}
+    return subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", _seed_step()["run"]],
+        cwd=ROOT, env=env, capture_output=True, encoding="utf-8", errors="replace", timeout=60,
+    )  # fmt: skip
+
+
+def test_seed_goes_through_the_staging_worker_config(tmp_path):
+    r = _run_seed(tmp_path, _staging_db_id())
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert " --env staging-gj " in (tmp_path / "args").read_text(encoding="utf-8")
+
+
+def test_seed_fails_when_another_database_of_the_same_name_answers(tmp_path):
+    r = _run_seed(tmp_path, "0fdfac64-cd0f-47f0-b59e-9ada16d6ec21")
+    assert r.returncode != 0 and "did not reach the D1 the staging Worker uses" in r.stdout
+
+
+def test_seed_fails_when_wrangler_fails(tmp_path):
+    r = _run_seed(tmp_path, _staging_db_id(), rc=3)
+    assert r.returncode == 3 and "seed failed" in r.stdout
+
+
+# ── 28 Dec: refusals before the deploy, retries of transient reads, causes in the log ───────────────────────────────
+
+
+def _staging_steps(job="deploy-staging"):
+    return _wfd("greenjobs_cd_staging.yml")["jobs"][job]["steps"]
+
+
+def _staging_step(name, job="deploy-staging"):
+    return next(s for s in _staging_steps(job) if s.get("name", "").startswith(name))
+
+
+def _index(prefix, job="deploy-staging"):
+    return next(i for i, s in enumerate(_staging_steps(job)) if s.get("name", "").startswith(prefix))
+
+
+def _run_step(tmp_path, step, python_body="", **env):
+    """Run a workflow step's own shell; `sleep` only records, `python` is `python_body` (call number in $N)."""
+    (tmp_path / "sleep").write_text(f'#!/bin/bash\necho "$1" >> "{tmp_path}/slept"\n', encoding="utf-8")
+    (tmp_path / "python").write_text(
+        f'#!/bin/bash\nprintf "%s\\n" "$*" >> "{tmp_path}/calls"\nN=$(wc -l < "{tmp_path}/calls")\n{python_body}\n',
+        encoding="utf-8",
+    )
+    for f in ("sleep", "python"):
+        (tmp_path / f).chmod(0o755)
+    r = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", step["run"]], cwd=tmp_path, capture_output=True, encoding="utf-8",
+        errors="replace", timeout=60, env={"PATH": f"{tmp_path}:{os.environ['PATH']}", "GJ": "gj", "SHA": SHA, **env},
+    )  # fmt: skip
+
+    def lines(name):
+        f = tmp_path / name
+        return f.read_text(encoding="utf-8").splitlines() if f.exists() else []
+
+    r.slept, r.calls = lines("slept"), lines("calls")
+    return r
+
+
+def _r2_step(tmp_path, which):
+    (tmp_path / "led").mkdir(exist_ok=True)
+    (tmp_path / "led/deploy_record.json").write_text("{}", encoding="utf-8")
+    word = f"release_ledger_r2.py\" {which} "
+    return next(s for s in _staging_steps() if word in s.get("run", "") and "gaia" not in s["name"].lower())
+
+
+@pytest.mark.parametrize("which", ["push", "unlock"])
+def test_r2_push_and_unlock_wait_out_a_throttle(tmp_path, which):
+    r = _run_step(tmp_path, _r2_step(tmp_path, which), "[ $N -ge 3 ] || exit 1", LEDGER="led", STAGE_ENV="staging-gj")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert len(r.calls) == 3 and r.slept == ["60", "120"] and all("--execute" in c for c in r.calls)
+
+
+@pytest.mark.parametrize("which", ["push", "unlock"])
+def test_r2_push_and_unlock_still_fail_when_every_attempt_fails(tmp_path, which):
+    r = _run_step(tmp_path, _r2_step(tmp_path, which), "exit 1", LEDGER="led", STAGE_ENV="staging-gj")
+    assert r.returncode == 1 and "::error::" in r.stdout
+    assert len(r.calls) == 5 and r.slept == ["60", "120", "240", "480"]  # cloud_release.sh's backoff
+
+
+@pytest.mark.parametrize("which", ["push", "unlock"])
+def test_r2_refusals_are_not_retried(tmp_path, which):
+    r = _run_step(tmp_path, _r2_step(tmp_path, which), "exit 2", LEDGER="led", STAGE_ENV="staging-gj")
+    assert r.returncode == 2 and len(r.calls) == 1 and not r.slept
+
+
+def test_the_backoff_is_the_one_of_cloud_release():
+    sh = (ROOT / "execution/gtm_client_workflows/greenjobs_redesign/deploy/cloud_release.sh").read_text(encoding="utf-8")
+    assert "for w in 60 120 240 480 0; do" in sh
+
+
+def test_the_job_ends_before_its_deploy_lock_expires():
+    assert 75 < _wfd("greenjobs_cd_staging.yml")["jobs"]["deploy-staging"]["timeout-minutes"] < 120
+
+
+def test_ci_status_read_is_retried_only_when_github_did_not_answer(tmp_path):
+    step = _staging_step("Sanity (the record is promotable")
+    for d in "abc":
+        (tmp_path / d).mkdir()
+    fail = "echo 'GATE: CI gate: GitHub API read failed (URLError)' >&2; exit 3"
+    r = _run_step(tmp_path / "a", step, f"[ $N -ge 3 ] || {{ {fail}; }}", LEDGER="led")
+    assert r.returncode == 0 and len(r.calls) == 3
+    r = _run_step(tmp_path / "b", step, fail, LEDGER="led")
+    assert r.returncode == 3 and len(r.calls) == 4 and "::error::" in r.stdout
+    r = _run_step(tmp_path / "c", step, "echo 'GATE: CI is red'; exit 3", LEDGER="led")
+    assert r.returncode == 3 and len(r.calls) == 1 and not r.slept
+
+
+def test_ci_status_retry_matches_the_message_release_py_prints():
+    src = (ROOT / "execution/gtm_client_workflows/greenjobs_redesign/deploy/release.py").read_text(encoding="utf-8")
+    assert "GitHub API read failed (" in src
+
+
+def test_trusted_ci_download_is_tried_three_times():
+    dl = [
+        s
+        for s in _staging_steps()
+        if s.get("uses", "").startswith("actions/download-artifact") and s["with"]["path"] == ".tmp/trusted_ci"
+    ]
+    assert len(dl) == 3 and all(s["with"] == dl[0]["with"] and s["continue-on-error"] is True for s in dl)
+    assert dl[0]["if"] == "steps.deploy.outcome == 'success'"
+    assert [s["if"] for s in dl[1:]] == [f"steps.{s['id']}.outcome == 'failure'" for s in dl[:2]]
+    assert _index("Download the trusted-CI evidence of this run (3rd") < next(i for i, s in enumerate(_staging_steps()) if s.get("id") == "evidence")
+
+
+def test_nothing_reruns_smoke_or_a_matrix_case():
+    runs = [s.get("run", "") for s in _staging_steps()]
+    assert sum("release.py\" record-smoke" in r for r in runs) <= 1
+    for r in runs:
+        if "for w in " in r:
+            assert "matrix_signin" not in r and "smoke.py" not in r and "record-smoke" not in r
+
+
+# matrix causes
+
+
+def _causes(tmp_path, rows, **env):
+    (tmp_path / "led").mkdir()
+    if rows is not None:
+        body = rows if isinstance(rows, str) else json.dumps({"rows": rows})
+        (tmp_path / "led/matrix_ci.json").write_text(body, encoding="utf-8")
+    return _run_step(tmp_path, _staging_step("Every matrix case that did not pass"), LEDGER="led", **env)
+
+
+def test_every_non_pass_row_is_printed_with_its_reason(tmp_path):
+    row = {"case_id": "J3-PROFILE-002", "site": "ie", "env": "staging-gj"}
+    r = _causes(
+        tmp_path,
+        [
+            {**row, "status": "FAIL", "reason": "POST /account/link\nHTTP 429 at 100%"},
+            {**row, "case_id": "J1-APPLY-001", "site": "uk", "status": "BLOCKED", "reason": ""},
+            {**row, "case_id": "J2-OK-001", "status": "PASS", "reason": ""},
+        ],
+    )
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == [
+        "::error::J3-PROFILE-002 [ie] FAIL: POST /account/link%0AHTTP 429 at 100%25",
+        "::error::J1-APPLY-001 [uk] BLOCKED: no reason recorded",
+        "1 of 3 matrix rows passed",
+    ]
+
+
+def test_matrix_causes_never_print_a_secret_or_a_real_address(tmp_path):
+    secret, link = "s3cr3t-value-of-the-job", "A1b2" * 11
+    reason = f"token {secret} link /x?token=abc123 cookie {link} Bearer zzz for jane@greenjobs.ie at {SHA}"
+    r = _causes(tmp_path, [{"case_id": "C", "status": "FAIL", "reason": reason}], X_API_TOKEN=secret)
+    for leak in (secret, link, "abc123", "zzz", "jane"):
+        assert leak not in r.stdout, r.stdout
+    assert SHA in r.stdout
+
+
+@pytest.mark.parametrize("rows", [None, "{", "[]"])
+def test_a_missing_or_broken_matrix_result_is_said(tmp_path, rows):
+    r = _causes(tmp_path, rows)
+    assert r.returncode == 0 and "::error::" in r.stdout
+
+
+def test_matrix_causes_run_after_a_stopped_evidence_step():
+    s = _staging_step("Every matrix case that did not pass")
+    assert s["if"] == "always() && steps.evidence.outcome != 'skipped'"
+    assert next(i for i, x in enumerate(_staging_steps()) if x.get("id") == "evidence") < _staging_steps().index(s)
+
+
+# the promote command
+
+
+def test_promote_command_carries_this_runs_inputs(tmp_path):
+    s = _staging_step("The promote command for this passed run")
+    assert s["if"].startswith("success() && ") and _staging_steps()[-1]["name"] == s["name"]
+    r = _run_step(
+        tmp_path, s, IN_BRANCH="release/x", IN_LANE="scoped", IN_BASELINE="b" * 40, TOOLING_SHA="c" * 40,
+        GITHUB_REPOSITORY="o/r",
+    )  # fmt: skip
+    cmd = next(x for x in r.stdout.splitlines() if x.startswith("gh api"))
+    (tmp_path / "gh").write_text('#!/bin/bash\nprintf "%s\\n" "$@"\n', encoding="utf-8")
+    (tmp_path / "gh").chmod(0o755)
+    env = {"PATH": f"{tmp_path}:{os.environ['PATH']}"}
+    got = subprocess.run(["bash", "-c", cmd], env=env, capture_output=True, encoding="utf-8", errors="replace", timeout=30)
+    args = got.stdout.splitlines()
+    assert args[:4] == ["api", "-X", "POST", "repos/o/r/actions/workflows/425884928/dispatches"]
+    inputs = dict(a[7:].split("]=", 1) for a in args if a.startswith("inputs["))
+    assert inputs == {
+        "sha": SHA, "release_branch": "release/x", "lane": "scoped", "baseline_sha": "b" * 40, "tooling_sha": "c" * 40,
+    }  # fmt: skip
+    promote = _wfd("greenjobs_promote.yml")
+    assert set(inputs) <= set((promote.get("on") or promote[True])["workflow_dispatch"]["inputs"])
+
+
+# where the two scripts run
+
+
+def test_preflight_runs_in_the_first_job_with_the_pinned_tooling():
+    s = _staging_step("Release preflight", "authorize")
+    names = [x.get("id") for x in _staging_steps("authorize")]
+    assert names.index("gate_tooling") < _index("Release preflight", "authorize")
+    assert s["if"] == "${{ !cancelled() && steps.gate_tooling.outcome == 'success' }}"
+    assert "continue-on-error" not in s and "${{" not in s["run"]
+    assert "PF=_gate/" in s["run"] and '--tooling-sha "$PINNED"' in s["run"]
+
+
+def test_preflight_step_refuses_with_the_scripts_exit_code_or_when_it_is_missing(tmp_path):
+    s = _staging_step("Release preflight", "authorize")
+    env = {"PINNED": "p", "HEAD_BRANCH": "", "BASELINE": "", "RUN_LANE": "full"}
+    r = _run_step(tmp_path, s, **env)
+    assert r.returncode == 1 and "has no release_preflight.py" in r.stdout
+    pf = tmp_path / "_gate/execution/gtm_client_workflows/greenjobs_redesign/deploy/release_preflight.py"
+    pf.parent.mkdir(parents=True)
+    pf.write_text("raise SystemExit(1)", encoding="utf-8")
+    assert _run_step(tmp_path, s, **env).returncode == 1
+    pf.write_text("", encoding="utf-8")
+    assert _run_step(tmp_path, s, **env).returncode == 0
+
+
+def test_prepare_runs_between_the_seed_and_the_smoke():
+    s = _staging_step("Prepare the synthetic sign-in accounts")
+    seed = next(i for i, x in enumerate(_staging_steps()) if "SEED_DB" in x.get("env", {}))
+    first_smoke = next(i for i, x in enumerate(_staging_steps()) if "smoke" in x.get("run", "") and i > seed + 1)
+    assert _staging_steps().index(s) == seed + 1 < first_smoke
+    assert s["run"].strip().endswith("--execute") and "continue-on-error" not in s
+    assert "always()" not in s.get("if", "")

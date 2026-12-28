@@ -197,6 +197,69 @@ class FakeCF:
         return {"success": True, "result": {"id": "rolled"}}
 
 
+class LiveCF(FakeCF):
+    """FakeCF that remembers what serves: a deploy or a rollback moves the version the next status read reports, and
+    a Pages rollback onto the deployment already in service is refused, as Cloudflare may do.
+    """
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.versions: dict[str, str] = {}  # wrangler env -> version serving
+        self.unreadable: set[str] = (
+            set()
+        )  # wrangler envs / Pages projects whose serving version cannot be read
+        self.empty: set[str] = set()  # the same, answered without a usable version id
+        self.stuck_workers: set[str] = set()  # wrangler envs whose rollback exits 0 but switches nothing
+        self.unreadable_after: set[str] = set()  # wrangler envs whose version cannot be read once rolled back
+
+    def runner(self, argv, env):
+        rc, out = super().runner(argv, env)
+        line = " ".join(argv)
+        wenv = argv[argv.index("--env") + 1] if "--env" in argv else ""
+        if "deployments status" in line:
+            if wenv in self.unreadable:
+                self.unreadable.discard(wenv)  # one failed read, as for the Pages projects below
+                return 1, "Authentication error [code: 10000]"
+            if wenv in self.empty:
+                self.empty.discard(wenv)
+                return 0, ""
+            return 0, f"Version(s): (100%) {self.versions.get(wenv, V_OLD)}\n"
+        if rc == 0 and argv[4:5] == ["rollback"]:
+            if wenv not in self.stuck_workers:
+                self.versions[wenv] = argv[5]
+            if wenv in self.unreadable_after:
+                self.unreadable.add(wenv)
+        elif (
+            rc == 0
+            and "wrangler" in line
+            and " deploy " in f" {line} "
+            and "pages" not in line
+        ):
+            self.versions[wenv] = V_NEW
+        elif rc == 0 and "deploy_cloudflare.sh" in line:
+            self.canonical[argv[3]] = f"dep-{argv[3]}-new"
+        return rc, out
+
+    def api(self, method, path, token, account, body=None):
+        proj = path.split("/")[3] if path.startswith("/pages/projects/") else ""
+        serving = self.canonical.get(proj, f"dep-{proj}-latest")
+        answer = super().api(method, path, token, account, body)
+        if method == "POST" and path.endswith(f"/{serving}/rollback"):
+            raise release.StepError(f"Cloudflare API POST {path} failed: HTTPError")
+        if method == "GET" and path == f"/pages/projects/{proj}":
+            if proj in self.unreadable:
+                self.unreadable.discard(
+                    proj
+                )  # one failed read; the check after the rollback can read it
+                raise release.StepError(
+                    f"Cloudflare API GET {path} failed: TimeoutError"
+                )
+            if proj in self.empty:
+                self.empty.discard(proj)
+                return {"success": True, "result": {}}
+        return answer
+
+
 def mk(cfg, env, tmp_path, fake=None, execute=True):
     environ = {"GREENJOBS_RELEASE_TARGET": env}
     ec = cfg["envs"][env]

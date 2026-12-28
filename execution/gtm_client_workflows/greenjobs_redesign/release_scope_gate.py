@@ -732,10 +732,26 @@ def judge(
                 continue
             if lane == "scoped" and not why and scoped_not_run(p, required):
                 continue
-            p = str(p)
-            cls = p[1 : p.index("]")] if p.startswith("[") and "]" in p else "unknown"
-            why.append(f"[maintenance:{cls}] {p.split('] ', 1)[-1]}")
+            why.append(_maintenance_reason(p))
     return not why, why
+
+
+def _maintenance_reason(p) -> str:
+    """judge()'s reason line for one maintenance problem."""
+    p = str(p)
+    cls = p[1 : p.index("]")] if p.startswith("[") and "]" in p else "unknown"
+    return f"[maintenance:{cls}] {p.split('] ', 1)[-1]}"
+
+
+def tolerated_reasons(plan, maintenance) -> set[str]:
+    """Print labels only (28 Dec): judge()'s reason lines of a FAILED scoped judgement that a good record would have
+    tolerated, i.e. a case outside the recomputed plan's required set that did not run. judge() still counts them and
+    its verdict never reads this. Without an accepted plan the required set is unknown: nothing is labelled."""
+    if not isinstance(plan, dict) or plan.get("gate") != "greenjobs_release_impact_plan" or not plan.get("ok"):
+        return set()
+    req = {str(c) for c in plan.get("required_cases") or []}
+    problems = maintenance.get("problems") if isinstance(maintenance, dict) else None
+    return {_maintenance_reason(p) for p in problems or [] if scoped_not_run(p, req)}
 
 
 def _cli(argv=None) -> int:
@@ -788,8 +804,9 @@ def _cli(argv=None) -> int:
             scoped_plan=sc[1],
             lane=a.lane,
         )
+        tolerated = tolerated_reasons(sc[1], load(a.maintenance)) if a.lane == "scoped" and not ok else set()
         for w in why:
-            print(f"::error::{w}")
+            print(f"::warning::[tolerated] {w}" if w in tolerated else f"::error::{w}")
         if a.lane == "scoped" and ok:
             req = set(sc[0]["required_cases"])
             mm = load(a.maintenance)

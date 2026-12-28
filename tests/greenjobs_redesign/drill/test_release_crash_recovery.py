@@ -16,6 +16,7 @@ Rules under test:
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -37,6 +38,7 @@ from test_release import (  # noqa: E402,F401  (imported for pytest fixtures and
     V_NEW,
     V_OLD,
     FakeCF,
+    LiveCF,
     cfg,
     mk,
     no_toml_placeholders,
@@ -48,7 +50,15 @@ OLD_SHA = "a" * 40
 OLDER_SHA = "b" * 40
 V_OLDER = "77777777-6666-4555-8444-333333333333"
 LIVE_PAGES = {"ie": "dep-greenjobs-ie-latest", "uk": "dep-greenjobs-uk-latest"}
-STAGES = ["intent", "migrated", "worker_promoted", "pages_deployed", "verified"]
+# stage the promote died at -> the targets it had already moved off the LKG
+MOVED = {
+    "intent": (),
+    "migrated": (),
+    "worker_promoted": ("worker",),
+    "pages_deployed": ("worker", "ie", "uk"),
+    "verified": ("worker", "ie", "uk"),
+}
+STAGES = list(MOVED)
 
 
 class Crash(RuntimeError):
@@ -134,18 +144,22 @@ def pages_rollbacks(fake: FakeCF) -> list[tuple[str, str]]:
     return [c for c in fake.api_calls if c[0] == "POST" and c[1].endswith("/rollback")]
 
 
-def assert_restored_exact_lkg(fake: FakeCF) -> None:
-    assert any(
-        c[4:6] == ["rollback", V_OLD] for c in fake.calls
-    ), "Worker not rolled back to the stored LKG"
-    assert (
-        "POST",
-        "/pages/projects/greenjobs-ie/deployments/dep-greenjobs-ie-latest/rollback",
-    ) in fake.api_calls
-    assert (
-        "POST",
-        "/pages/projects/greenjobs-uk/deployments/dep-greenjobs-uk-latest/rollback",
-    ) in fake.api_calls
+def serving(fake: LiveCF) -> tuple[str, dict]:
+    """What production serves now, from the fake Cloudflare's own state."""
+    return fake.versions.get("production", V_OLD), {
+        s: fake.canonical.get(f"greenjobs-{s}", LIVE_PAGES[s]) for s in LIVE_PAGES
+    }
+
+
+def assert_restored_exact_lkg(fake: LiveCF, moved: tuple[str, ...]) -> None:
+    """The LKG serves again, and exactly the targets the promote had moved were rolled back."""
+    assert serving(fake) == (V_OLD, LIVE_PAGES), "production does not serve the stored LKG"
+    assert [c[5] for c in worker_rollbacks(fake)] == ([V_OLD] if "worker" in moved else [])
+    assert pages_rollbacks(fake) == [
+        ("POST", f"/pages/projects/greenjobs-{s}/deployments/{LIVE_PAGES[s]}/rollback")
+        for s in ("ie", "uk")
+        if s in moved
+    ]
     assert not any(
         V_OLDER in " ".join(c) for c in fake.calls
     ), "recovery must not touch the older ledger entry"
@@ -158,7 +172,7 @@ def assert_restored_exact_lkg(fake: FakeCF) -> None:
 @pytest.mark.parametrize("stage", STAGES)
 def test_crash_at_stage_recovers_exact_lkg(stage, cfg, tmp_path, no_toml_placeholders):
     seed_committed_lkg(tmp_path)
-    rel, fake = mk(resolved(cfg), "production", tmp_path)
+    rel, fake = mk(resolved(cfg), "production", tmp_path, fake=LiveCF())
     crash_at(rel, stage)
     with pytest.raises(Crash):
         rel.promote(staging_pass(), allow_destructive=True)
@@ -166,7 +180,7 @@ def test_crash_at_stage_recovers_exact_lkg(stage, cfg, tmp_path, no_toml_placeho
     rel2, _ = mk(resolved(cfg), "production", tmp_path, fake=fake)
     out = rel2.recover(execute=True)
     assert out["status"] == "recovered"
-    assert_restored_exact_lkg(fake)
+    assert_restored_exact_lkg(fake, MOVED[stage])
     assert (
         lkg(tmp_path)["worker_version_id"] == V_OLD
     ), "a recovered crash must not move the LKG"
@@ -231,7 +245,7 @@ def test_crash_after_unrecorded_worker_deploy_recovers_exact_lkg(
 ):
     """The Worker went live at V_NEW, then the process died before deploy_worker recorded it."""
     seed_committed_lkg(tmp_path)
-    rel, fake = mk(resolved(cfg), "production", tmp_path)
+    rel, fake = mk(resolved(cfg), "production", tmp_path, fake=LiveCF())
     crash_after_command(rel, worker_deploy)
     with pytest.raises(Crash):
         rel.promote(staging_pass(), allow_destructive=True)
@@ -241,21 +255,121 @@ def test_crash_after_unrecorded_worker_deploy_recovers_exact_lkg(
 
     rel2, _ = mk(resolved(cfg), "production", tmp_path, fake=fake)
     assert rel2.recover(execute=True)["status"] == "recovered"
-    assert_restored_exact_lkg(fake)
+    assert_restored_exact_lkg(fake, ("worker",))
 
 
 def test_crash_mid_pages_deploy_recovers_both_sites(
     cfg, tmp_path, no_toml_placeholders
 ):
     seed_committed_lkg(tmp_path)
-    rel, fake = mk(resolved(cfg), "production", tmp_path)
+    rel, fake = mk(resolved(cfg), "production", tmp_path, fake=LiveCF())
     crash_after_command(rel, pages_deploy, nth=1)
     with pytest.raises(Crash):
         rel.promote(staging_pass(), allow_destructive=True)
 
     rel2, _ = mk(resolved(cfg), "production", tmp_path, fake=fake)
     assert rel2.recover(execute=True)["status"] == "recovered"
-    assert_restored_exact_lkg(fake)
+    assert_restored_exact_lkg(fake, ("worker", "ie"))
+
+
+# ── recover leaves alone what already serves the LKG (28 Dec 2026) ─────────────────────────────────────
+
+
+def crashed(cfg, tmp_path, stage):
+    """A promote that died at `stage`; returns a fresh release on the same ledger and the same fake Cloudflare."""
+    seed_committed_lkg(tmp_path)
+    rel, fake = mk(resolved(cfg), "production", tmp_path, fake=LiveCF())
+    crash_at(rel, stage)
+    with pytest.raises(Crash):
+        rel.promote(staging_pass(), allow_destructive=True)
+    return mk(resolved(cfg), "production", tmp_path, fake=fake)
+
+
+@pytest.mark.parametrize("stage", ["intent", "migrated"])
+def test_recover_rolls_nothing_back_when_the_lkg_already_serves(
+    stage, cfg, tmp_path, no_toml_placeholders, capsys
+):
+    rel, fake = crashed(cfg, tmp_path, stage)
+    n = len(fake.api_calls)
+    out = rel.recover(execute=True)
+    assert out["status"] == "recovered" and intent(tmp_path)["stage"] == "recovered"
+    assert worker_rollbacks(fake) == [] and pages_rollbacks(fake) == []
+    assert out["record"]["rollback"]["done"] == []
+    assert out["record"]["rollback"]["already_serving"] == ["worker", "pages:ie", "pages:uk"]
+    assert capsys.readouterr().out.count("already serving") == 3
+    # the proof ran after the skip: each site is read once to decide and once more to verify
+    reads = [p for m, p in fake.api_calls[n:] if m == "GET"]
+    assert sorted(reads) == sorted(["/pages/projects/greenjobs-ie", "/pages/projects/greenjobs-uk"] * 2)
+    rel2, _ = mk(resolved(cfg), "production", tmp_path, fake=fake)
+    rel2.refuse_if_incomplete()  # the next promote is no longer refused
+
+
+def test_recover_rolls_back_only_the_site_that_moved(cfg, tmp_path, no_toml_placeholders):
+    rel, fake = crashed(cfg, tmp_path, "migrated")
+    fake.canonical["greenjobs-uk"] = "dep-greenjobs-uk-new"
+    out = rel.recover(execute=True)
+    assert_restored_exact_lkg(fake, ("uk",))
+    assert out["record"]["rollback"]["done"] == ["pages:uk"]
+    assert intent(tmp_path)["stage"] == "recovered"
+
+
+@pytest.mark.parametrize("how", ["unreadable", "empty"])
+def test_recover_rolls_back_a_target_whose_serving_version_cannot_be_read(
+    how, cfg, tmp_path, no_toml_placeholders
+):
+    rel, fake = crashed(cfg, tmp_path, "verified")
+    getattr(fake, how).update({"production", "greenjobs-ie"})
+    out = rel.recover(execute=True)
+    assert_restored_exact_lkg(fake, ("worker", "ie", "uk"))
+    assert out["record"]["rollback"]["already_serving"] == []
+
+
+def test_a_skipped_site_that_fails_the_final_check_keeps_the_intent_open(
+    cfg, tmp_path, no_toml_placeholders
+):
+    rel, fake = crashed(cfg, tmp_path, "migrated")
+    inner, reads = rel.api, []
+
+    def api(method, path, *a):
+        if method == "GET" and path.endswith("/greenjobs-ie"):
+            reads.append(path)
+            if len(reads) == 2:
+                fake.canonical["greenjobs-ie"] = "dep-greenjobs-ie-other"
+        return inner(method, path, *a)
+
+    rel.api = api
+    with pytest.raises(release.StepError, match="Pages ie: serving dep-greenjobs-ie-other"):
+        rel.recover(execute=True)
+    assert intent(tmp_path)["stage"] == "migrated"
+
+
+def test_the_emergency_rollback_still_rolls_every_target_back(cfg, tmp_path, no_toml_placeholders):
+    """Opt-in for recover: the rollback command reads nothing first and skips nothing; it reads once, afterwards."""
+    seed_committed_lkg(tmp_path)
+    rel, fake = mk(resolved(cfg), "production", tmp_path)  # every target already serves the LKG
+    rec = release.new_record("production", SHA, True)
+    rec["previous"] = {"worker_version_id": V_OLD, "first_deploy": False, "pages_deployments": dict(LIVE_PAGES)}
+    out = rel.rollback(rec)
+    assert len(worker_rollbacks(fake)) == 1 and len(pages_rollbacks(fake)) == 2
+    reads = [i for i, c in enumerate(fake.calls) if "deployments status" in " ".join(c)]
+    assert len(reads) == 1 and reads[0] > fake.calls.index(worker_rollbacks(fake)[0])
+    assert out["rollback"]["done"] == ["worker", "pages:ie", "pages:uk"] and "already_serving" not in out["rollback"]
+
+
+@pytest.mark.parametrize("how, message", [("stuck_workers", f"worker: serving {V_NEW} after rollback"),
+                                          ("unreadable_after", "worker version after rollback failed")])
+def test_a_worker_rollback_that_is_not_proven_keeps_the_intent_open(how, message, cfg, tmp_path, no_toml_placeholders):
+    """`wrangler rollback` exiting 0 is no proof. Both sites still go back first, and recover can be run again."""
+    rel, fake = crashed(cfg, tmp_path, "verified")
+    getattr(fake, how).add("production")
+    with pytest.raises(release.StepError, match=re.escape(message)):
+        rel.recover(execute=True)
+    assert len(pages_rollbacks(fake)) == 2, "the sites are rolled back before the Worker is checked"
+    assert intent(tmp_path)["stage"] == "verified"
+    getattr(fake, how).clear()
+    rel2, _ = mk(resolved(cfg), "production", tmp_path, fake=fake)
+    assert rel2.recover(execute=True)["status"] == "recovered"
+    assert fake.versions["production"] == V_OLD
 
 
 # ── F. detection and refusal ────────────────────────────────────────────────────────────────────────────

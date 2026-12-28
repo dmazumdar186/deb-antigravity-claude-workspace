@@ -39,6 +39,7 @@ from test_release import (  # noqa: E402,F401  (fixtures and helpers)
     V_NEW,
     V_OLD,
     FakeCF,
+    LiveCF,
     cfg,
     mk,
     no_toml_placeholders,
@@ -726,12 +727,12 @@ def test_g_bookmark_is_taken_before_migrations_and_kept_in_the_intent(
 
 
 def test_g_recover_also_never_restores_d1(cfg, tmp_path, no_toml_placeholders):
-    rel, fake = mk(resolved(cfg), "production", tmp_path)
+    rel, fake = mk(resolved(cfg), "production", tmp_path, fake=LiveCF())
     seed_stored_lkg(rel, fake)
     failing_pages_deploy(rel, fake)
     with pytest.raises(release.StepError):
         rel.promote(staging_pass(), allow_destructive=True)
-    rc_rel, rc_fake = mk(resolved(cfg), "production", tmp_path)
+    rc_rel, rc_fake = mk(resolved(cfg), "production", tmp_path, fake=fake)
     out = rc_rel.recover(execute=True)
     assert out["status"] == "recovered"
     assert worker_rolled_back_to(rc_fake, V_OLD)
