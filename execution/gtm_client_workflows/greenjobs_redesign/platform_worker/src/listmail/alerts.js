@@ -221,14 +221,18 @@ function typeTest(q) {
 /**
  * F29: a job advertised in the other board's currency (a EUR job on the UK board, a GBP job on the IE board) counts as
  * unknown salary for sal_min: its figures are never compared with the board-currency threshold, so it is not dropped.
+ * The same for a job paid by another period than the search (a year unless it says so): an hourly or daily rate says
+ * nothing about a yearly floor. A figure under 8,000 with no period is a rate, not a year's pay (annualMid's floor).
  */
 function salaryTest(q) {
   if (q.sal_min == null) return null;
+  const period = text(q.period) || 'year';
   return (job) => {
     const boardCur = job.site === 'uk' ? 'GBP' : job.site === 'ie' ? 'EUR' : null;
     const foreign = Boolean(job.currency && boardCur && job.currency !== boardCur);
     const top = foreign ? null : ((job.sal_max ?? job.sal_min) || null); // 0 to 0 = no salary given
-    return top == null || !(Number(top) < Number(q.sal_min));
+    if (top == null || (job.period ? job.period !== period : period === 'year' && Number(top) < 8000)) return true;
+    return !(Number(top) < Number(q.sal_min));
   };
 }
 
@@ -270,6 +274,22 @@ const parseQuery = (s) => {
     return {};
   }
 };
+
+/**
+ * The saved search of a row, salaries in whole pounds/euro as jobs store them. The old site exported them in pence/cents
+ * (4800000 = 48,000) and the importers (strategies_import.py, accounts_import.py) store alerts as exported, unlike jobs
+ * (strategies_salary). Only those importers write an id "<site>:strat:..."; a sign-up is "<site>:gj:..." and is read as
+ * it is. If an importer ever converts alerts itself, this must go. An amount that is no positive number is 0 = no floor.
+ */
+export function savedQuery(row) {
+  const q = parseQuery(row.query_json);
+  if (!/^(ie|uk):strat:/.test(row.id)) return q;
+  for (const k of ['sal_min', 'sal_max']) {
+    const n = Number(text(q[k]));
+    if (q[k] != null) q[k] = Number.isFinite(n) && n > 0 ? n / 100 : 0;
+  }
+  return q;
+}
 
 async function unsubUrl(secret, b, subId) {
   return `${b.base}/api/alerts/unsubscribe?t=${await signLink(secret, ['au', subId])}`;
@@ -482,7 +502,7 @@ async function heldAlertConfirms(ctx, secret) {
   const { env, db, now } = ctx;
   if (!channelLive(env, 'alerts')) return {};
   const rows = await heldConfirms(db, 'confirm', 'alert_subscriptions', 's.email_norm AS email, s.query_json', now);
-  return sendHeld(ctx, 'confirm', rows, (r) => confirmMail({ db, now, secret, b: board(env, r.site), id: r.id, period: r.period, site: r.site, email: r.email, query: parseQuery(r.query_json) }));
+  return sendHeld(ctx, 'confirm', rows, (r) => confirmMail({ db, now, secret, b: board(env, r.site), id: r.id, period: r.period, site: r.site, email: r.email, query: savedQuery(r) }));
 }
 
 async function reconfirmImports(ctx, secret, stats) {
@@ -530,7 +550,7 @@ async function reconfirmImports(ctx, secret, stats) {
         const token = await signLink(secret, ['ar', key, Math.floor(Date.parse(expires) / 1000), randomNonce()]);
         const th = await sha256Hex(token);
         for (const s of p.subs) await db.prepare("UPDATE alert_subscriptions SET confirm_token_hash = ?2, updated_at = ?3 WHERE id = ?1 AND status = 'pending'").bind(s.id, th, t).run();
-        return confirmEmail(secret, b, { to: p.email, subId: p.subs[0].id, token, queries: p.subs.map((s) => parseQuery(s.query_json)), reconfirm: true });
+        return confirmEmail(secret, b, { to: p.email, subId: p.subs[0].id, token, queries: p.subs.map(savedQuery), reconfirm: true });
       },
     });
     stats[r.status] = (stats[r.status] || 0) + 1;
@@ -546,7 +566,7 @@ async function reconfirmImports(ctx, secret, stats) {
 }
 
 async function liveJobs(db, site, since, now) {
-  const { results } = await db.prepare(`SELECT j.id, j.site, j.currency, j.title, j.location, j.region, j.job_type, j.sal_min, j.sal_max, j.sectors_json, j.summary,
+  const { results } = await db.prepare(`SELECT j.id, j.site, j.currency, j.title, j.location, j.region, j.job_type, j.sal_min, j.sal_max, j.period, j.sectors_json, j.summary,
       j.description, COALESCE(j.posted_at, j.created_at) AS posted, e.name AS employer, f.regions_json AS f_regions,
       f.workplace AS f_workplace, f.loc_class AS f_loc
     FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_facets f ON f.job_id = j.id
@@ -597,7 +617,7 @@ async function digests(ctx, secret, stats) {
       }
       jobsBySite[s.site] ||= await liveJobs(db, s.site, floorWeekly, now);
       const since = [s.last_digest_at || s.consent_at || floor, floor].sort().pop();
-      const query = parseQuery(s.query_json);
+      const query = savedQuery(s);
       const matches = queryMatcher(query);
       const jobs = jobsBySite[s.site].filter((j) => j.posted > since && matches(j)).slice(0, 20);
       const t = nowIso(now);
