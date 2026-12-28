@@ -2180,9 +2180,76 @@ def ci_signin_014(rec):
     payload_node_tests(rec, (STAFF_SIGNOUT, UPTIME), T3_STAFF)
 
 
+# Release 3: the bot check on the account forms (H33), a failed database read (H28), the alert matcher (H34).
+FORM_GUARD, PAGE_FALLBACK = "signup_form_guard.test.mjs", "transient_read_h28.test.mjs"
+ALERT_LISTS, ALERT_UNITS = "alert_lists_import.test.mjs", "alert_salary_units.test.mjs"
+T3_GUARD = (
+    *(
+        f"{site} {form}: {what}"
+        for site in ("ie", "uk")
+        for form in ("register", "register-company", "sign-in")
+        for what in (
+            "a person is mailed; a bot (forged, honeypot) gets the identical answer, no mail and no row",
+            "a person (autofill + Enter, page from before the deploy, old page, page used 5 times) gets the form back, "
+            "then exactly 1 mail",
+            "929 scripted posts that never open the page: 0 mails, 0 sign-up rows",
+        )
+    ),
+    "a token is good for its own form and its own site only",
+    "one token cannot feed a list of addresses: 5 sends, then the form with a new one",
+    "hostile token and honeypot values never mail and never fail the request",
+    "typing is escaped when the form is shown again",
+    "no signing key: 503 as for the rest of the account code, never an unchecked send",
+    "the block stands when the audit row cannot be written, and nothing private is logged",
+)
+T3_FALLBACK = (
+    *(
+        f"{site}: {what}"
+        for site in ("ie", "uk")
+        for what in (
+            "one or two failed reads, then an answer: the visitor gets the live page, the failure is logged",
+            "D1 down, a stored copy: same page, marked, short cache, one log line, back to live after",
+            "D1 down, no stored copy: a 503 page with Retry-After, at most three reads, nothing stored",
+            "a job closed while D1 fails is never shown open from the copy: at once here, within 5 minutes elsewhere",
+            "a signed-in visitor gets and leaves only the public page",
+        )
+    ),
+    "a page with Set-Cookie, private or no-store is never kept as a copy; a cache that throws on the copy gives the 503",
+    "the uptime check counts a board on stored or as-built pages as failed: logged at once, one alert from the second check",
+    "no copy to serve: a feed or sitemap address under a board gets plain text, a page address gets the page",
+)
+T3_ALERTS = (
+    "job_type: a comma list passes on any overlap, whatever the hyphen or case",
+    "region: a comma list passes on any overlap, old region names included",
+    "sectors: an old topic resolves to today's sector, else its phrase must be in the title or summary",
+    "keywords: commas and OR mean any of the phrases, AND joins groups, a plain list still needs every word",
+    "an alert saved on this site keeps its exact meaning",
+    "odd input never throws, is never read as a pattern, and long text stays fast",
+    "an imported floor in pence is compared in pounds: above and equal match, below does not",
+    "a search saved on this site is read as it is, whatever its size",
+    "an hourly or daily rate is never compared with a yearly floor",
+    "digest: an imported and a signed-up alert each mail the jobs above their own floor",
+)
+
+
+def ci_signin_015(rec):
+    payload_node_tests(rec, (FORM_GUARD,), T3_GUARD)
+
+
+def ci_search_009(rec):
+    payload_node_tests(rec, (PAGE_FALLBACK,), T3_FALLBACK)
+
+
+def ci_alerts_005(rec):
+    payload_node_tests(rec, (ALERT_LISTS, ALERT_UNITS), T3_ALERTS)
+
+
 CI = {
     "J1-SIGNIN-013": ci_signin_013,
     "J1-SIGNIN-014": ci_signin_014,
+    "J1-SIGNIN-015": ci_signin_015,
+    "J3-SEARCH-009": ci_search_009,
+    "J3-ALERTS-005": ci_alerts_005,
     "J6-SMOKE-002": ci_smoke_002,
     "J6-SANITY-002": ci_sanity_002,
     "J6-REGR-001": ci_regr_001,

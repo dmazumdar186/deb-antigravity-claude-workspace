@@ -494,6 +494,41 @@
    ]
   },
   {
+   "id": "J1-SIGNIN-015",
+   "journey": "J1",
+   "spec": "1.1",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "The sign-up, company and sign-in forms on both boards stop automated requests before a mail is sent, and a real person still gets exactly one mail",
+   "pos_neg": "neg",
+   "role": "R01",
+   "types": [
+    "regression",
+    "security"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts; the named tests reported ok",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "a mail that reaches a real inbox from a deployed Worker (checked by hand after the release)",
+   "steps": [
+    "Run tests/greenjobs_redesign/platform/signup_form_guard.test.mjs of the release checkout with node --test",
+    "Require each named test of the changed behaviour"
+   ],
+   "expected": [
+    "node --test exits 0 with at least one test per file, every test passed, none failed or skipped, and each named test is reported ok"
+   ]
+  },
+  {
    "id": "J1-POST-001",
    "journey": "J1",
    "spec": "1.2",
@@ -2726,6 +2761,41 @@
    ]
   },
   {
+   "id": "J3-ALERTS-005",
+   "journey": "J3",
+   "spec": "3.3",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "Job alerts saved on the old site (lists, old topic names, salary in pence) match the jobs their owner asked for; alerts saved here keep their meaning",
+   "pos_neg": "pos",
+   "role": "R22; R23",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts; the named tests reported ok",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "an alert mail in a real inbox (J3-ALERTS-001)",
+   "steps": [
+    "Run tests/greenjobs_redesign/platform/alert_lists_import.test.mjs, tests/greenjobs_redesign/platform/alert_salary_units.test.mjs of the release checkout with node --test",
+    "Require each named test of the changed behaviour"
+   ],
+   "expected": [
+    "node --test exits 0 with at least one test per file, every test passed, none failed or skipped, and each named test is reported ok"
+   ]
+  },
+  {
    "id": "J4-ONBOARD-001",
    "journey": "J4",
    "spec": "4.1",
@@ -3980,6 +4050,40 @@
    "not_covered": "the deployed boards (J6-SMOKE-001 and the nightly run compare every live board, sector page and region count with the job database's public feed)",
    "steps": [
     "Run tests/greenjobs_redesign/platform/live_counts_h30.test.mjs, tests/greenjobs_redesign/platform/edge_cache_b12.test.mjs, tests/greenjobs_redesign/platform/renamed_sector_gre6.test.mjs of the release checkout with node --test",
+    "Require each named test of the changed behaviour"
+   ],
+   "expected": [
+    "node --test exits 0 with at least one test per file, every test passed, none failed or skipped, and each named test is reported ok"
+   ]
+  },
+  {
+   "id": "J3-SEARCH-009",
+   "journey": "J3",
+   "spec": "3.2",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "A failed database read never gives the visitor an error page while a recent public copy exists; without one the answer is a clear 503",
+   "pos_neg": "neg",
+   "role": "R03",
+   "types": [
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts; the named tests reported ok",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "a real D1 failure on the deployed Worker (it cannot be caused on purpose); JSON addresses still answer 500",
+   "steps": [
+    "Run tests/greenjobs_redesign/platform/transient_read_h28.test.mjs of the release checkout with node --test",
     "Require each named test of the changed behaviour"
    ],
    "expected": [

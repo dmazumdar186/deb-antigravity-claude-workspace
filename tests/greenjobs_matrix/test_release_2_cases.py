@@ -25,6 +25,10 @@ FILES = {
     "J1-ACCOUNTS-011": ((ms.REGION_SPLIT,), ms.T2_REGIONS),
     # Release 3 of the same day: staff sign-out and the uptime check, run by the same rules.
     "J1-SIGNIN-014": ((ms.STAFF_SIGNOUT, ms.UPTIME), ms.T3_STAFF),
+    # Bot check on the account forms, failed database reads, imported alerts.
+    "J1-SIGNIN-015": ((ms.FORM_GUARD,), ms.T3_GUARD),
+    "J3-SEARCH-009": ((ms.PAGE_FALLBACK,), ms.T3_FALLBACK),
+    "J3-ALERTS-005": ((ms.ALERT_LISTS, ms.ALERT_UNITS), ms.T3_ALERTS),
 }
 BROWSER = ms.T2_REGIONS_BROWSER
 node = pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")

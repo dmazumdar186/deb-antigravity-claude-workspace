@@ -488,7 +488,7 @@ FEATURE_FILE = "deliverables/greenjobs_migration_2026-11-06/build/features/board
 RELEASE_C_FILES = {
     FEATURE_FILE: ["J3-SEARCH-005", "J3-SEARCH-006"],
     P + "platform_worker/src/routes/public.js": ["J3-SEARCH-005", "J3-SEARCH-006"],
-    P + "platform_worker/src/listmail/alerts.js": ["J3-ALERTS-004"],
+    P + "platform_worker/src/listmail/alerts.js": ["J3-ALERTS-004", "J3-ALERTS-005"],
     P + "platform_worker/src/facets.js": ["J1-POST-006"],
     P + "platform_worker/src/routes/admin.js": ["J1-POST-006"],
     P + "platform_worker/src/routes/console.js": ["J1-POST-006"],
@@ -507,10 +507,11 @@ def test_each_release_c_file_is_mapped_to_its_own_cases():
         assert pl["required_cases"] == want, path
 
 
-def test_the_release_c_files_resolve_to_exactly_seven_cases_and_never_post_to_apply():
+def test_the_release_c_files_resolve_to_exactly_eight_cases_and_never_post_to_apply():
     pl = plan(list(RELEASE_C_FILES))
     assert pl["ok"] and pl["refusals"] == [] and pl["unmapped_files"] == []
-    ci_ids = ["J1-ACCOUNTS-009", "J1-ACCOUNTS-010", "J1-POST-006", "J2-JOBS-007", "J3-ALERTS-004", "J3-SEARCH-006"]
+    ci_ids = ["J1-ACCOUNTS-009", "J1-ACCOUNTS-010", "J1-POST-006", "J2-JOBS-007", "J3-ALERTS-004"]
+    ci_ids += ["J3-ALERTS-005", "J3-SEARCH-006"]
     assert pl["required_cases"] == sorted([*ci_ids, "J3-SEARCH-005"])
     assert {k: sorted(v) for k, v in pl["by_needs"].items()} == {"ci": ci_ids, "live_ro": ["J3-SEARCH-005"]}
     assert not set(pl["required_cases"]) & set(g.apply_posting_cases())
@@ -684,6 +685,18 @@ def test_a_release_2_feature_stripped_of_its_cases_refuses():
 
 # ---------------------------------------------------------------- Release 3: staff sign-out (H31)
 RELEASE_3_FILES = [W2 + "auth.js", W2 + "staff_signout.js"]
+RELEASE_3_CI = {
+    W2 + "accounts/formguard.js": ["J1-SIGNIN-015"],
+    W2 + "page_fallback.js": ["J3-SEARCH-001", "J3-SEARCH-009"],
+    W2 + "listmail/alerts.js": ["J3-ALERTS-004", "J3-ALERTS-005"],
+}
+
+
+def test_form_guard_page_fallback_and_alert_matcher_need_their_own_tests():
+    for path, cases in RELEASE_3_CI.items():
+        pl = plan([path])
+        assert pl["ok"] and pl["refusals"] == [] and pl["unmapped_files"] == [], path
+        assert pl["required_cases"] == cases, path
 
 
 def test_each_release_3_file_needs_the_unit_tests_and_a_real_staff_sign_out():
