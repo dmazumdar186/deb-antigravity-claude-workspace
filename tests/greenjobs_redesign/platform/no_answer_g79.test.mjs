@@ -114,6 +114,15 @@ test('rate counter without an answer: the per-isolate limit takes over and still
   assert.equal(await rate({}, { scope: 'b', key: 'k', limit: 1, windowSec: 60, nowMs: 0, binding: { limit: never } }), true);
 });
 
+test('a counter that is too slow leaves only a quarter of the limit, one that fails at once leaves the full limit', async () => {
+  const run = async (ns) => (await Promise.all(Array.from({ length: 12 }, () => hitOnce(ns)))).filter(Boolean).length;
+  let rate = createRateLimiter();
+  const hitOnce = (ns) => rate({ RATE_COUNTER: ns }, { scope: 'q', key: 'k', limit: 8, windowSec: 60, nowMs: 0 });
+  assert.equal(await run(silent), 2);
+  rate = createRateLimiter();
+  assert.equal(await run({ idFromName: (n) => n, get: () => ({ fetch: async () => { throw new Error('down'); } }) }), 8);
+});
+
 test('Access keys without an answer are asked for once more', async () => {
   let n = 0;
   globalThis.fetch = async () => (++n === 1 ? never() : Response.json({ keys: [] }));

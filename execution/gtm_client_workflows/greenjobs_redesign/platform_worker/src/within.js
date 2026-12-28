@@ -38,17 +38,19 @@ export async function askTwice(fn, label, firstMs = READ_MS, secondMs = READ_AGA
 const isRead = (sql) => /^\s*SELECT\b/i.test(sql) || (/^\s*WITH\b/i.test(sql) && !/\b(INSERT|UPDATE|DELETE|REPLACE)\b/i.test(sql));
 
 function guardStatement(st, opts) {
-  const bind = st.bind.bind(st);
-  const first = st.first.bind(st);
-  const all = st.all.bind(st);
+  const { bind, first, all } = st;
   // The native statement itself is kept (batch() needs it); only its own read methods are replaced.
-  st.bind = (...params) => guardStatement(bind(...params), opts);
-  st.first = (...args) => askTwice(() => first(...args), 'database read', opts.firstMs, opts.secondMs);
-  st.all = (...args) => askTwice(() => all(...args), 'database read', opts.firstMs, opts.secondMs);
+  st.bind = (...params) => guardStatement(bind.apply(st, params), opts);
+  st.first = (...args) => askTwice(() => first.apply(st, args), 'database read', opts.firstMs, opts.secondMs);
+  st.all = (...args) => askTwice(() => all.apply(st, args), 'database read', opts.firstMs, opts.secondMs);
   return st;
 }
 
-/** The same env, with a database whose SELECTs have a time limit. Writes and batches go through unchanged. */
+/**
+ * The same env, with a database whose SELECTs have a time limit. Writes and batches go through unchanged.
+ * prepareRaw is for a caller with its own, shorter limit and its own fallback (edge_cache.js): asked once only.
+ * A read that is slow rather than lost (over 3 s; P99 on 28 Dec: 32 ms) runs twice for a moment.
+ */
 export function guardReads(env, opts = {}) {
   const db = env && env.DB;
   if (!db || typeof db.prepare !== 'function') return env;
@@ -56,6 +58,7 @@ export function guardReads(env, opts = {}) {
     ...env,
     DB: {
       prepare: (sql) => (isRead(sql) ? guardStatement(db.prepare(sql), opts) : db.prepare(sql)),
+      prepareRaw: (sql) => db.prepare(sql),
       batch: (statements) => db.batch(statements),
     },
   };
