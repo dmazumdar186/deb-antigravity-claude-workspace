@@ -13,6 +13,7 @@ import { SIGN_OUT_PATH, signedOutPage, staffSignOut, withSignOut } from './staff
 import { runOpsChecks } from './opscheck.js';
 import { guardReads } from './within.js';
 import { cached, purgeAfterWrite } from './edge_cache.js';
+import { errorText, retryRead, unavailable } from './page_fallback.js';
 import { createRateLimiter } from './ratelimit.js';
 import { withSecurityHeaders } from './security_headers.js';
 import { isStaffIdpPath, staffIdpRoute } from './staff_idp.js';
@@ -115,14 +116,17 @@ async function employersIndex(request, env, site, now, url, originFetch, ctx) {
 }
 /** The live figures for stampPage: the /api/stats answer (edge-cached like it); null = do not stamp. */
 async function stampStats(env, site, now, url, ctx) {
+  let why;
   try {
     const res = await cached(new Request(`${url.origin}/api/stats?site=${site}&stamp=1`), ctx, { env, site, now }, (env) => statsRoute(env, site, now, new URL(`${url.origin}/api/stats?site=${site}`), {}));
     const stats = res.status === 200 ? await res.clone().json() : null;
-    return liveValues(stats) ? stats : null;
+    if (liveValues(stats)) return stats;
+    why = `stats ${res.status}`;
   } catch (e) {
-    console.error('worker: live figures for the static page failed, page served as built', e && e.name ? e.name : 'Error');
-    return null;
+    why = errorText(e);
   }
+  console.error('worker: live figures for the static page failed, page served as built', why, url.pathname);
+  return null;
 }
 /**
  * A static page (Pages, the origin behind the /{site}/* route) with the live job figures written in as it is served.
@@ -130,6 +134,7 @@ async function stampStats(env, site, now, url, ctx) {
  * origin failing = 503. Origin headers (_headers rules) are kept; only the body and its validators change.
  */
 export const STAMP_RENDER = 'static-stamped';
+export const UNSTAMPED_RENDER = 'static-unstamped'; // H28: a 200 whose live figures could not be read; uptime.js counts it as failed
 async function stampedStatic(request, env, site, now, url, originFetch, ctx) {
   const headers = new Headers(request.headers);
   for (const h of ['If-None-Match', 'If-Modified-Since', 'Range']) headers.delete(h); // the body is rewritten: never a 304 / 206
@@ -143,7 +148,11 @@ async function stampedStatic(request, env, site, now, url, originFetch, ctx) {
   }
   if (res.status !== 200 || !/text\/html/i.test(res.headers.get('Content-Type') || '')) return res;
   const stats = await stampStats(env, site, now, url, ctx);
-  if (!stats) return res;
+  if (!stats) {
+    const built = new Response(request.method === 'HEAD' ? null : res.body, res);
+    built.headers.set('x-gj-render', UNSTAMPED_RENDER);
+    return built;
+  }
   const body = stampPage(await res.text(), stats, site);
   const out = new Response(request.method === 'HEAD' ? null : body, res);
   for (const h of ['ETag', 'Last-Modified', 'Content-Length', 'Content-Encoding']) out.headers.delete(h);
@@ -440,7 +449,13 @@ export function createHandler(deps = {}) {
       // else the edition's job list.
       const old = OLD_JOB_PATH.exec(path);
       if (old && (method === 'GET' || method === 'HEAD')) {
-        const live = (await getJob(env, site, `${site}:strat:${old[1]}`, now, null)).status === 200;
+        let live;
+        try {
+          live = (await retryRead(() => getJob(env, site, `${site}:strat:${old[1]}`, now, null), path)).status === 200;
+        } catch (e) {
+          console.error('worker: old job link failed, 503', errorText(e), path);
+          return unavailable(request, url, now);
+        }
         return new Response(null, { status: 301, headers: { Location: `/${site}/jobs/${live ? `${old[1]}/` : ''}`, 'Cache-Control': 'public, max-age=300' } });
       }
       // P0 9 Dec: employer and landing pages are rendered here from D1 (their wrangler.toml routes); their static copy
@@ -452,11 +467,14 @@ export function createHandler(deps = {}) {
       if (slash) return new Response(null, { status: 301, headers: { Location: `${slash}${url.search}`, 'Cache-Control': 'public, max-age=3600' } });
       let page;
       try {
-        page = await cached(request, ctx, { env, site, now }, async (env) => markWorkerRender((await boardRoute(request, env, site, now)) || (await landingRoute(request, env, site, now))));
+        page = await cached(request, ctx, { env, site, now, lastGood: true }, (env) => retryRead(async () => markWorkerRender((await boardRoute(request, env, site, now)) || (await landingRoute(request, env, site, now))), path));
       } catch (e) {
-        if (!livePage) throw e;
-        const msg = e && typeof e.message === 'string' && e.message.startsWith('D1_') ? e.message.slice(0, 200) : '';
-        console.error('worker: live page failed, static fallback', e && e.name ? e.name : 'Error', msg, path);
+        // H28: a job page, job list, sitemap or feed has no static copy: 503 "try again", never the JSON 500.
+        if (!livePage) {
+          console.error('worker: live page failed, no good copy, 503', errorText(e), path);
+          return unavailable(request, url, now);
+        }
+        console.error('worker: live page failed, static fallback', errorText(e), path);
         return staticFallback(request, originFetch);
       }
       if (page) return page;

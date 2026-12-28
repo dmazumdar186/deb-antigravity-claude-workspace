@@ -7,12 +7,15 @@
 // row only, a mail to OPS_ALERT_EMAIL through mailer.opsAlert (live mail only, under MAIL_DAILY_CAP). So one slow answer
 // mails nobody and a real outage alerts within two checks, 20 minutes (G79). When the 'uptime.slow' row cannot be read
 // or written the first failed check alerts: a doubt is never silent.
+// H28: a board that answers 200 with a stored or as-built page because its live read failed (x-gj-render below) counts
+// as a failed check too, so the fallback never hides the failure.
 // D1 backups need no schedule here: D1 Time Travel keeps 30 days of point-in-time restore automatically.
 
 import { nowIso } from './util.js';
 
 const DEFAULT_TIMEOUT_MS = 20000;
 const MAX_TARGETS = 30;
+const DEGRADED = ['stale-copy', 'static-fallback', 'static-unstamped'];
 
 export function uptimeTargets(env) {
   return String(env.UPTIME_TARGETS || '')
@@ -25,6 +28,8 @@ export function uptimeTargets(env) {
 async function check(url, fetchImpl, timeoutMs) {
   try {
     const r = await fetchImpl(url, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
+    const render = r.headers?.get('x-gj-render') || '';
+    if (r.status === 200 && DEGRADED.includes(render)) return { url, ok: false, status: 200, error: render };
     return { url, ok: r.status >= 200 && r.status < 400, status: r.status };
   } catch (e) {
     return { url, ok: false, status: 0, error: e && e.name === 'TimeoutError' ? 'timeout' : 'network' };
@@ -59,7 +64,8 @@ export async function runUptime(env, { fetchImpl = (...a) => fetch(...a), mailer
   const hour = now.toISOString().slice(0, 13);
   let alerted = 0;
   for (const d of down) {
-    console.error('uptime: down', d.url, d.status || d.error);
+    const why = d.error || d.status;
+    console.error('uptime: down', d.url, why);
     if (mailer && env.DB && (await failedTwice(env.DB, d, now, every))) {
       const ok = await mailer.opsAlert(env, env.DB, {
         action: 'uptime.down',
@@ -67,8 +73,8 @@ export async function runUptime(env, { fetchImpl = (...a) => fetch(...a), mailer
         key: `${d.url}@${hour}`,
         detail: { status: d.status, error: d.error || null },
         email: {
-          subject: `GreenJobs: ${new URL(d.url).host} is down (${d.status || d.error})`,
-          text: [`URL: ${d.url}`, `Answer: ${d.status || d.error}`, `Checked: ${now.toISOString()}`, `Sent after two failed checks in a row (one every ${every} minutes, ${timeoutMs / 1000} s limit each), or after one when the check log is unreadable; one alert per URL per hour.`].join('\n'),
+          subject: `GreenJobs: ${new URL(d.url).host} ${d.status === 200 ? 'cannot read its live jobs' : 'is down'} (${why})`,
+          text: [`URL: ${d.url}`, `Answer: ${why}`, `Checked: ${now.toISOString()}`, `Sent after two failed checks in a row (one every ${every} minutes, ${timeoutMs / 1000} s limit each), or after one when the check log is unreadable; one alert per URL per hour.`].join('\n'),
         },
       }, now);
       if (ok) alerted++;
