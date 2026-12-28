@@ -150,11 +150,11 @@ export async function currentSession(request, env, now) {
   const v = readCookie(request);
   if (!v || !/^[A-Za-z0-9_-]{20,100}$/.test(v)) return null;
   const sh = await sha256Hex(v);
-  const row = await env.DB.prepare(`SELECT s.session_hash, s.expires_at, a.* FROM account_sessions s JOIN accounts a ON a.id = s.account_id
+  const row = await env.DB.prepare(`SELECT s.session_hash, s.expires_at, s.site AS session_site, a.* FROM account_sessions s JOIN accounts a ON a.id = s.account_id
     WHERE s.session_hash = ?1`).bind(sh).first();
   if (!row || row.expires_at < nowIso(now) || row.status !== 'active' || !row.email_norm) return null;
-  const { session_hash: _h, expires_at: _e, ...account } = row;
-  return { account, sessionHash: sh };
+  const { session_hash: _h, expires_at: _e, session_site: site, ...account } = row;
+  return { account, sessionHash: sh, site }; // site = the board the session was opened on
 }
 
 export async function endSession(env, sessionHash) {

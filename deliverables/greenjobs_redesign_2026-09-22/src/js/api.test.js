@@ -322,3 +322,60 @@ test('eye r3 R3-3: after "Application received" the form is reset (render stamp 
   assert.equal(r2, 0);
   assert.equal(f2.form.querySelector('[type="submit"]').disabled, false);
 });
+
+// G76 (28 Dec 2026): signed-in candidate on the apply form
+function memberPage(opts) {
+  const p = fakeApplyPage({ base: '', name: '', email: '', ...opts });
+  const make = () => ({ value: '', checked: false, kids: [], on: {}, appendChild(c) { this.kids.push(c); }, addEventListener(e, fn) { this.on[e] = fn; } });
+  p.doc.createElement = make;
+  p.form.appendChild = (i) => { p.fields[i.name] = i; };
+  p.fields.cv.parentNode = { insertBefore: (l, before) => { assert.equal(before, p.fields.cv); p.label = l; p.fields.saved_cv = l.kids[0]; } };
+  return p;
+}
+const MEMBER = { signed_in: true, csrf: 'c'.repeat(40), session_site: 'uk', account: { first_name: 'Maeve', last_name: 'Member', email: 'm@example.ie', phone: null },
+  cvs: [{ version: 4, bytes: 12000, ext: 'pdf', uploaded_at: '2026-11-07T10:00:00Z', site: 'ie', current: false }, { version: 3, bytes: 12001, ext: 'docx', uploaded_at: '2026-10-01T10:00:00Z', site: null, current: true }] };
+
+test('memberApply: fills empty fields only, adds the token, offers a CV of this board (or of unknown board), unticked', () => {
+  const p = memberPage({ email: 'typed@example.com' });
+  A.memberApply(p.doc, MEMBER, 'uk');
+  assert.equal(p.fields.name.value, 'Maeve Member');
+  assert.equal(p.fields.email.value, 'typed@example.com', 'what the person typed stays');
+  assert.equal(p.fields.phone.value, '');
+  assert.equal(p.fields.csrf.value, MEMBER.csrf);
+  assert.equal(p.fields.csrf.type, 'hidden');
+  assert.equal(p.label.kids[1].textContent, 'Use my saved CV (DOCX, 12 KB, uploaded 2026-10-01)');
+  assert.equal(p.fields.saved_cv.value, 3);
+  assert.equal(p.fields.saved_cv.checked, false);
+  assert.equal(p.fields.cv.disabled, false);
+});
+
+test('memberApply: does nothing for a guest, another board\'s session, an API on another origin or an answer without details', () => {
+  for (const [a, opts] of [[{ signed_in: false }, {}], [{ ...MEMBER, session_site: 'ie' }, {}], [MEMBER, { base: 'https://w.example' }], [{ signed_in: true, csrf: 'x' }, {}], [null, {}]]) {
+    const p = memberPage(opts);
+    A.memberApply(p.doc, a, 'uk');
+    assert.equal(p.fields.name.value, '');
+    assert.equal(p.fields.csrf, undefined);
+    assert.equal(p.label, undefined);
+  }
+  const p = memberPage();
+  A.memberApply(p.doc, { ...MEMBER, cvs: [MEMBER.cvs[0]] }, 'uk');
+  assert.equal(p.fields.name.value, 'Maeve Member');
+  assert.equal(p.label, undefined, 'only the other board\'s CV: nothing to offer');
+});
+
+test('initApply: a ticked saved CV needs no file; when the server cannot use it the upload is switched back on', async () => {
+  const p = memberPage({ cvFiles: [] });
+  A.memberApply(p.doc, MEMBER, 'uk');
+  let posts = 0;
+  A.initApply(p.doc, async () => { posts++; return { status: 400, json: async () => ({ error: 'saved_cv_unavailable', fields: ['cv'] }) }; }, FD);
+  await p.submit();
+  assert.equal(posts, 0, 'unticked and no file: the CV rule still holds');
+  p.fields.saved_cv.checked = true; p.fields.saved_cv.on.change();
+  assert.equal(p.fields.cv.disabled, true);
+  await p.submit();
+  assert.equal(posts, 1);
+  assert.equal(p.status.textContent, 'Your saved CV could not be used.');
+  assert.equal(p.errs.cv.textContent, 'Please attach a CV file (PDF or Word, up to 5 MB).');
+  assert.equal(p.fields.saved_cv.checked, false);
+  assert.equal(p.fields.cv.disabled, false);
+});

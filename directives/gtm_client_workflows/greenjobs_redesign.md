@@ -812,6 +812,12 @@ Staging boards (2026-11-21): `greenjobs-stg-ie` / `greenjobs-stg-uk` on pages.de
 
 **Tools/Scripts:**
 - Worker `platform_worker/src/accounts/` (`core.js` tokens, sessions, CSRF, CV store, mail; `routes.js` `/{site}/account/...`; `admin.js` staff recovery `/admin/accounts`, `/api/admin/accounts*`, the staging smoke hook). D1 migration `0006_accounts.sql`. Flags: `ACCOUNTS_ENABLED`, `ACCOUNT_CV_STORE` (r2 | d1 staging only), `ACCOUNT_DEBUG_HOOK` (staging only), `ACCOUNT_CV_KEEP_VERSIONS`, `RATE_SIGNIN_PER_10MIN`; employer sessions reach `/employer` when `EMPLOYER_POSTING_ENABLED="1"`.
+- Signed-in apply (G76, 2026-12-28; `accounts/member_apply.js`): `POST /api/apply` with a session of the SAME board plus
+  its csrf token is linked through `application_accounts` (`linked_by='email'`; `candidate_id` stays null, it points at
+  the older `candidates` table). `saved_cv` = the CV's version number, never a storage key; an uploaded file wins. Any session problem = guest
+  apply; an unusable saved CV = 400 `saved_cv_unavailable`. A typed email other than the account's is accepted, not
+  linked (a link would block that person's erasure). `deleteAccount` drops these links. The job page is edge cached, so
+  `api.js memberApply` prefills from the no-store `/{site}/account/` JSON that `main.js` already fetches.
 - `strategies_import.py --report accounts` (= `accounts_import.py`): every holder, no retention / consent filter on their own account; alerts consent-gated and pending.
 - `reconcile_accounts.py`: the release gate (exit 0 only when missing == 0; needs-staff-recovery counts only with a ticket).
 - `deploy/release.py seed_accounts()` (staging: the synthetic fixture account via the real importer) and `deploy/smoke.py account_flow()` (sign in through the staging hook, save a job, upload a CV, one-click apply in dry run, sign out).

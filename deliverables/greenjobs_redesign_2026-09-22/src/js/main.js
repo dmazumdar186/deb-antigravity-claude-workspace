@@ -143,6 +143,7 @@
   if (body.getAttribute('data-live-api') == '1') fetch(AU, { credentials: 'same-origin', headers: H }).then(function (r) { return r.json(); }).then(function (a) {
     if (!a.signed_in) return;
     acct = a.csrf;
+    if (window.GJApi) GJApi.memberApply(doc, a, ED); /* prefilled apply form, saved CV (G76) */
     var m = mergeSaves(saved(), a.saved_jobs || [], ED, synced());
     store(SKEY, JSON.stringify(m.local)); store(YKEY, JSON.stringify(m.synced));
     m.push.forEach(function (id) { acctSave(id, 'save'); });

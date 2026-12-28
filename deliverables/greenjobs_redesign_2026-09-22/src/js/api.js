@@ -197,6 +197,7 @@
     if (e === 'delivery_failed') return { ok: false, text: 'We could not send your application just now. Please try again in a few minutes.' };
     if (e === 'mail_not_ready') return { ok: false, text: 'We\'re finishing an update. Please try again in a minute.' };
     if (e === 'cv_required') return { ok: false, text: 'Please attach your CV.', fields: { cv: APPLY_FIELD.cv } };
+    if (e === 'saved_cv_unavailable') return { ok: false, text: 'Your saved CV could not be used.', fields: { cv: 'Please attach a CV file (PDF or Word, up to 5 MB).' } };
     if (e === 'cv_too_large') return { ok: false, text: 'The CV is too large.', fields: { cv: 'Please choose a file under 5 MB.' } };
     if (e === 'cv_type' || e === 'cv_empty') return { ok: false, text: 'The CV could not be read.', fields: { cv: 'Please choose a PDF or Word file.' } };
     if (e === 'apply_externally') return { ok: false, text: 'This role takes applications on the employer\'s own site.' };
@@ -213,8 +214,34 @@
     if (name && !String(name.value || '').trim()) out.name = APPLY_FIELD.name;
     if (email && (!String(email.value || '').trim() || (email.checkValidity && !email.checkValidity()))) out.email = APPLY_FIELD.email;
     if (consent && !consent.checked) out.consent = APPLY_FIELD.consent;
-    if (cv && !(cv.files && cv.files.length)) out.cv = APPLY_FIELD.cv;
+    if (cv && !cv.disabled && !(cv.files && cv.files.length)) out.cv = APPLY_FIELD.cv;
     return out;
+  }
+  /* G76: signed-in candidate. `a` = the no-store account JSON main.js already fetched (job pages are edge cached, so the
+     page itself never carries personal data). Fills empty fields only, adds the session's csrf token (the Worker links the
+     application to the account) and offers this board's newest saved CV. The box starts unticked: a CV is never sent
+     without the candidate choosing it. Ticked = the file input is off; unticked = back to the upload. */
+  function savedCvLabel(c) {
+    return 'Use my saved CV (' + String(c.ext).toUpperCase() + ', ' + Math.ceil(c.bytes / 1024) + ' KB, uploaded ' + String(c.uploaded_at).slice(0, 10) + ')';
+  }
+  function memberApply(doc, a, ed) {
+    var u = a && a.signed_in && a.account;
+    if (!u || a.session_site !== ed || apiBase(doc.body) !== '') return;
+    Array.prototype.forEach.call(doc.querySelectorAll('form[data-apply-form]'), function (f) {
+      var g = function (n) { return f.querySelector('[name="' + n + '"]'); }, cv = g('cv');
+      var add = function (type, name, value) { var i = doc.createElement('input'); i.type = type; i.name = name; i.value = value; return i; };
+      if (!cv || g('csrf')) return;
+      f.appendChild(add('hidden', 'csrf', a.csrf));
+      var v = { name: [u.first_name, u.last_name].filter(Boolean).join(' '), email: u.email, phone: u.phone };
+      Object.keys(v).forEach(function (n) { var el = g(n); if (el && !el.value && v[n]) el.value = v[n]; });
+      var c = (a.cvs || []).filter(function (x) { return !x.site || x.site === ed; })[0];
+      if (!c) return;
+      var l = doc.createElement('label'), box = add('checkbox', 'saved_cv', c.version), s = doc.createElement('span');
+      l.className = 'check check--apply'; s.textContent = savedCvLabel(c);
+      l.appendChild(box); l.appendChild(s);
+      box.addEventListener('change', function () { cv.disabled = box.checked; });
+      cv.parentNode.insertBefore(l, cv);
+    });
   }
   function initApply(doc, fetchFn, FD) {
     var forms = Array.prototype.slice.call(doc.querySelectorAll('form[data-apply-form]'));
@@ -271,7 +298,10 @@
         btn.disabled = true; say('Sending...');
         return F(url, { method: 'POST', body: new FD(f), credentials: base ? 'omit' : 'same-origin', referrerPolicy: 'strict-origin-when-cross-origin' })
           .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return applyOutcome(r.status, d); }); })
-          .then(function (o) { if (o.fields) mark(o.fields); say(o.text, !o.ok); if (o.ok) applied(); if (o.ok) reveal(st); })
+          .then(function (o) {
+            var s = f.querySelector('[name="saved_cv"]'), up = f.querySelector('[name="cv"]');
+            if (o.fields && o.fields.cv) { if (s) s.checked = false; if (up) up.disabled = false; }
+            if (o.fields) mark(o.fields); say(o.text, !o.ok); if (o.ok) applied(); if (o.ok) reveal(st); })
           .catch(function () { say('Not sent: network error. Please try again.', true); })
           .then(function () { if (!f.hasAttribute('data-applied')) btn.disabled = false; });
       });
@@ -282,5 +312,5 @@
     var boot = function () { initForms(document); initApply(document); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   }
-  return { initForms: initForms, initApply: initApply, applyUrl: applyUrl, applyOutcome: applyOutcome, applyCheck: applyCheck, apiBase: apiBase, loadJobs: loadJobs, merge: merge, board: board, outcome: outcome, payload: payload, post: post, cacheGet: cacheGet, cachePut: cachePut, TTL_MS: TTL_MS, MAX_PAGES: MAX_PAGES };
+  return { initForms: initForms, initApply: initApply, memberApply: memberApply, applyUrl: applyUrl, applyOutcome: applyOutcome, applyCheck: applyCheck, apiBase: apiBase, loadJobs: loadJobs, merge: merge, board: board, outcome: outcome, payload: payload, post: post, cacheGet: cacheGet, cachePut: cachePut, TTL_MS: TTL_MS, MAX_PAGES: MAX_PAGES };
 });

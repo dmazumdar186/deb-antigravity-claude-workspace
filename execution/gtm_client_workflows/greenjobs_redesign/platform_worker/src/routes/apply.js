@@ -11,6 +11,8 @@
 // cannot re-attach it (failed -> row dropped, 502 delivery_failed). A deferred delivery that fails leaves the row
 // 'failed' (cron retries it for 48 h, alert on the first failure), exactly as a synchronous failure did.
 // The candidate's own "application sent" mail (candidate_mail.js) follows a delivery that was sent; never delays the answer.
+// Signed-in candidate (G76, 28 Dec; accounts/member_apply.js): the application is linked to the account, and `saved_cv`
+// (a version number) stands in for the file. An uploaded file wins; a session problem = guest apply.
 // An unknown job or an external-apply job now also counts against the per-email window (it is read in parallel).
 
 import { buildApplicationEmail, isLive } from '../mail.js';
@@ -22,6 +24,7 @@ import { SQL_AUDIT } from './admin.js';
 import { liveWhere } from '../live.js';
 import { isOldPlatformUrl } from '../oldplatform.js';
 import { idOfSlug } from './board.js';
+import { applyMember, linkApplication, savedCv, SAVED_CV_MESSAGE } from '../accounts/member_apply.js';
 
 export const SQL_APP_INSERT = `INSERT INTO applications (id, site, source, source_id, job_id, candidate_id, applicant_name, applicant_email, phone, cover_note, cv_key, routed_to, delivery_status, dedupe_key, submitted_at, created_at, updated_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16)
@@ -130,7 +133,11 @@ export async function apply(ctx) {
   // forgot the file is not locked out of the retry by the 5 / 10 min limit.
   const cvPart = form.get('cv');
   const hasCv = cvPart && typeof cvPart === 'object' && typeof cvPart.arrayBuffer === 'function' && (cvPart.size > 0 || cvPart.name);
-  if (!hasCv) return json({ error: 'cv_required', message: CV_REQUIRED_MESSAGE, fields: ['cv'] }, 400, cors);
+  const member = await applyMember(ctx, form);
+  const savedV = hasCv ? '' : field(form, 'saved_cv') || '';
+  if (!hasCv && !savedV) return json({ error: 'cv_required', message: CV_REQUIRED_MESSAGE, fields: ['cv'] }, 400, cors);
+  const saved = savedV ? await savedCv(env, member, savedV, site) : null;
+  if (savedV && !saved) return json({ error: 'saved_cv_unavailable', message: SAVED_CV_MESSAGE, fields: ['cv'] }, 400, cors);
   if (!(await rate(env, { scope: 'apply-ip', key: ipKey, limit, windowSec: 600, nowMs, binding: env.APPLY_LIMITER }))) {
     return err('rate_limited', 429, { ...cors, 'Retry-After': '600' });
   }
@@ -182,14 +189,14 @@ export async function apply(ctx) {
   if (file && typeof file === 'object' && typeof file.arrayBuffer === 'function' && file.size === 0 && file.name) {
     return err('cv_empty', 400, cors);
   }
-  if (!file || typeof file !== 'object' || typeof file.arrayBuffer !== 'function' || file.size === 0) {
+  if (!saved && (!file || typeof file !== 'object' || typeof file.arrayBuffer !== 'function' || file.size === 0)) {
     return json({ error: 'cv_required', message: CV_REQUIRED_MESSAGE, fields: ['cv'] }, 400, cors);
   }
-  if (file && typeof file === 'object' && typeof file.arrayBuffer === 'function' && file.size > 0) {
-    if (file.size > maxCv) return err('cv_too_large', 413, cors);
-    const bytes = new Uint8Array(await file.arrayBuffer());
+  if (saved || (file && typeof file === 'object' && typeof file.arrayBuffer === 'function' && file.size > 0)) {
+    if (!saved && file.size > maxCv) return err('cv_too_large', 413, cors);
+    const bytes = saved ? saved.bytes : new Uint8Array(await file.arrayBuffer());
     if (bytes.length > maxCv) return err('cv_too_large', 413, cors);
-    const kind = sniffCv(bytes);
+    const kind = saved ? { ext: saved.ext, type: saved.type } : sniffCv(bytes);
     if (!kind) return err('cv_type', 415, cors);
     const store = cvStorage(env);
     cv = { ...kind, bytes, size: bytes.length, key: store === 'r2' ? cvKey(site, now, crypto.randomUUID(), kind.ext) : null };
@@ -209,6 +216,7 @@ export async function apply(ctx) {
     return json({ ok: true, status: 'already_received' }, 200, cors);
   }
 
+  await linkApplication(env, appId, member, v.value.email, now);
   const requestId = request.headers.get('cf-ray') || appId;
   const present = ['job_id', 'name', 'email', 'phone', 'cover_note', 'consent'].filter((k) => field(form, k));
   if (cv) present.push('cv');
