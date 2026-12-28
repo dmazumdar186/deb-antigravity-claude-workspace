@@ -11,13 +11,23 @@
 // nothing there), plus the visitor's own browser copy (max-age=60).
 // Not covered (jobs row untouched, so up to 300 s as before): a promotion bought without a job edit, a logo, a
 // company name.
+//
+// Last good copy (H28, `lastGood`): a rendered page is also kept for LAST_GOOD_SECONDS, filed under the same job version,
+// and served only when the live read fails. It is the current page as long as no job of the board changed, so it is
+// served only under the version D1 itself confirmed at most CONFIRMED_SECONDS ago in this data centre. A job that is
+// closed, or whose closing date passes, therefore shows as open for at most those 5 minutes, and not at all where the
+// close was handled (purgeAfterWrite forgets the version). Pages are rendered without looking at cookies or sign-in.
 
 import { boardOrigin } from './formpage.js';
+import { errorText } from './page_fallback.js';
 import { nowIso } from './util.js';
 
 export const VERSION_SECONDS = 15;
 const KEEP_SECONDS = 600; // how long the last known version is kept for a D1 outage (longer than any entry lives)
 const D1_WAIT_MS = 1000; // a slow D1 must not hold back a page that is in the cache
+export const LAST_GOOD_SECONDS = 86400;
+export const CONFIRMED_SECONDS = 300;
+export const STALE_RENDER = 'stale-copy'; // the x-gj-render of a last good copy (src/uptime.js counts it as a failed check)
 const VERSION_RE = /^[0-9A-Za-z.-]{1,120}$/;
 const NO_VERSION = 'none'; // D1 did not answer and no version is known
 
@@ -31,6 +41,7 @@ export const VERSION_SQL = `SELECT m.u AS u, (SELECT MAX(closing_at) FROM jobs W
 const edgeCache = () => (typeof caches !== 'undefined' && caches && caches.default ? caches.default : null);
 // Under /api/ so it is on a Worker route: no other origin can answer or fill it.
 const versionUrl = (origin, site) => `${origin}/api/_jobs-version?site=${site}`;
+const lastGoodKey = (url, v) => new Request(`${url.origin}/api/_last-good?gjv=${v}&u=${encodeURIComponent(url.pathname + url.search)}`);
 
 async function readVersion(env, site, now) {
   const at = nowIso(now);
@@ -47,6 +58,7 @@ async function readVersion(env, site, now) {
   }
 }
 
+/** {v: the job version, c: when D1 last confirmed it (ms; absent = never)}. */
 async function jobsVersion(cache, env, site, now, origin, ctx) {
   const key = versionUrl(origin, site);
   let last = null;
@@ -56,8 +68,9 @@ async function jobsVersion(cache, env, site, now, origin, ctx) {
     if (d && VERSION_RE.test(d.v) && Number.isFinite(d.t)) last = d;
   } catch { /* unreadable: read it from D1 */ }
   const age = last ? now.getTime() - last.t : -1;
-  if (age >= 0 && age < VERSION_SECONDS * 1000) return last.v;
+  if (age >= 0 && age < VERSION_SECONDS * 1000) return last;
   let v;
+  let c = now.getTime();
   try {
     v = await readVersion(env, site, now);
   } catch (e) {
@@ -65,11 +78,12 @@ async function jobsVersion(cache, env, site, now, origin, ctx) {
     // in VERSION_SECONDS, not on every request.
     console.error('worker: job version not read, last known one kept', e && e.name ? e.name : 'Error', site);
     v = last ? last.v : NO_VERSION;
+    c = last ? last.c : undefined;
   }
-  ctx.waitUntil(quiet(() => cache.put(new Request(key), new Response(JSON.stringify({ v, t: now.getTime() }), {
+  ctx.waitUntil(quiet(() => cache.put(new Request(key), new Response(JSON.stringify({ v, t: now.getTime(), c }), {
     headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${KEEP_SECONDS}` },
   }))));
-  return v;
+  return { v, c };
 }
 
 async function quiet(fn) {
@@ -83,21 +97,56 @@ async function quiet(fn) {
 /**
  * Serve a public GET from the edge cache, or `produce` and store it. Requests with an Origin header are not cached
  * (CORS varies). Absent Cache API (tests, local) = no caching. `produce` may return null (not a board path).
+ * `lastGood`: also keep the page as the copy to serve when a later `produce` throws; without a usable copy it throws on.
  */
-export async function cached(request, ctx, { env, site, now }, produce) {
+export async function cached(request, ctx, { env, site, now, lastGood = false }, produce) {
   const cache = edgeCache();
   if (!cache || request.method !== 'GET' || request.headers.get('Origin')) return produce();
   const canStore = Boolean(ctx && typeof ctx.waitUntil === 'function');
   const url = new URL(request.url);
   // The version is read before the page is rendered, so an entry is never older than the version it is filed under.
-  const v = await jobsVersion(cache, env, site, now, url.origin, canStore ? ctx : { waitUntil() {} });
+  const { v, c } = await jobsVersion(cache, env, site, now, url.origin, canStore ? ctx : { waitUntil() {} });
   // The visitor's headers stay on the lookup: the cache answers If-None-Match with a 304 (B4).
   const key = new Request(`${url.origin}${url.pathname}${url.search}${url.search ? '&' : '?'}gjv=${v}`, { headers: request.headers });
   const hit = await cache.match(key);
   if (hit) return hit;
-  const res = await produce();
-  if (res && [200, 404, 410].includes(res.status) && canStore) ctx.waitUntil(quiet(() => cache.put(key, res.clone())));
+  let res;
+  try {
+    res = await produce();
+  } catch (e) {
+    const age = lastGood && v !== NO_VERSION && Number.isFinite(c) ? now.getTime() - c : -1;
+    const copy = age >= 0 && age <= CONFIRMED_SECONDS * 1000 ? await readLastGood(cache, url, v) : null;
+    if (!copy) throw e;
+    console.error('worker: live page failed, last good copy served', errorText(e), url.pathname);
+    return copy;
+  }
+  if (res && [200, 404, 410].includes(res.status) && canStore) {
+    ctx.waitUntil(quiet(() => cache.put(key, res.clone())));
+    if (lastGood && v !== NO_VERSION && isShared(res)) {
+      const copy = new Response(res.clone().body, res);
+      copy.headers.set('Cache-Control', `public, max-age=${LAST_GOOD_SECONDS}`);
+      ctx.waitUntil(quiet(() => cache.put(lastGoodKey(url, v), copy)));
+    }
+  }
   return res;
+}
+
+/** Only a job page, list or "role closed" page that is the same for everyone is kept as the last good copy. */
+const isShared = (res) => [200, 410].includes(res.status) && !res.headers.has('Set-Cookie')
+  && /\bpublic\b/i.test(res.headers.get('Cache-Control') || '') && !/no-store|private/i.test(res.headers.get('Cache-Control'));
+
+async function readLastGood(cache, url, v) {
+  try {
+    const hit = await cache.match(lastGoodKey(url, v));
+    if (!hit) return null;
+    const out = new Response(hit.body, hit);
+    for (const h of ['Age', 'CF-Cache-Status', 'Expires']) out.headers.delete(h);
+    out.headers.set('Cache-Control', 'public, max-age=30');
+    out.headers.set('x-gj-render', STALE_RENDER);
+    return out;
+  } catch {
+    return null; // the cache is down too: the caller answers without a copy
+  }
 }
 
 /**
