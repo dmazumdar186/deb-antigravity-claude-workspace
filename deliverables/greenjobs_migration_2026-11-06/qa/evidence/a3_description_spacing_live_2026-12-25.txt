@@ -1,0 +1,15 @@
+A3 / GRE-INT-3: job description spacing, measured on the live site, 25 Dec 2026 (read-only, anonymous GETs)
+Live sha at the time: f4fee8e852772f6838ac986695c277f60ffe7a4e
+Scope: every job the public job API returned: IE 163 (84 own-posted + 79 feed), UK 169 (123 own-posted + 46 feed). 332 of 332 pages loaded.
+Method: each job page opened in a headless browser at 1280 px width; the vertical gap between each pair of neighbouring blocks in the description was measured. Phone width was NOT measured for the full set.
+
+Result (pages with at least one 0 px gap between neighbouring description blocks)
+  IE own-posted: 1 of 84      IE feed: 20 of 79     IE total: 21 of 163
+  UK own-posted: 33 of 123    UK feed: 3 of 46      UK total: 36 of 169
+
+Causes found
+  1. Own-posted pages: a bold element placed directly in the description after a paragraph or list is inline, so the gap rule (.prose>*+*{margin-top:1em}) has no effect on it.
+  2. Feed pages: the description sits inside one nested wrapper block (IE 23 pages, UK 27 pages), so the direct-child gap rule does not reach the paragraphs inside.
+  3. Content inside job records, not styling: empty paragraphs on feed pages (IE 22, UK 3); double line breaks (IE 3, UK 2 pages); bold lines used as headings (IE 1, UK 8 pages); bare text outside a paragraph (UK 1 page).
+
+Not done: no fix built or released yet; no job record edited. Cause 3 needs the operator's word (a client data write).
