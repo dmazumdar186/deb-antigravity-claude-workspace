@@ -22,7 +22,8 @@
 
 import { displayLocations, intVar, nowIso, sha256Hex, todayUtc, err, json } from '../util.js';
 import { liveWhere } from '../live.js';
-import { regionTerms, splitRegions } from '../render/lib.js';
+import { TAXONOMY, regionTerms, splitRegions } from '../render/lib.js';
+import { resolveSector } from '../routes/board.js';
 import { isValidEmail, normEmail } from '../validate.js';
 import {
   CONFIRM_TTL_DAYS, DAY_MS, DONE_SQL, addDays, board, channelLive, emailHash, esc, heldConfirms, isSuppressed, isoWeek, ledgerMark,
@@ -73,48 +74,191 @@ function sectorsOf(job) {
   }
 }
 
+// ---------- saved search -> matcher ----------
+// Alerts imported from the old site hold comma lists, old topic names and boolean text; sign-ups on this site hold one
+// exact value per field. Everything below is pure, never throws, and builds no regex from what a person typed.
+
+const lc = (s) => String(s ?? '').toLowerCase();
+/** A stored value as text: a string or number, else '' (null, objects). */
+const text = (v) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
+/** A stored value (one text, a comma list, or an array of either) as its trimmed, distinct parts. */
+const listOf = (v) => [...new Set((Array.isArray(v) ? v : [v]).flatMap((x) => text(x).split(',')).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean))];
+/** A list part under 3 letters is the tail of a value the old export cut ("..., T"): it would match nearly any text. */
+const usable = (parts) => {
+  const long = parts.filter((x) => x.length > 2);
+  return long.length ? long : parts;
+};
+const singular = (w) => (w.length > 4 && w.endsWith('ies') ? `${w.slice(0, -3)}y` : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+/** ' word word ' in lower case, singular, without punctuation or "and": includes(phrase(x)) is then a whole-word test. */
+const phrase = (s) => ` ${lc(s).split(/[^\p{L}\p{N}]+/u).filter((w) => w && w !== 'and').map(singular).join(' ')} `;
+
 /**
- * Does a job match a saved search? Handles sign-up and imported (Jobs By Email) shapes:
- * keywords: every word must appear (title, summary, description, employer); sectors/category: any overlap;
- * region: equals job.region or appears in location; job_type: case-insensitive contains;
- * sal_min: excludes only jobs whose known top salary is below it. label, vicinity, period, sal_max: not filters.
+ * keywords: "a b" = every word appears (as typed on this site); "a, b" or "a OR b" = any of the phrases, each from the
+ * start of a word (3 letters or fewer: the whole word); "(a OR b) AND (c OR d)" = every group. Brackets/quotes dropped.
+ */
+function keywordTest(value) {
+  const s = (Array.isArray(value) ? listOf(value).join(',') : text(value)).replace(/[()[\]{}"\u201C\u201D]/g, ' ').replace(/\s+/g, ' ').replace(/(^|[ ,])'|'(?=[ ,]|$)/g, '$1').trim();
+  const groups = s.split(/(?:^| )AND(?= |$)/).map((g) => {
+    const parts = g.split(/,|(?:^| )or(?= |$)/i).filter((x) => x.trim());
+    const words = lc(parts.join(' ')).split(/\s+/).filter((w) => w.length >= 2);
+    const everyWord = (hay) => words.every((w) => hay.raw.includes(w));
+    if (parts.length < 2) return everyWord;
+    const terms = parts.map(phrase).filter((t) => t.length > 3).map((t) => (t.length > 5 ? t.trimEnd() : t));
+    return (hay) => !terms.length || terms.some((t) => hay.words.includes(t)) || everyWord(hay); // all of them, in any order, still counts
+  });
+  return (job) => {
+    const all = `${job.title} ${job.summary} ${job.description} ${job.employer}`;
+    const hay = { raw: lc(all), get words() { return (this.w ??= phrase(all)); } };
+    return groups.every((g) => g(hay));
+  };
+}
+
+// On an environmental board these topics name everything (the sector resolver gives "Environmental Jobs" the two or three
+// largest sectors and "Eco Jobs" Ecology), so they count only when the job TITLE says the word.
+const GENERIC_TOPIC = new Map([['green', [' green ']], ['eco', [' eco ']],
+  ['environment', [' environment ', ' environmental ']], ['environmental', [' environment ', ' environmental ']]]);
+// The old site's role names that contain a comma, and the title phrases each stands for.
+const COMMA_ROLES = [
+  ['health, safety & environmental (hse)', ['health safety', 'hse', 'ehs']],
+  ['quality, safety, health & environment', ['health safety', 'qshe', 'sheq', 'hseq']],
+  ['environmental, social & governance', ['environmental social governance', 'esg']],
+  ['media, digital & creative', ['media', 'digital', 'creative']],
+];
+
+/** category -> [{name, titles}]: each role of the comma list and the title phrases that match it ("A/B" = either). */
+function rolesOf(value) {
+  const roles = [];
+  let rest = (Array.isArray(value) ? value : [value]).map(text).join(', ').replace(/\s+/g, ' ');
+  for (const [name, titles] of COMMA_ROLES) {
+    const at = lc(rest).indexOf(name);
+    if (at < 0) continue;
+    roles.push({ name: rest.slice(at, at + name.length), titles: titles.map(phrase) });
+    rest = `${rest.slice(0, at)},${rest.slice(at + name.length)}`;
+  }
+  for (const name of listOf(rest)) {
+    if (lc(name) !== 'other') roles.push({ name, titles: name.split('/').map(phrase).filter((t) => t.length > 3) });
+  }
+  return roles;
+}
+
+/** sectors (current names or old topics) OR category (a sector name, or role names in the title); null = neither asked. */
+function topicTest(q) {
+  const topics = (Array.isArray(q.sectors) ? q.sectors : [q.sectors]).map((x) => text(x).trim()).filter(Boolean);
+  const category = Array.isArray(q.category) ? '' : text(q.category).trim();
+  const roles = rolesOf(q.category);
+  if (!topics.length && !roles.length && !category) return null;
+  const sectors = new Set([...topics, category].filter(Boolean).map(lc)); // equal to a sector of the job, as it is stored
+  const inTitle = roles.flatMap((r) => r.titles);
+  const inText = [];
+  for (const topic of topics) {
+    const words = phrase(topic).replace(/ job $/, ' ');
+    const generic = GENERIC_TOPIC.get(words.trim());
+    if (generic) {
+      inTitle.push(...generic);
+      continue;
+    }
+    const names = resolveSector(topic);
+    for (const n of names) sectors.add(lc(n));
+    if (!names.length && words.trim()) inText.push(words);
+  }
+  return (job) => {
+    if (sectorsOf(job).some((s) => sectors.has(s))) return true;
+    const title = phrase(job.title);
+    if (inTitle.some((t) => title.includes(t))) return true;
+    if (!inText.length) return false;
+    const summary = phrase(job.summary);
+    return inText.some((t) => title.includes(t) || summary.includes(t));
+  };
+}
+
+const regionKey = (s) => lc(s).replace(/\s+/g, ' ').replace(/(^| )the /g, '$1').trim(); // old "Yorkshire and Humber"
+const REPUBLIC = new Set(['ireland', 'republic of ireland']);
+const IE = TAXONOMY.sites.ie;
+const IE_REGIONS = new Set([...IE.regions, IE.none, IE.remote, 'Ireland'].map(lc));
+
+/** Any region of the list is a region of the job (H21) or appears in its location; null = none asked. */
+function regionTest(value) {
+  const parts = usable(listOf(value));
+  if (!parts.length) return null;
+  const places = parts.map(lc);
+  const names = new Set(parts.flatMap(regionTerms).map(regionKey)); // GRE-1: an old combined label means both new regions
+  const republic = places.some((p) => REPUBLIC.has(p));
+  const others = places.filter((p) => !REPUBLIC.has(p));
+  return (job) => {
+    const regions = regionsOf(job);
+    const location = lc(job.location);
+    if (regions.some((r) => names.has(regionKey(r)))) return true;
+    if (job.site !== 'ie') return places.some((p) => location.includes(p));
+    // greenjobs.ie: "Ireland" is the whole Republic, stored as counties; never Northern Ireland, the UK or abroad
+    if (republic && (job.f_loc === 'ie' || job.f_loc === 'cross' || regions.some((r) => IE_REGIONS.has(lc(r))))) return true;
+    return others.some((p) => location.includes(p)) || (republic && location.replaceAll('northern ireland', '').includes('ireland'));
+  };
+}
+
+const typeKey = (s) => lc(s).replace(/[\s-]+/g, ' ').trim();
+const HOME = 'home based';
+const SITE_TYPES = [...new Set(Object.keys(TAXONOMY.job_types.canon).map(typeKey))].filter((t) => t !== HOME);
+const IMPORT_FIELDS = ['label', 'category', 'vicinity', 'period', 'sal_min', 'sal_max']; // a sign-up on this site has none
+
+/**
+ * Any type of the list; null = none asked. "Temporary" = Contract or Fixed-term; "Home Based" = a remote workplace.
+ * A job without a type is unknown and kept for an imported alert or a list, when at least one wanted type can exist on
+ * this site; one type chosen on this site keeps its exact meaning. "Graduate", "Intern" etc. are no type here: no match.
+ */
+function typeTest(q) {
+  const wanted = usable(listOf(q.job_type)).map(typeKey).filter(Boolean)
+    .flatMap((t) => (t.length > 3 && 'temporary'.startsWith(t) ? ['contract', 'fixed term'] : [t]));
+  if (!wanted.length) return null;
+  const home = wanted.includes(HOME);
+  const keepUnknown = (wanted.length > 1 || IMPORT_FIELDS.some((k) => q[k] != null)) && wanted.some((t) => SITE_TYPES.some((x) => x.includes(t)));
+  return (job) => {
+    const type = typeKey(job.job_type);
+    if (home && (job.f_workplace === 'remote' || job.f_loc === 'remote')) return true;
+    return type ? wanted.some((t) => type.includes(t)) : keepUnknown;
+  };
+}
+
+/**
  * F29: a job advertised in the other board's currency (a EUR job on the UK board, a GBP job on the IE board) counts as
  * unknown salary for sal_min: its figures are never compared with the board-currency threshold, so it is not dropped.
  */
-export function jobMatches(job, q) {
-  const lc = (s) => String(s || '').toLowerCase();
-  if (q.keywords) {
-    const hay = lc(`${job.title} ${job.summary} ${job.description} ${job.employer}`);
-    const words = lc(q.keywords).split(/[\s,]+/).filter((w) => w.length >= 2);
-    if (!words.every((w) => hay.includes(w))) return false;
-  }
-  const want = [...(Array.isArray(q.sectors) ? q.sectors : []), ...(q.category ? [q.category] : [])].map(lc).filter(Boolean);
-  if (want.length) {
-    const have = sectorsOf(job);
-    if (!want.some((w) => have.includes(w))) return false;
-  }
-  if (q.region) {
-    const r = lc(q.region);
-    const names = regionTerms(q.region); // GRE-1: an alert saved with the old combined label means both new regions
-    // H21: any region of the job matches (job_facets list when present, else the single region)
-    if (!regionsOf(job).some((x) => names.includes(lc(x))) && !lc(job.location).includes(r)) return false;
-  }
-  if (q.job_type && !lc(job.job_type).includes(lc(q.job_type))) return false;
-  const boardCur = job.site === 'uk' ? 'GBP' : job.site === 'ie' ? 'EUR' : null;
-  const foreign = Boolean(job.currency && boardCur && job.currency !== boardCur);
-  const top = foreign ? null : ((job.sal_max ?? job.sal_min) || null); // 0 to 0 = no salary given
-  if (q.sal_min != null && top != null && Number(top) < Number(q.sal_min)) return false;
-  return true;
+function salaryTest(q) {
+  if (q.sal_min == null) return null;
+  return (job) => {
+    const boardCur = job.site === 'uk' ? 'GBP' : job.site === 'ie' ? 'EUR' : null;
+    const foreign = Boolean(job.currency && boardCur && job.currency !== boardCur);
+    const top = foreign ? null : ((job.sal_max ?? job.sal_min) || null); // 0 to 0 = no salary given
+    return top == null || !(Number(top) < Number(q.sal_min));
+  };
 }
 
-export function describeQuery(q) {
+/**
+ * A saved search as a function job -> boolean (read once, then run over many jobs). Every criterion must pass; one that
+ * is not set is not a filter. label, vicinity, period, sal_max: not filters.
+ */
+export function queryMatcher(query) {
+  const q = query && typeof query === 'object' ? query : {};
+  const tests = [regionTest(q.region), typeTest(q), salaryTest(q), topicTest(q), q.keywords ? keywordTest(q.keywords) : null].filter(Boolean);
+  return (job) => Boolean(job) && tests.every((t) => t(job));
+}
+
+/** Does a job match a saved search? Handles sign-up and imported (Jobs By Email) shapes, see queryMatcher. */
+export const jobMatches = (job, q) => queryMatcher(q)(job);
+
+/** "a, b, c", or "a, b, c and 27 more": an imported list of 30 topics must not become the mail's subject line. */
+const shortList = (names) => (names.length > 5 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', '));
+
+export function describeQuery(query) {
+  const q = query && typeof query === 'object' ? query : {};
   const bits = [];
-  if (q.label) bits.push(q.label);
-  if (q.keywords) bits.push(`"${q.keywords}"`);
-  if (q.sectors && q.sectors.length) bits.push(q.sectors.join(', '));
-  if (q.category) bits.push(q.category);
-  if (q.job_type) bits.push(q.job_type);
-  if (q.region) bits.push(q.region);
+  if (text(q.label)) bits.push(text(q.label));
+  if (text(q.keywords)) bits.push(`"${text(q.keywords)}"`);
+  const sectors = (Array.isArray(q.sectors) ? q.sectors : [q.sectors]).map(text).filter(Boolean);
+  if (sectors.length) bits.push(shortList(sectors));
+  const roles = rolesOf(q.category);
+  if (roles.length) bits.push(roles.length > 5 ? shortList(roles.map((r) => r.name)) : text(q.category) || roles.map((r) => r.name).join(', '));
+  if (listOf(q.job_type).length) bits.push(shortList(listOf(q.job_type)));
+  if (listOf(q.region).length) bits.push(shortList(listOf(q.region)));
   return bits.length ? bits.join(' / ') : 'All new jobs';
 }
 
@@ -454,7 +598,8 @@ async function digests(ctx, secret, stats) {
       jobsBySite[s.site] ||= await liveJobs(db, s.site, floorWeekly, now);
       const since = [s.last_digest_at || s.consent_at || floor, floor].sort().pop();
       const query = parseQuery(s.query_json);
-      const jobs = jobsBySite[s.site].filter((j) => j.posted > since && jobMatches(j, query)).slice(0, 20);
+      const matches = queryMatcher(query);
+      const jobs = jobsBySite[s.site].filter((j) => j.posted > since && matches(j)).slice(0, 20);
       const t = nowIso(now);
       const advance = () => db.prepare(`INSERT INTO alert_meta (sub_id, last_digest_at, created_at, updated_at) VALUES (?1, ?2, ?2, ?2)
         ON CONFLICT (sub_id) DO UPDATE SET last_digest_at = excluded.last_digest_at, updated_at = excluded.updated_at`).bind(s.id, t).run();
