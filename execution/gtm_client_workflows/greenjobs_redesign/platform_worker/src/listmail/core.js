@@ -14,6 +14,9 @@
 //     before it is sent or recorded dry_run; a suppressed recipient = ledger 'skipped' (reason 'suppressed'), never sent
 //   provider failure: retried once in the same call, then logged ('list.mail_failed' audit row, ledger 'failed');
 //   a later run retries while attempts < 4. Provider Idempotency-Key = ledger key, so a retry cannot double-send.
+//   confirmation mails (REQUESTED: a person's own sign-up) are under LIST_MAIL_DAILY_CAP and suppression but not under
+//     the ramp. One stopped by the daily cap is kept as ledger 'failed', reason 'held', 0 attempts; the cron sends it on
+//     the first run with budget (heldConfirms + sendHeld, called by alerts.js and newsletter.js)
 
 import { headerSafe, isLive, resendTransport } from '../mail.js';
 import { rampCap } from '../mail_events.js';
@@ -24,6 +27,9 @@ import { blockedFor } from './suppression.js';
 export const DAY_MS = 86400000;
 export const CONFIRM_TTL_DAYS = 30;
 export const MAX_ATTEMPTS = 4;
+/** Mails a person asked for a moment ago (double opt-in confirmations): never held by a ramp pause. */
+const REQUESTED = new Set(['confirm', 'nl_confirm']);
+const HELD_DAYS = 7; // a confirmation held longer than this is no longer sent
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -195,7 +201,7 @@ export const DONE_SQL = (alias, live) =>
 // held 'dry_run' row (written while the environment cannot send, e.g. between the switch and the sending key) never
 // consumes the day's budget: it is re-sent once live and then counts once, as a live send. In this run, only live
 // claims (run.live) count; a dry run is bounded by LIST_MAIL_RUN_CAP alone.
-async function underCaps(env, db, now, live, run) {
+async function underCaps(env, db, now, live, run, kind) {
   const day = todayUtc(now);
   const listCap = intVar(env, 'LIST_MAIL_DAILY_CAP', 100);
   if (!live) return null;
@@ -203,9 +209,10 @@ async function underCaps(env, db, now, live, run) {
     const n = await db.prepare("SELECT COUNT(*) AS n FROM list_mail_ledger WHERE day = ?1 AND status IN ('sent','sending')").bind(day).first();
     run.base = { day, sent: n?.n || 0, ramp: null, used: run.live || 0 };
   }
-  if (!run.base.ramp) run.base.ramp = await rampCap(env, db, now);
   const extra = (run.live || 0) - run.base.used;
   if (run.base.sent + extra >= listCap) return 'daily_cap';
+  if (REQUESTED.has(kind)) return null; // a person's own request: not bulk mail, so not under the ramp
+  if (!run.base.ramp) run.base.ramp = await rampCap(env, db, now);
   if (run.base.sent + extra >= run.base.ramp.cap) return 'daily_cap'; // a ramp pause is audited once per day in rampCap
   return null;
 }
@@ -224,9 +231,10 @@ export async function sendListMail(ctx, { channel, kind, key, period, site, buil
     return { status: 'run_cap' };
   }
   const live = channelLive(env, channel);
-  const capHit = await underCaps(env, db, now, live, run);
+  const capHit = await underCaps(env, db, now, live, run, kind);
   if (capHit) {
     run.capped = true;
+    if (REQUESTED.has(kind)) await ledgerMark(db, { kind, key, period, site }, 'failed', now, 'held');
     return { status: capHit };
   }
   const t = nowIso(now);
@@ -295,6 +303,32 @@ export async function sendListMail(ctx, { channel, kind, key, period, site, buil
   await setStatus('sent', tries + 1);
   await db.prepare(AUDIT).bind(t, 'system', 'mail.send', `list.${kind}`, key, `mail:${idem}`, JSON.stringify({ provider: 'resend', units: 1 })).run();
   return { status: 'sent', payload };
+}
+
+/** SQL: the held confirmations of one kind to send now, joined to their still-pending subscription row (`s`, from
+ *  `table`). A row is passed over once the person has a later confirmation row: that mail's link must stay valid. */
+export async function heldConfirms(db, kind, table, columns, now) {
+  return (await db.prepare(`SELECT l.key AS id, l.period, l.site, ${columns} FROM list_mail_ledger l JOIN ${table} s ON s.id = l.key
+    WHERE l.kind = ?1 AND l.status = 'failed' AND l.reason = 'held' AND l.attempts < ${MAX_ATTEMPTS} AND l.created_at >= ?2 AND s.status = 'pending'
+      AND NOT EXISTS (SELECT 1 FROM list_mail_ledger n WHERE n.kind = l.kind AND n.key = l.key AND n.period > l.period)
+    ORDER BY l.created_at, l.key LIMIT 100`).bind(kind, nowIso(new Date(now.getTime() - HELD_DAYS * DAY_MS))).all()).results;
+}
+
+/** Send held confirmations under their original ledger key (the claim makes a double send impossible). `mail(row)` gives
+ *  sendListMail's arguments. A refusal by the provider stays held until the attempt limit; a timeout does not (the mail
+ *  may have gone, and a retry would rotate its link). Returns counts by status. */
+export async function sendHeld(ctx, kind, rows, mail) {
+  const out = {};
+  for (const row of rows) {
+    const r = await sendListMail(ctx, mail(row));
+    out[r.status] = (out[r.status] || 0) + 1;
+    if (r.status === 'run_cap' || r.status === 'daily_cap') break;
+    if (r.reason === 'provider') {
+      await ctx.db.prepare(`UPDATE list_mail_ledger SET reason = 'held' WHERE kind = ?1 AND key = ?2 AND period = ?3 AND status = 'failed' AND attempts < ${MAX_ATTEMPTS}`)
+        .bind(kind, row.id, row.period).run();
+    }
+  }
+  return out;
 }
 
 // ---------- tiny HTML pages for confirm / unsubscribe ----------

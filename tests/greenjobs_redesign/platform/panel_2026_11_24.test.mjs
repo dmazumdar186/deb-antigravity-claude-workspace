@@ -173,9 +173,9 @@ test('fix 11: list ramp: day-1 start, doubles after a clean day, pauses after a 
   const env = { LIST_MAIL_RAMP_START: '3' };
   const day2 = new Date(w.clock.now.getTime() + 86400000);
   assert.deepEqual(await rampCap(env, w.env.DB, day2), { cap: 6 }, 'clean day: double yesterday\'s 3');
-  // a hard bounce on 1 of 3 sends yesterday (33% >= 2%): paused, audited once
+  // 5 hard bounces yesterday (under 50 sends the ramp counts bounces, 28 Dec; it was 1 of 3 = 33 %): paused, audited once
   const y = new Date(w.clock.now).toISOString().slice(0, 10);
-  w.db.sqlite.prepare("INSERT INTO mail_events (event_id, stream, kind, email_hash, day, created_at) VALUES ('e1', 'list', 'hard_bounce', 'h', ?1, 't')").run(y);
+  for (let i = 1; i <= 5; i++) w.db.sqlite.prepare("INSERT INTO mail_events (event_id, stream, kind, email_hash, day, created_at) VALUES (?2, 'list', 'hard_bounce', 'h', ?1, 't')").run(y, `e${i}`);
   assert.deepEqual(await rampCap(env, w.env.DB, day2), { cap: 0, paused: true });
   await rampCap(env, w.env.DB, day2);
   assert.equal(w.db.q("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'list.ramp_paused'")[0].n, 1);
