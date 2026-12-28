@@ -110,7 +110,7 @@ for (const site of ['ie', 'uk']) {
     assert.match(m.text, new RegExp(`https://(www\\.)?${reEsc(HOSTS[site])}/${site}/account/\\n`));
     assert.equal(m.text.replace(/https:\/\/\S+/, 'LINK'), ['Welcome to GreenJobs', '', `Your email address is confirmed and your candidate account on ${b.name} is ready.`, '',
       'In your account you can add your CV and see the jobs you have applied for:', 'LINK', '',
-      'To sign in, enter this email address on that page. We email you a sign-in link.', '',
+      'To sign in, enter this email address on that page and press "Email me a sign-in link".', '',
       `Questions, or you did not create this account? Write to ${b.staff}.`].join('\n'));
     assert.ok(!JSON.stringify(m).includes('Nora'));
     // the same link again, then a new registration of the same address: no second welcome

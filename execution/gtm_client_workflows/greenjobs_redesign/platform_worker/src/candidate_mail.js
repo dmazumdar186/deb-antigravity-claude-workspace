@@ -57,7 +57,7 @@ export function welcomeEmail(env, { to, site }) {
   const url = `${originOf(env, site)}/${site}/account/`;
   const intro = `Your email address is confirmed and your candidate account on ${boardName(site)} is ready.`;
   const use = 'In your account you can add your CV and see the jobs you have applied for:';
-  const how = 'To sign in, enter this email address on that page. We email you a sign-in link.';
+  const how = 'To sign in, enter this email address on that page and press "Email me a sign-in link".';
   const last = `Questions, or you did not create this account? Write to ${staffAddress(site)}.`;
   return payload(env, site, to, 'Your GreenJobs account is ready',
     ['Welcome to GreenJobs', '', intro, '', use, url, '', how, '', last],
