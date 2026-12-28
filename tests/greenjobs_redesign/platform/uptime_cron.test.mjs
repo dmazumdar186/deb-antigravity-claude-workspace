@@ -202,3 +202,62 @@ test('G79: when the uptime.slow row cannot be read or written, the first failed 
     assert.equal(ctx.sent.length, 1);
   }
 });
+
+// H32: the check must go through this Worker's own handler, because fetch() of the own zone skips the Worker.
+async function ownBoards({ originStatus = 200, breakJobs = false, targets }) {
+  const { createHandler } = await workerModule('index.js');
+  const sent = [];
+  const origin = [];
+  let now = TICK;
+  const env = baseEnv({ DB: new FakeD1(), UPTIME_ENABLED: '1', UPTIME_TARGETS: targets, ...LIVE });
+  if (breakJobs) {
+    const prepare = env.DB.prepare.bind(env.DB);
+    env.DB.prepare = (sql) => {
+      if (/\bFROM jobs\b/i.test(sql) && !/applications/i.test(sql)) throw new Error('D1_ERROR: boards broken');
+      return prepare(sql);
+    };
+  }
+  const handler = createHandler({
+    now: () => now,
+    mailTransport: async (p) => (sent.push(p), { ok: true, status: 200 }),
+    originFetch: async (r) => (origin.push(r.url), new Response('<html><body>static</body></html>', { status: originStatus, headers: { 'Content-Type': 'text/html' } })),
+  });
+  const real = globalThis.fetch;
+  const outside = [];
+  globalThis.fetch = async (u) => (outside.push(String(u)), new Response('', { status: 200 }));
+  const run = async (when) => {
+    now = when;
+    return (await handler.scheduled({}, env, { waitUntil() {} })).uptime;
+  };
+  try {
+    return { first: await run(TICK), second: await run(new Date(TICK.getTime() + 600000)), sent, origin, outside, env };
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+const BOARDS = 'https://www.greenjobs.ie/ie/,https://www.greenjobs.ie/ie/jobs/,https://www.greenjobs.co.uk/uk/,https://www.greenjobs.co.uk/uk/jobs/';
+
+test('H32: healthy boards are up, answered by this Worker itself and never by a plain fetch', async () => {
+  const r = await ownBoards({ targets: BOARDS });
+  assert.deepEqual(r.first, { checked: 4, down: [], alerted: 0 });
+  assert.deepEqual(r.outside, []);
+  assert.ok(r.origin.length >= 2, 'the two home pages still reach the static site');
+  assert.equal(r.sent.length, 0);
+});
+
+test('H32: the job boards failing in this Worker is down and alerts on the second check, although the static site is fine', async () => {
+  const r = await ownBoards({ targets: BOARDS, breakJobs: true });
+  for (const u of ['https://www.greenjobs.ie/ie/jobs/', 'https://www.greenjobs.co.uk/uk/jobs/']) {
+    assert.ok(r.first.down.includes(u), u);
+    assert.ok(r.second.down.includes(u), u);
+  }
+  assert.equal(r.first.alerted, 0);
+  assert.equal(r.second.alerted, r.second.down.length);
+  assert.equal(r.sent.length, r.second.alerted);
+});
+
+test('H32: the static site failing is down too; a host that is not a board is fetched as before', async () => {
+  const r = await ownBoards({ targets: 'https://www.greenjobs.ie/ie/,https://status.example.com/', originStatus: 503 });
+  assert.deepEqual(r.first.down, ['https://www.greenjobs.ie/ie/']);
+  assert.deepEqual(r.outside, ['https://status.example.com/', 'https://status.example.com/']);
+});
