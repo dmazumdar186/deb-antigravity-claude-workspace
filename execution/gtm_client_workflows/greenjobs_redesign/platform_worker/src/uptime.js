@@ -2,11 +2,16 @@
 // public board pages only). The Worker-side twin of ops/uptime_probe.py's http checks, so monitoring needs no machine
 // of the Processor's. OFF until the Controller's account is configured: UPTIME_ENABLED = "1" and UPTIME_TARGETS (comma
 // list of https URLs) in wrangler.toml [env.production.vars]. A target is up when it answers 2xx/3xx within
-// UPTIME_TIMEOUT_MS. A down target writes one audit_log 'uptime.down' row per target per UTC hour and, on that row
-// only, mails OPS_ALERT_EMAIL through mailer.opsAlert (live mail only, under MAIL_DAILY_CAP), as ops alerts already do.
+// UPTIME_TIMEOUT_MS (default 20 s). Every failed check writes one audit_log 'uptime.slow' row; the second failed check in
+// a row (the row of the check before is there) is an outage: one 'uptime.down' row per target per UTC hour and, on that
+// row only, a mail to OPS_ALERT_EMAIL through mailer.opsAlert (live mail only, under MAIL_DAILY_CAP). So one slow answer
+// mails nobody and a real outage alerts within two checks, 20 minutes (G79). When the 'uptime.slow' row cannot be read
+// or written the first failed check alerts: a doubt is never silent.
 // D1 backups need no schedule here: D1 Time Travel keeps 30 days of point-in-time restore automatically.
 
-const DEFAULT_TIMEOUT_MS = 10000;
+import { nowIso } from './util.js';
+
+const DEFAULT_TIMEOUT_MS = 20000;
 const MAX_TARGETS = 30;
 
 export function uptimeTargets(env) {
@@ -26,7 +31,22 @@ async function check(url, fetchImpl, timeoutMs) {
   }
 }
 
-/** Returns {skipped:true} when off, else {checked, down:[url...], alerted}. Never throws. */
+/** Log this failed check; true when the check before it failed too, or when that cannot be told. */
+async function failedTwice(db, d, now, every) {
+  const tick = new Date(Math.floor(now.getTime() / 60000) * 60000); // the cron fired twice in a minute = one check
+  try {
+    const prev = await db.prepare("SELECT 1 AS x FROM audit_log WHERE action = ?1 AND entity = 'uptime' AND entity_id = ?2 AND at >= ?3 AND at < ?4 LIMIT 1")
+      .bind('uptime.slow', d.url, nowIso(new Date(tick.getTime() - every * 60000)), nowIso(tick)).first();
+    await db.prepare('INSERT OR IGNORE INTO audit_log (at, actor, action, entity, entity_id, request_id, detail_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
+      .bind(nowIso(now), 'system', 'uptime.slow', 'uptime', d.url, `uptime.slow:${d.url}@${nowIso(tick)}`, JSON.stringify({ status: d.status, error: d.error || null })).run();
+    return !!prev;
+  } catch {
+    console.error('uptime: audit_failed', d.url);
+    return true;
+  }
+}
+
+/** Returns {skipped:true} when off, else {checked, down:[url...], alerted} (down = failed this check). Never throws. */
 export async function runUptime(env, { fetchImpl = (...a) => fetch(...a), mailer, now }) {
   if (env.UPTIME_ENABLED !== '1') return { skipped: true };
   const every = Number(env.UPTIME_EVERY_MIN) > 0 ? Number(env.UPTIME_EVERY_MIN) : 10; // production cron ticks every minute
@@ -40,7 +60,7 @@ export async function runUptime(env, { fetchImpl = (...a) => fetch(...a), mailer
   let alerted = 0;
   for (const d of down) {
     console.error('uptime: down', d.url, d.status || d.error);
-    if (mailer && env.DB) {
+    if (mailer && env.DB && (await failedTwice(env.DB, d, now, every))) {
       const ok = await mailer.opsAlert(env, env.DB, {
         action: 'uptime.down',
         entity: 'uptime',
@@ -48,7 +68,7 @@ export async function runUptime(env, { fetchImpl = (...a) => fetch(...a), mailer
         detail: { status: d.status, error: d.error || null },
         email: {
           subject: `GreenJobs: ${new URL(d.url).host} is down (${d.status || d.error})`,
-          text: [`URL: ${d.url}`, `Answer: ${d.status || d.error}`, `Checked: ${now.toISOString()}`, `The Worker cron checks every ${every} minutes; one alert per URL per hour.`].join('\n'),
+          text: [`URL: ${d.url}`, `Answer: ${d.status || d.error}`, `Checked: ${now.toISOString()}`, `Sent after two failed checks in a row (one every ${every} minutes, ${timeoutMs / 1000} s limit each), or after one when the check log is unreadable; one alert per URL per hour.`].join('\n'),
         },
       }, now);
       if (ok) alerted++;

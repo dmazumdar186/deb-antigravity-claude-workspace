@@ -623,7 +623,9 @@ script cannot break them by accident.
   line every `--progress-every` files (default 500) and a final done/skipped/failed/bytes summary. Re-filing uk/ CVs
   as ie/ by export evidence: `cv_inbox_reprefix.py` (see `cv_inbox_site_classify.md`).
 - Monitoring (2026-11-24): the Worker's own cron runs `src/uptime.js`. Every `UPTIME_EVERY_MIN` (10) minutes it
-  sends a GET to each `UPTIME_TARGETS` https URL. A down URL writes one audit_log `uptime.down` row per URL per hour,
+  sends a GET to each `UPTIME_TARGETS` https URL (20 s limit, `UPTIME_TIMEOUT_MS`). Every failed check writes an
+  audit_log `uptime.slow` row and mails nobody; the second failed check in a row (or a failed read/write of that row)
+  is an outage (G79, 2026-12-28: alert within 20 minutes). It writes one `uptime.down` row per URL per hour,
   and on that row only it mails `OPS_ALERT_EMAIL` through `mailer.opsAlert` (live mail only, under
   MAIL_DAILY_CAP). It is OFF in every wrangler environment (`UPTIME_ENABLED = "0"`, `UPTIME_TARGETS = ""`) until
   the Controller's account, routes and alert inbox are configured. To turn it on, set both in

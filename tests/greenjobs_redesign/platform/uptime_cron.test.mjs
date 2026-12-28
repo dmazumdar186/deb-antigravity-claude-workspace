@@ -1,5 +1,6 @@
-// Worker cron uptime check (src/uptime.js): off until the Controller's account is configured, one audit row and one
-// ops alert per down URL per hour (live mail only), never a call when disabled, and wired into scheduled().
+// Worker cron uptime check (src/uptime.js): off until the Controller's account is configured, one 'uptime.slow' row per
+// failed check, one 'uptime.down' row and one ops alert per URL per hour once two checks in a row failed (G79, live mail
+// only), never a call when disabled, and wired into scheduled().
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -8,6 +9,8 @@ import { FakeD1, REPO, baseEnv, makeWorld, workerModule } from './helpers.mjs';
 
 const TOML = readFileSync(resolve(REPO, 'execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler.toml'), 'utf8');
 const TICK = new Date('2026-12-03T09:10:00Z'); // minute 10: an uptime tick
+const at = (hhmm) => new Date(`2026-12-03T${hhmm}:00Z`);
+const count = (env, action) => env.DB.sqlite.prepare('SELECT COUNT(*) AS n FROM audit_log WHERE action = ?1').get(action).n;
 const LIVE = { DRY_RUN: '0', LIVE_CONFIRM: 'send-applications', RESEND_API_KEY: 'k', OPS_ALERT_EMAIL: 'ops@greenjobs.ie' };
 
 function fakeFetch(statusByHost) {
@@ -53,20 +56,23 @@ test('disabled: no fetch, no row, no mail', async () => {
   assert.equal(sent.length, 0);
 });
 
-test('down URL: one audit row + one ops alert per URL per hour; up URL: nothing', async () => {
+test('down URL: one audit row + one ops alert per URL per hour from the second failed check; up URL: nothing', async () => {
   const { runUptime, mailer, env, sent } = await setup({
     ...LIVE,
     UPTIME_ENABLED: '1',
     UPTIME_TARGETS: 'https://www.greenjobs.ie/,https://www.greenjobs.co.uk/,http://insecure.example/,not a url',
   });
   const f = fakeFetch({ 'www.greenjobs.ie': 503, 'www.greenjobs.co.uk': 301 });
-  const r = await runUptime(env, { fetchImpl: f, mailer, now: TICK });
+  const first = await runUptime(env, { fetchImpl: f, mailer, now: TICK });
   assert.deepEqual(f.calls, ['https://www.greenjobs.ie/', 'https://www.greenjobs.co.uk/'], 'https targets only');
+  assert.deepEqual(first, { checked: 2, down: ['https://www.greenjobs.ie/'], alerted: 0 }, 'one failed check: logged only');
+  assert.equal(sent.length, 0);
+  const r = await runUptime(env, { fetchImpl: f, mailer, now: at('09:20') });
   assert.deepEqual(r, { checked: 2, down: ['https://www.greenjobs.ie/'], alerted: 1 });
   assert.equal(sent.length, 1);
   assert.deepEqual(sent[0].to, ['ops@greenjobs.ie']);
   assert.match(sent[0].subject, /www\.greenjobs\.ie is down \(503\)/);
-  const again = await runUptime(env, { fetchImpl: f, mailer, now: new Date('2026-12-03T09:20:00Z') });
+  const again = await runUptime(env, { fetchImpl: f, mailer, now: at('09:30') });
   assert.equal(again.alerted, 0, 'same hour: no second mail');
   const rows = env.DB.sqlite.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'uptime.down'").get();
   assert.equal(rows.n, 1);
@@ -93,7 +99,9 @@ test('DRY_RUN=1 with monitoring on: the ops alert reaches OPS_ALERT_EMAIL, membe
     DRY_RUN: '1', LIVE_CONFIRM: '', RESEND_API_KEY: 'k', MAIL_PROVIDER: 'resend',
     UPTIME_ENABLED: '1', UPTIME_TARGETS: 'https://wrong-target.greenjobs.ie/', OPS_ALERT_EMAIL: 'ops@greenjobs.ie',
   });
-  const r = await runUptime(env, { fetchImpl: fakeFetch({ 'wrong-target.greenjobs.ie': 'throw' }), mailer, now: TICK });
+  const f = fakeFetch({ 'wrong-target.greenjobs.ie': 'throw' });
+  await runUptime(env, { fetchImpl: f, mailer, now: TICK });
+  const r = await runUptime(env, { fetchImpl: f, mailer, now: at('09:20') });
   assert.equal(r.alerted, 1);
   assert.deepEqual(sent.map((p) => p.to), [['ops@greenjobs.ie']]);
   const member = await mailer.deliver(env, env.DB, { from: env.MAIL_FROM, to: ['candidate@example.com'], subject: 's', text: 't' }, { idempotencyKey: 'app-1', now: TICK });
@@ -102,4 +110,95 @@ test('DRY_RUN=1 with monitoring on: the ops alert reaches OPS_ALERT_EMAIL, membe
   const { isOpsLive } = await workerModule('mail.js');
   assert.equal(isOpsLive({ ...env, UPTIME_ENABLED: '0' }), false, 'monitoring off: no ops send in dry run');
   assert.equal(isOpsLive({ ...env, OPS_ALERT_EMAIL: '' }), false);
+});
+
+// ---------- G79: 20 s timeout, alert on two failed checks in a row ----------
+
+const ONE = { ...LIVE, UPTIME_ENABLED: '1', UPTIME_TARGETS: 'https://www.greenjobs.ie/' };
+const URL1 = 'https://www.greenjobs.ie/';
+/** Runs one tick per [time, status] pair and returns the alerts of each. */
+async function ticks(ctx, steps) {
+  const out = [];
+  for (const [hhmm, status] of steps) {
+    out.push((await ctx.runUptime(ctx.env, { fetchImpl: fakeFetch({ 'www.greenjobs.ie': status }), mailer: ctx.mailer, now: at(hhmm) })).alerted);
+  }
+  return out;
+}
+
+test('G79: a check waits 20 s by default; UPTIME_TIMEOUT_MS still overrides it', async () => {
+  const ctx = await setup(ONE);
+  const real = AbortSignal.timeout;
+  const seen = [];
+  AbortSignal.timeout = (ms) => (seen.push(ms), real.call(AbortSignal, ms));
+  try {
+    await ticks(ctx, [['09:10', 200]]);
+    ctx.env.UPTIME_TIMEOUT_MS = '5000';
+    await ticks(ctx, [['09:20', 200]]);
+  } finally {
+    AbortSignal.timeout = real;
+  }
+  assert.deepEqual(seen, [20000, 5000]);
+});
+
+test('G79: one slow check is logged as uptime.slow and mails nobody', async () => {
+  const ctx = await setup(ONE);
+  const slow = async () => { throw Object.assign(new Error('x'), { name: 'TimeoutError' }); };
+  const r = await ctx.runUptime(ctx.env, { fetchImpl: slow, mailer: ctx.mailer, now: at('09:10') });
+  assert.deepEqual(r, { checked: 1, down: [URL1], alerted: 0 });
+  const rows = ctx.env.DB.sqlite.prepare("SELECT entity, entity_id, detail_json FROM audit_log WHERE action = 'uptime.slow'").all();
+  assert.equal(rows.length, 1);
+  assert.deepEqual([rows[0].entity, rows[0].entity_id, JSON.parse(rows[0].detail_json)], ['uptime', URL1, { status: 0, error: 'timeout' }]);
+  assert.equal(count(ctx.env, 'uptime.down'), 0);
+  assert.equal(ctx.sent.length, 0);
+});
+
+test('G79: fail, ok, fail never alerts; an outage alerts on its second check, across an hour and a day change', async () => {
+  const a = await setup(ONE);
+  assert.deepEqual(await ticks(a, [['09:10', 503], ['09:20', 200], ['09:30', 503], ['09:40', 200]]), [0, 0, 0, 0]);
+  assert.equal(count(a.env, 'uptime.slow'), 2);
+  const b = await setup(ONE);
+  assert.deepEqual(await ticks(b, [['09:50', 503], ['10:00', 503]]), [0, 1]);
+  const c = await setup(ONE);
+  const f = fakeFetch({ 'www.greenjobs.ie': 503 });
+  await c.runUptime(c.env, { fetchImpl: f, mailer: c.mailer, now: at('23:50') });
+  assert.equal((await c.runUptime(c.env, { fetchImpl: f, mailer: c.mailer, now: new Date('2026-12-04T00:00:41.500Z') })).alerted, 1, 'a late cron start is still the next check');
+});
+
+test('G79: a long outage mails once per hour, and another URL failing does not count as the second failure', async () => {
+  const ctx = await setup(ONE);
+  assert.deepEqual(await ticks(ctx, [['09:10', 503], ['09:20', 503], ['09:30', 503], ['09:50', 503], ['10:00', 503], ['10:10', 503]]), [0, 1, 0, 0, 1, 0]);
+  assert.equal(ctx.sent.length, 2);
+  const two = await setup({ ...ONE, UPTIME_TARGETS: 'https://www.greenjobs.ie/,https://www.greenjobs.co.uk/' });
+  await two.runUptime(two.env, { fetchImpl: fakeFetch({ 'www.greenjobs.ie': 503, 'www.greenjobs.co.uk': 200 }), mailer: two.mailer, now: at('09:10') });
+  const r = await two.runUptime(two.env, { fetchImpl: fakeFetch({ 'www.greenjobs.ie': 200, 'www.greenjobs.co.uk': 503 }), mailer: two.mailer, now: at('09:20') });
+  assert.equal(r.alerted, 0);
+});
+
+test('G79: the cron fired twice in one minute is one failed check, not two', async () => {
+  const ctx = await setup(ONE);
+  const f = fakeFetch({ 'www.greenjobs.ie': 503 });
+  for (const s of ['00', '02', '58']) {
+    const r = await ctx.runUptime(ctx.env, { fetchImpl: f, mailer: ctx.mailer, now: new Date(`2026-12-03T09:10:${s}Z`) });
+    assert.equal(r.alerted, 0, `second ${s}`);
+  }
+  assert.equal(count(ctx.env, 'uptime.slow'), 1);
+});
+
+test('G79: when the uptime.slow row cannot be read or written, the first failed check alerts', async () => {
+  for (const verb of ['SELECT', 'INSERT']) {
+    const ctx = await setup(ONE);
+    const db = ctx.env.DB;
+    ctx.env.DB = {
+      prepare: (sql) => {
+        const st = db.prepare(sql);
+        return { bind: (...args) => {
+          if (args.includes('uptime.slow') && sql.trim().startsWith(verb)) throw new Error('D1 error');
+          return st.bind(...args);
+        } };
+      },
+    };
+    const r = await ctx.runUptime(ctx.env, { fetchImpl: fakeFetch({ 'www.greenjobs.ie': 503 }), mailer: ctx.mailer, now: at('09:10') });
+    assert.equal(r.alerted, 1, `${verb} failed`);
+    assert.equal(ctx.sent.length, 1);
+  }
 });
