@@ -510,7 +510,19 @@ export function createHandler(deps = {}) {
     return err('not_found', 404, cors);
   }
 
-  return {
+  // H32: a Worker's fetch() of its own zone goes straight to the origin (the static site), never through this Worker, so
+  // the uptime check asks this handler itself for the board hosts: a fault in the live boards then counts as down. The
+  // static pages still reach the origin through originFetch, so that layer stays checked too. Other hosts: plain fetch.
+  const uptimeFetch = (env, ctx) => async (target, init) => {
+    if (!siteForHost(env, new URL(target).hostname)) return fetch(target, init);
+    const { signal, ...rest } = init;
+    const late = new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+    const res = await Promise.race([worker.fetch(new Request(target, rest), env, ctx), late]);
+    if (res.body) await res.body.cancel();
+    return res;
+  };
+
+  const worker = {
     async fetch(request, env, ctx) {
       try {
         return await withSecurityHeaders(await route(request, env, ctx));
@@ -527,7 +539,7 @@ export function createHandler(deps = {}) {
     // uptime runs first, and each retry row is claimed with a compare-and-set on updated_at plus a lease of
     // RETRY_LEASE_MS, so two overlapping ticks (every-minute cron) never send the same application twice (M-overlap).
     // The retry query is bounded (48 h window, LIMIT 25) and served by applications_delivery (migration 0013, M-scan).
-    async scheduled(event, env) {
+    async scheduled(event, env, ctx) {
       const now = clock();
       const out = {};
       const errors = [];
@@ -540,7 +552,7 @@ export function createHandler(deps = {}) {
         }
       };
       // Uptime (uptime.js): off (and absent from the result) unless UPTIME_ENABLED = "1".
-      if (env.UPTIME_ENABLED === '1') await stage('uptime', async () => { out.uptime = await runUptime(env, { fetchImpl: deps.uptimeFetch, mailer, now }); });
+      if (env.UPTIME_ENABLED === '1') await stage('uptime', async () => { out.uptime = await runUptime(env, { fetchImpl: deps.uptimeFetch || uptimeFetch(env, ctx), mailer, now }); });
       await stage('retries', async () => {
         const since = nowIso(new Date(now.getTime() - 48 * 3600 * 1000));
         const settled = nowIso(new Date(now.getTime() - 2 * 60 * 1000));
@@ -595,6 +607,7 @@ export function createHandler(deps = {}) {
       return out;
     },
   };
+  return worker;
 }
 
 // The shared rate-limit counter class (wrangler.toml durable_objects binding RATE_COUNTER, QA 2026-11-22 Q-RL).
