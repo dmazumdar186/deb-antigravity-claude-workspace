@@ -1,0 +1,115 @@
+{
+ "exit": 0,
+ "checks": [
+  {
+   "name": "cf_token",
+   "status": "OK",
+   "detail": "active, no expiry"
+  },
+  {
+   "name": "cf_access",
+   "status": "OK",
+   "detail": "token reads Access (2 app(s))"
+  },
+  {
+   "name": "domain greenjobs.co.uk",
+   "status": "OK",
+   "detail": "expires 2027-12-02 (339 d left)"
+  },
+  {
+   "name": "domain conservationjobsuk.com",
+   "status": "OK",
+   "detail": "expires 2027-06-17 (171 d left)"
+  },
+  {
+   "name": "domain ecologyjobsuk.com",
+   "status": "OK",
+   "detail": "expires 2027-11-12 (319 d left)"
+  },
+  {
+   "name": "domain environmentaljobsuk.com",
+   "status": "OK",
+   "detail": "expires 2027-01-31 (34 d left)"
+  },
+  {
+   "name": "domain renewableenergyjobsuk.com",
+   "status": "OK",
+   "detail": "expires 2027-01-31 (34 d left)"
+  },
+  {
+   "name": "domain windjobsuk.com",
+   "status": "OK",
+   "detail": "expires 2027-01-31 (34 d left)"
+  },
+  {
+   "name": "domain solarjobsuk.com",
+   "status": "OK",
+   "detail": "expires 2027-01-31 (34 d left)"
+  },
+  {
+   "name": "domain wastejobsuk.com",
+   "status": "OK",
+   "detail": "expires 2027-08-02 (217 d left)"
+  },
+  {
+   "name": "domain waterjobsuk.com",
+   "status": "UNKNOWN",
+   "detail": "RDAP HTTP 429, no expiration event"
+  },
+  {
+   "name": "domain greenjobs.ie",
+   "status": "UNKNOWN",
+   "detail": "no public .ie RDAP and whois port 43 blocked here: check at Hosting Ireland (or pass --ie-expiry YYYY-MM-DD)"
+  },
+  {
+   "name": "tls www.greenjobs.ie",
+   "status": "OK",
+   "detail": "notAfter 2027-03-03 10:12Z (65.0 d left), Google Trust Services WE1"
+  },
+  {
+   "name": "tls greenjobs.ie",
+   "status": "OK",
+   "detail": "notAfter 2027-03-03 10:12Z (65.0 d left), Google Trust Services WE1"
+  },
+  {
+   "name": "tls www.greenjobs.co.uk",
+   "status": "OK",
+   "detail": "notAfter 2027-03-03 10:12Z (65.0 d left), Google Trust Services WE1"
+  },
+  {
+   "name": "tls greenjobs.co.uk",
+   "status": "OK",
+   "detail": "notAfter 2027-03-03 10:12Z (65.0 d left), Google Trust Services WE1"
+  },
+  {
+   "name": "resend send.greenjobs.ie",
+   "status": "OK",
+   "detail": "status verified"
+  },
+  {
+   "name": "resend send.greenjobs.co.uk",
+   "status": "OK",
+   "detail": "status verified"
+  },
+  {
+   "name": "ci greenjobs-ci",
+   "status": "OK",
+   "detail": "run 52274450740 2026-12-28T10:19 success"
+  },
+  {
+   "name": "backup d1",
+   "status": "UNKNOWN",
+   "detail": "greenjobs-backups/d1/: HTTP 403 AccessDenied"
+  },
+  {
+   "name": "monitor state",
+   "status": "UNKNOWN",
+   "detail": "greenjobs-backups/monitor/state.json: HTTP 403 AccessDenied"
+  },
+  {
+   "name": "workers plan",
+   "status": "UNKNOWN",
+   "detail": "subscriptions HTTP 403 (not readable with this token): verify in dashboard"
+  }
+ ]
+}

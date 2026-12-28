@@ -1,7 +1,7 @@
 {
  "system": "greenjobs",
- "updated": "2026-11-30",
- "note": "status: ready | not_drilled | missing | pending_spend | built_not_live. Only 'ready' counts.",
+ "updated": "2026-12-28",
+ "note": "status: ready | not_drilled | missing | pending_spend | built_not_live | shared_domain. Only 'ready' counts. shared_domain = works, but stops together with the primary or another layer of the same function. Open layers: docs/continuity/greenjobs_layer_plan.md",
  "functions": {
   "data_store": {
    "primary": {
@@ -13,18 +13,18 @@
    },
    "backups": [
     {
-     "how": "Daily D1 export to R2 greenjobs-backups (ops/d1_backup.py, cloud scheduled task 02:23 UTC)",
+     "how": "Daily D1 export to R2 greenjobs-backups (ops/d1_backup.py, GitHub Actions greenjobs_backup.yml)",
      "failure_domain": "cloudflare-r2",
      "status": "ready",
-     "last_drill": "2026-11-28",
-     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/backup_restore_live_2026-11-28.json"
+     "last_drill": "2026-12-14",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/d1_restore_drill_2026-12-14.json (the R2 export restored and compared); latest scheduled run read: Actions run 52271134099, 28 Dec, backup ok d1/2026-12-28.sql.gz"
     },
     {
-     "how": "Second copy of the daily export outside Cloudflare (e.g. AWS S3, keys present in env)",
+     "how": "Second copy of the daily export outside Cloudflare on AWS S3 (built into ops/d1_backup.py; skipped until the approval is recorded)",
      "failure_domain": "aws-s3",
-     "status": "missing",
+     "status": "built_not_live",
      "last_drill": null,
-     "evidence": null,
+     "evidence": "ops/test_d1_offsite.py; Actions run 52271134099, 28 Dec: offsite skipped (dpa: Controller approval for the AWS sub-processor not recorded)",
      "approval": "Keith 'AWS Yes' (email 2 Dec 16:55 UTC, the DPA written instruction); build deferred until after the 3 Dec switch (operator 2 Dec). Still counted missing."
     }
    ],
@@ -42,22 +42,29 @@
      "status": "ready",
      "last_drill": "2026-11-30",
      "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/import_rehearsal_2026-11-30.json"
+    },
+    {
+     "how": "D1 Time Travel: rewind the same database to a bookmark of the last 30 days (bad data or a bad migration, not a loss of D1)",
+     "failure_domain": "cloudflare-d1",
+     "status": "shared_domain",
+     "last_drill": null,
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/handover/RUNBOOK.md section 6 (steps); bookmarks recorded by production deploys, no restore ever drilled; same provider and database as the primary"
     }
    ],
    "fallbacks": [
     {
-     "how": "Read-only boards from the last export (static build, no apply)",
+     "how": "Read-only boards built from the last export (ops/mirror_deploy.py --sqlite, dry run writes the tree)",
      "failure_domain": "static-build",
-     "status": "missing",
+     "status": "not_drilled",
      "last_drill": null,
-     "evidence": null
+     "evidence": "tests/greenjobs_redesign/ops/test_continuity_layers.py (offline, synthetic export); never run on a real export"
     },
     {
-     "how": "Read-only boards on a second host",
+     "how": "The same read-only boards served by a second host (Vercel project greenjobs-mirror, ops/mirror_deploy.py --sqlite --live)",
      "failure_domain": "second-host",
-     "status": "missing",
+     "status": "not_drilled",
      "last_drill": null,
-     "evidence": null
+     "evidence": "tests/greenjobs_redesign/ops/test_continuity_layers.py (offline); not deployed from an export yet"
     }
    ]
   },
@@ -65,9 +72,9 @@
    "primary": {
     "how": "Worker greenjobs-platform + Pages greenjobs-ie/uk",
     "failure_domain": "cloudflare-workers",
-    "status": "built_not_live",
+    "status": "ready",
     "last_drill": null,
-    "evidence": null
+    "evidence": "deliverables/greenjobs_migration_2026-11-06/evidence/promote_2026-12-06/RESULTS.md (production since 3 Dec)"
    },
    "backups": [
     {
@@ -78,11 +85,11 @@
      "evidence": "deploy/rollback.sh"
     },
     {
-     "how": "Static read-only mirror on Vercel: greenjobs-mirror.vercel.app (ops/mirror_deploy.py --live; noindex, banner)",
+     "how": "Static read-only mirror on Vercel: greenjobs-mirror.vercel.app (ops/mirror_deploy.py --sqlite --live; noindex, banner, apply by email)",
      "failure_domain": "vercel",
-     "status": "ready",
+     "status": "not_drilled",
      "last_drill": "2026-11-30",
-     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/vercel_mirror_live_2026-11-30.json"
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/vercel_mirror_live_2026-11-30.json is the 30 Nov deployment, from the September snapshot. From 4 Dec (rule A) the script could not build at all; fixed 28 Dec to read a D1 export, tests/greenjobs_redesign/ops/test_continuity_layers.py. Needs one live redeploy"
     }
    ],
    "workarounds": [
@@ -90,8 +97,8 @@
      "how": "Redeploy the last good release (release.py rollback)",
      "failure_domain": "release-ledger",
      "status": "ready",
-     "last_drill": "2026-11-23",
-     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/rollback_do_drill_2026-11-23.json"
+     "last_drill": "2026-12-06",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/evidence/promote_2026-12-06/RESULTS.md (real production rollback, 16:26Z: Worker and both Pages boards back on the previous version, sign-in PASS after)"
     },
     {
      "how": "Rebuild from git on any machine (build_site.py + deploy_cloudflare.sh)",
@@ -103,11 +110,11 @@
    ],
    "fallbacks": [
     {
-     "how": "Maintenance page with contact address on the second host",
+     "how": "Maintenance page with the contact addresses on a host outside Cloudflare and Vercel (ops/maintenance_page.py writes it)",
      "failure_domain": "second-host",
-     "status": "missing",
+     "status": "built_not_live",
      "last_drill": null,
-     "evidence": null
+     "evidence": "tests/greenjobs_redesign/ops/test_continuity_layers.py; no host chosen, see docs/continuity/greenjobs_layer_plan.md"
     },
     {
      "how": "DNS repoint to the static mirror",
@@ -122,24 +129,24 @@
    "primary": {
     "how": "Worker apply route -> Resend (send.greenjobs.*)",
     "failure_domain": "resend",
-    "status": "built_not_live",
+    "status": "ready",
     "last_drill": null,
-    "evidence": null
+    "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence_live_apply_cv_2026-12-09.md (production, 9 Dec: stored, delivery sent, employer mail received)"
    },
    "backups": [
     {
-     "how": "Every application stored in D1 before sending; cron retries failed deliveries every 10 min",
+     "how": "Every application stored in D1 before sending; cron retries failed deliveries every minute",
      "failure_domain": "cloudflare-d1",
      "status": "not_drilled",
      "last_drill": null,
-     "evidence": "platform_worker/src/index.js scheduled() retry + wrangler.toml production crons; tests/greenjobs_redesign/platform/worker.test.mjs 'scheduled retry'"
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence_live_apply_cv_2026-12-09.md (storing proven live); the retry itself only in tests/greenjobs_redesign/platform/worker.test.mjs 'scheduled retry'"
     },
     {
      "how": "Daily D1 export holds the application rows (R2)",
      "failure_domain": "cloudflare-r2",
      "status": "ready",
-     "last_drill": "2026-11-28",
-     "evidence": "whole-D1 export (35 tables) to R2 + restore drill: deliverables/greenjobs_migration_2026-11-06/qa/evidence/backup_restore_live_2026-11-28.json (0 prod rows); export/restore round-trip with 278,302 applications, counts match: qa/evidence/import_rehearsal_remote_2026-11-28.json"
+     "last_drill": "2026-12-14",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/d1_restore_drill_2026-12-14.json (whole database, every table's row count equal)"
     }
    ],
    "workarounds": [
@@ -153,18 +160,18 @@
     {
      "how": "Staff console lists applications for manual forwarding",
      "failure_domain": "staff-console",
-     "status": "built_not_live",
+     "status": "not_drilled",
      "last_drill": null,
-     "evidence": "platform_worker/src/routes/applications.js (staff see every job's applicants); behind Access, not live"
+     "evidence": "platform_worker/src/routes/applications.js; console live since 3 Dec, no record of an undelivered application forwarded by hand from it"
     }
    ],
    "fallbacks": [
     {
-     "how": "Apply by email link to the job's or company-profile address (mailto)",
+     "how": "Apply by email link (mailto, job title in the subject) on the read-only mirror's job pages, to the board's inbox",
      "failure_domain": "candidate-mail-client",
-     "status": "missing",
+     "status": "built_not_live",
      "last_drill": null,
-     "evidence": null
+     "evidence": "tests/greenjobs_redesign/ops/test_continuity_layers.py test_mirror_job_page_applies_by_email; live with the next mirror deployment"
     },
     {
      "how": "Site inbox rashieda@greenjobs.ie as last-resort route",
@@ -179,24 +186,24 @@
    "primary": {
     "how": "Emailed one-time link (Resend)",
     "failure_domain": "resend",
-    "status": "built_not_live",
+    "status": "ready",
     "last_drill": null,
-    "evidence": null
+    "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence_live_apply_cv_2026-12-09.md (round 2, 9 Dec: sign-in by emailed link on production)"
    },
    "backups": [
     {
      "how": "Accounts table in D1 + daily R2 export",
      "failure_domain": "cloudflare-r2",
      "status": "ready",
-     "last_drill": "2026-11-28",
-     "evidence": "whole-D1 export (35 tables) to R2 + restore drill: deliverables/greenjobs_migration_2026-11-06/qa/evidence/backup_restore_live_2026-11-28.json (0 prod rows); export/restore round-trip with 171,468 accounts, counts match: qa/evidence/import_rehearsal_remote_2026-11-28.json"
+     "last_drill": "2026-12-14",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/d1_restore_drill_2026-12-14.json (whole database, every table's row count equal)"
     },
     {
      "how": "Off-Cloudflare export copy",
      "failure_domain": "aws-s3",
-     "status": "missing",
+     "status": "built_not_live",
      "last_drill": null,
-     "evidence": null,
+     "evidence": "same copy as data_store.backups[1]; skipped until the approval is recorded",
      "approval": "Keith 'AWS Yes' (email 2 Dec 16:55 UTC, the DPA written instruction); build deferred until after the 3 Dec switch (operator 2 Dec). Still counted missing."
     }
    ],
@@ -204,9 +211,9 @@
     {
      "how": "Staff recovery console re-attaches a verified email",
      "failure_domain": "staff-console",
-     "status": "built_not_live",
-     "last_drill": null,
-     "evidence": "platform_worker/src/accounts/admin.js POST /api/admin/accounts/recover + tests/greenjobs_redesign/platform/accounts.test.mjs; behind Access, not live"
+     "status": "shared_domain",
+     "last_drill": "2026-12-03",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/switch_2026-12-03/row12_results.md rows 27-28 (production, PASS). Solves a lost mailbox, not a Resend outage: its link is mailed by Resend, the primary's provider"
     },
     {
      "how": "Second mail provider for sign-in links",
@@ -220,16 +227,16 @@
     {
      "how": "Browse and apply without signing in (job pages stay public)",
      "failure_domain": "public-pages",
-     "status": "not_drilled",
-     "last_drill": null,
-     "evidence": null
+     "status": "ready",
+     "last_drill": "2026-12-09",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence_live_apply_cv_2026-12-09.md (production: application without an account, 201, delivered)"
     },
     {
-     "how": "Apply by email link",
+     "how": "Apply by email link on the read-only mirror",
      "failure_domain": "candidate-mail-client",
-     "status": "missing",
+     "status": "built_not_live",
      "last_drill": null,
-     "evidence": null
+     "evidence": "same as applications.fallbacks[0]"
     }
    ]
   },
@@ -237,9 +244,9 @@
    "primary": {
     "how": "Cloudflare Access (Zero Trust, staff OTP) + STAFF_EMAILS",
     "failure_domain": "cloudflare-access",
-    "status": "built_not_live",
+    "status": "ready",
     "last_drill": null,
-    "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/access_setup_live_2026-11-30.json"
+    "evidence": "deliverables/greenjobs_migration_2026-11-06/evidence/staff_signin/prod/RESULTS.md (production, 4 Dec, both sites)"
    },
    "backups": [
     {
@@ -252,25 +259,25 @@
     {
      "how": "Policy list mirrored in wrangler.toml STAFF_EMAILS",
      "failure_domain": "git-config",
-     "status": "built_not_live",
+     "status": "not_drilled",
      "last_drill": null,
-     "evidence": "platform_worker/wrangler.toml [env.production.vars] STAFF_EMAILS (3 staff, commit 17347fe)"
+     "evidence": "platform_worker/wrangler.toml [env.production.vars] STAFF_EMAILS, live since 3 Dec; never used to rebuild the Access policy"
     }
    ],
    "workarounds": [
     {
      "how": "Staff actions via scripts with the API token (operator)",
      "failure_domain": "operator-scripts",
-     "status": "not_drilled",
-     "last_drill": null,
-     "evidence": null
+     "status": "ready",
+     "last_drill": "2026-12-03",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/HANDOFF_2026-12-03_afternoon.md items 7a and 8 (production job titles fixed and a test job closed by script, without the console)"
     },
     {
-     "how": "Second identity provider on Access",
+     "how": "Second sign-in method on Access (emailed code from our own provider next to Cloudflare's one-time PIN)",
      "failure_domain": "second-idp",
-     "status": "missing",
-     "last_drill": null,
-     "evidence": null
+     "status": "shared_domain",
+     "last_drill": "2026-12-09",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/evidence/staff_signin/prod/RESULTS.md (email code, 4 Dec) and deliverables/greenjobs_migration_2026-11-06/qa/evidence_live_apply_cv_2026-12-09.md step 1 (PIN, 9 Dec). Covers one method failing, not an Access outage"
     }
    ],
    "fallbacks": [
@@ -282,68 +289,68 @@
      "evidence": null
     },
     {
-     "how": "Read-only exports for staff",
+     "how": "Read-only CSV lists for staff from the last export: live jobs, recent applications with delivery status (ops/staff_exports.py)",
      "failure_domain": "exports",
-     "status": "missing",
+     "status": "not_drilled",
      "last_drill": null,
-     "evidence": null
+     "evidence": "tests/greenjobs_redesign/ops/test_continuity_layers.py test_staff_exports (offline, synthetic export); never run on a real export"
     }
    ]
   },
   "monitoring": {
    "primary": {
-    "how": "Hourly go_live_monitor in a Claude cloud scheduled task -> Telegram",
-    "failure_domain": "claude-cloud",
+    "how": "GitHub Actions greenjobs_monitor.yml runs go_live_monitor.py --send -> Telegram (cron every 10 min; real runs 3 to 7 h apart)",
+    "failure_domain": "github-actions",
     "status": "ready",
-    "last_drill": "2026-11-28",
-    "evidence": "CUTOVER_RUNBOOK T-2 Monitoring"
+    "last_drill": null,
+    "evidence": "Actions run 52212026621, 28 Dec 02:47Z: 0 alerts, send true, state saved"
    },
    "backups": [
     {
      "how": "Worker uptime cron (UPTIME_ENABLED) -> OPS_ALERT_EMAIL via Resend",
      "failure_domain": "cloudflare-workers-cron",
-     "status": "built_not_live",
-     "last_drill": null,
-     "evidence": "platform_worker/src/uptime.js + wrangler.toml [env.production.vars] UPTIME_ENABLED=1, OPS_ALERT_EMAIL set; tests/greenjobs_redesign/platform/uptime_cron.test.mjs (effective at the switch-day promote)"
+     "status": "ready",
+     "last_drill": "2026-12-09",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence_uptime_timeout_2026-12-09.md (real production alert mail for /uk/jobs/, 19:40:54Z)"
     },
     {
      "how": "2-hourly dead-man watchdog on monitor state",
      "failure_domain": "claude-cloud-watchdog",
      "status": "built_not_live",
      "last_drill": null,
-     "evidence": "execution/gtm_client_workflows/greenjobs_redesign/ops/monitor_watchdog.py + tests/greenjobs_redesign/ops/test_monitor_watchdog.py; no committed record of a scheduled task"
+     "evidence": "execution/gtm_client_workflows/greenjobs_redesign/ops/monitor_watchdog.py + tests/greenjobs_redesign/ops/test_monitor_watchdog.py; no recorded run of a scheduled task"
     }
    ],
    "workarounds": [
     {
-     "how": "UptimeRobot free: 4 monitors, alerts to the operator's email (all Down until the switch)",
+     "how": "UptimeRobot free: 4 monitors, alerts to the operator's email",
      "failure_domain": "third-party-uptime",
-     "status": "built_not_live",
-     "last_drill": null,
-     "evidence": "deliverables/greenjobs_migration_2026-11-06/STATUS_2026-11-30.md D3; commit 3d69656"
+     "status": "ready",
+     "last_drill": "2026-12-03",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/HANDOFF_2026-12-03_afternoon.md item 9 (all four monitors changed state and mailed the operator)"
     },
     {
      "how": "continuity_check.py daily report",
      "failure_domain": "claude-cloud",
      "status": "built_not_live",
      "last_drill": null,
-     "evidence": "execution/gtm_client_workflows/greenjobs_redesign/ops/continuity_check.py (commit 1898eae, one real run 30 Nov); no committed record of a daily schedule"
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/continuity_check_2026-12-28.json (run by hand, exit 0); not ready because no daily schedule exists"
     }
    ],
    "fallbacks": [
     {
-     "how": "Telegram alert from any of the above",
+     "how": "Telegram alert from a go_live_monitor run outside GitHub (cloud session or terminal)",
      "failure_domain": "telegram",
      "status": "ready",
-     "last_drill": "2026-11-26",
-     "evidence": "deliverables/greenjobs_migration_2026-11-06/evidence/acceptance_evidence_PRE-MON_2026-11-26.json (forced failure alert 17:28Z, operator confirmed receipt)"
+     "last_drill": "2026-12-02",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/golive_monitor_alert_live_2026-12-02.md (forced failure, delivered)"
     },
     {
      "how": "Email alert to the operator",
      "failure_domain": "resend",
-     "status": "built_not_live",
-     "last_drill": null,
-     "evidence": "wrangler.toml [env.production.vars] OPS_ALERT_EMAIL (Worker sends once MAIL_PROVIDER is live)"
+     "status": "shared_domain",
+     "last_drill": "2026-12-09",
+     "evidence": "the Worker alert mail of backups[0]; it is that layer's own delivery path, so both stop with Resend"
     }
    ]
   },
@@ -353,17 +360,17 @@
      "how": "greenjobs-nightly job production-regression: daily production regression of the read-only live_ro matrix cases (matrix_run.py --env live --needs live_ro; anonymous, GET only, no secret); write, sign-in and inbox cases run on staging at each release, never on production",
      "schedule": "17 3 * * * UTC",
      "failure_domain": "github-actions",
-     "status": "built_not_live",
-     "last_drill": null,
-     "evidence": ".github/workflows/greenjobs_nightly.yml (job production-regression); no scheduled run recorded yet"
+     "status": "ready",
+     "last_drill": "2026-12-27",
+     "evidence": ".github/workflows/greenjobs_nightly.yml; scheduled run 52095052847, job production-regression success"
     }
    ],
    "primary": {
     "how": "GitHub Actions greenjobs-ci on main",
     "failure_domain": "github-actions",
-    "status": "missing",
-    "last_drill": "2026-11-30",
-    "evidence": "Actions refuse jobs: payments failed / spending limit"
+    "status": "ready",
+    "last_drill": null,
+    "evidence": "Actions runs of 28 Dec: greenjobs_ci 52268218813, staging 52268222644, promote 52272534264, all success"
    },
    "backups": [
     {
@@ -416,11 +423,11 @@
   },
   "credentials": {
    "primary": {
-    "how": "Cloudflare token greenjobs-dns-read (expires 2026-12-31 until edited)",
+    "how": "Cloudflare API token in GREENJOBS_CF_TOKEN (registered as greenjobs-dns-read; the token now in use has no expiry)",
     "failure_domain": "cloudflare-token-a",
-    "status": "not_drilled",
+    "status": "ready",
     "last_drill": null,
-    "evidence": null
+    "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/continuity_check_2026-12-28.json cf_token (active, no expiry). The check does not print the token's name"
    },
    "backups": [
     {
@@ -450,17 +457,17 @@
      "how": "ops/continuity_check.py: token expiry, domains, certs, Resend, CI, backups (WARN 30 days ahead)",
      "failure_domain": "claude-cloud",
      "status": "ready",
-     "last_drill": "2026-11-30",
-     "evidence": "commit 1898eae (real run exit 1: 2 WARN, 0 FAIL)"
+     "last_drill": "2026-12-28",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/continuity_check_2026-12-28.json (exit 0; R2 backup age, monitor state and plan not readable from the cloud session)"
     }
    ],
    "fallbacks": [
     {
-     "how": "Monitor cf_token_expiry alert",
+     "how": "Monitor cf_token_expiry alert (greenjobs_monitor.yml)",
      "failure_domain": "claude-cloud-monitor",
      "status": "not_drilled",
      "last_drill": null,
-     "evidence": "ops/go_live_monitor.py check cf_token_expiry (hourly monitor); no forced-expiry alert drill recorded"
+     "evidence": "Actions run 52212026621, 28 Dec: the check runs; forced expiry only in tests/greenjobs_redesign/ops/test_go_live_monitor.py, no live alert drill"
     },
     {
      "how": "Token rotation runbook",

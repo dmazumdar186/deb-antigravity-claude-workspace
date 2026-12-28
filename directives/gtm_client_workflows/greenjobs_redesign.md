@@ -993,6 +993,19 @@ On failure it prints one line naming the first failing tier/test; `--alert` send
   sending keys go in right after the DNS flip (CUTOVER_RUNBOOK row 7c). An importer that keeps 0 rows writes no SQL file.
   Production has `workers_dev = false`: before the flip nothing can reach the Worker.
 
+## Continuity layers from a D1 export (2026-12-28)
+
+Register `docs/continuity/greenjobs.json`, open layers and drill steps `docs/continuity/greenjobs_layer_plan.md`. Input of the
+first two: the daily export turned into SQLite by `ops/d1_dump_to_sqlite.py`, inside `$GJ_RUN_DIR`.
+- `ops/mirror_deploy.py --sqlite DB [--at ISO] [--live]`: read-only boards for Vercel, live jobs only, application forms replaced
+  by an email link. Dry run by default; exit 2 when an edition has 0 live jobs. It could not build between 4 and 28 Dec: rule A
+  refuses the September snapshot it used, and nothing re-ran it. Re-run the dry run after any `build_site.py` change.
+- `ops/staff_exports.py --sqlite DB --out DIR [--days 30]`: `jobs_live.csv` and `applications.csv` for staff. Personal data:
+  written only inside the run folder.
+- `ops/maintenance_page.py --out DIR`: one self-contained page (`index.html`, `404.html`) for any static host.
+- A layer is `ready` only after a real drill; `shared_domain` marks one that works but stops with the primary or a sibling layer.
+- Tests: `tests/greenjobs_redesign/ops/test_continuity_layers.py`.
+
 ## Matrix runner (2026-12-09)
 
 `matrix_run.py` turns the 97-case TEST_MATRIX.md (commit b50f955f) into code. The cases live in
