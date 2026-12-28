@@ -750,15 +750,19 @@ def is_gaia(employer: str | None) -> bool | None:
     return "gaia" in employer.lower()
 
 
+def parse_xml(path: Path) -> ET.Element:
+    """Root of a jobs XML file. A jobs feed never defines a document type; a file that does could expand entities
+    without limit, so it is refused. The zero bytes of UTF-16 and UTF-32 go first, so no encoding hides one."""
+    data = path.read_bytes()
+    if b"<!DOCTYPE" in data.replace(b"\0", b"").upper():
+        raise ValueError(f"{path.name}: XML with a document type definition is refused")
+    return ET.fromstring(data)
+
+
 def load_board(path: Path, site: str | None = None) -> list[dict]:
     """Board jobs from scrape_greenjobs JSON ({site, jobs}), a plain list, or a GreenJobs RSS file."""
     if path.suffix.lower() == ".xml":
-        data = path.read_bytes()
-        # a jobs RSS never defines a document type; one that does could expand entities without limit. The zero bytes
-        # of a UTF-16 or UTF-32 file are dropped first, so another encoding cannot hide it.
-        if b"<!DOCTYPE" in data.replace(b"\0", b"").upper():
-            raise ValueError(f"{path.name}: XML with a document type definition is refused")
-        root = ET.fromstring(data)
+        root = parse_xml(path)
         out = []
         for it in root.iter("item"):
             link = it.findtext("link") or ""

@@ -11,7 +11,6 @@ import json
 import sys
 import urllib.error
 import urllib.parse
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -567,7 +566,7 @@ def test_xml_feed_is_valid_and_complete(tmp_path):
         ]
     )
     run_offline(tmp_path, s)
-    root = ET.parse(tmp_path / "feed.xml").getroot()
+    root = gfs.parse_xml(tmp_path / "feed.xml")
     assert root.tag == "jobs" and root.get("count") == "2" and len(root) == 2
     first = root[0]
     for f in (
