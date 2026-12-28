@@ -559,6 +559,134 @@ def _check_extra_worker(data: dict[str, Any], primary: dict[str, Any], ec: dict[
     return out
 
 
+# ── environment parity (C2, 28 Dec) ─────────────────────────────────────────
+# Every setting that differs between [env.production] and a staging section of wrangler.toml is on the documented list
+# deploy/env_exceptions.json, or check-config fails. The list describes the wrangler.toml beside it, so it is read from
+# the PAYLOAD tree. Only names are ever printed, never values. check-config only: not part of preflight or promote.
+ENV_EXCEPTIONS = "deploy/env_exceptions.json"
+UNEXPLAINED = "UNEXPLAINED"
+PARITY_KINDS = ("var", "binding", "setting")
+
+
+def _bindings(key: str, node: Any) -> dict[tuple[str, str], Any]:
+    """Bindings of one top-level key: a table (or list of tables) with `binding`, or durable_objects.bindings."""
+    rows = node if isinstance(node, list) else [node]
+    if rows and all(isinstance(r, dict) and "binding" in r for r in rows):
+        return {("binding", str(r["binding"])): (key, r) for r in rows}
+    if isinstance(node, dict) and isinstance(node.get("bindings"), list):
+        return {("binding", str(r.get("name"))): (key, r) for r in node["bindings"]}
+    return {}
+
+
+def _env_settings(
+    data: dict[str, Any], sec: dict[str, Any]
+) -> dict[tuple[str, str], Any]:
+    """(kind, name) -> effective value in one [env.*] section. wrangler does not inherit vars and bindings; every other
+    top-level key it does."""
+    out: dict[tuple[str, str], Any] = {
+        ("var", k): v for k, v in (sec.get("vars") or {}).items()
+    }
+    for k in (set(data) | set(sec)) - {"vars", "env"}:
+        if k in sec:
+            out |= _bindings(k, sec[k]) or {("setting", k): sec[k]}
+        elif not _bindings(k, data[k]):
+            out[("setting", k)] = data[k]
+    return out
+
+
+def env_differences(
+    data: dict[str, Any], envs: list[str] | None = None
+) -> set[tuple[str, str, str]]:
+    """{(kind, name, wrangler env)}: on one side only, or a different value, against [env.production]."""
+    secs = data.get("env") or {}
+    prod = _env_settings(data, secs.get("production") or {})
+    out: set[tuple[str, str, str]] = set()
+    for env, sec in secs.items():
+        if env == "production" or (envs is not None and env not in envs):
+            continue
+        mine = _env_settings(data, sec)
+        out |= {
+            (*key, env)
+            for key in set(prod) | set(mine)
+            if (key in prod) != (key in mine) or prod.get(key) != mine.get(key)
+        }
+    return out
+
+
+def env_parity(
+    cfg: dict[str, Any],
+    env: str | None = None,
+    toml_path: Path | None = None,
+    exceptions_path: Path | None = None,
+) -> tuple[list[str], list[str], str]:
+    """(problems, warnings, notice). Problems: a difference that is not listed, a listed one that no longer exists
+    (stale), an entry with no reason or source. UNEXPLAINED entries only warn. A release sha older than the list has no
+    file: in a payload checkout that is a notice, in this file's own repository it is a problem.
+    """
+    toml_path = toml_path or payload_root() / cfg["worker_dir"] / "wrangler.toml"
+    path = exceptions_path or Path(_app_pkg()) / ENV_EXCEPTIONS
+    if not path.is_file():
+        if payload_root() != ROOT:
+            return (
+                [],
+                [],
+                f"skipped, the payload tree has no {ENV_EXCEPTIONS} (a sha older than the list)",
+            )
+        return [f"{ENV_EXCEPTIONS} is missing"], [], ""
+    data = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+    try:
+        rows = [
+            (
+                e["kind"],
+                e["name"],
+                list(e["envs"]),
+                str(e.get("reason") or "").strip(),
+                str(e.get("source") or "").strip(),
+            )
+            for e in json.loads(path.read_text(encoding="utf-8"))["exceptions"]
+        ]
+    except (ValueError, KeyError, TypeError) as exc:
+        return [f"{ENV_EXCEPTIONS} is unreadable ({type(exc).__name__})"], [], ""
+    envs = None
+    if env and env_kind(env_cfg(cfg, env), env) != "production":
+        ec = env_cfg(cfg, env)
+        envs = [
+            ec["wrangler_env"],
+            *(x.get("wrangler_env", "") for x in ec.get("extra_workers") or []),
+        ]
+    diffs = env_differences(data, envs)
+    problems: list[str] = []
+    warnings: list[str] = []
+    listed: set[tuple[str, str, str]] = set()
+    for kind, name, on, reason, source in rows:
+        if kind not in PARITY_KINDS or not on:
+            problems.append(
+                f"entry {name}: kind must be one of {', '.join(PARITY_KINDS)} and envs not empty"
+            )
+        if not reason or not source:
+            problems.append(
+                f"entry {kind} {name} has no {'source' if reason else 'reason'}"
+            )
+        keys = {(kind, name, e) for e in on if envs is None or e in envs}
+        problems += [
+            f"{k} {n} is listed twice for {e}" for k, n, e in sorted(keys & listed)
+        ]
+        listed |= keys
+        if reason == UNEXPLAINED and keys:
+            warnings.append(
+                f"{UNEXPLAINED} {kind} {name} ({', '.join(sorted(k[2] for k in keys))})"
+            )
+    problems += [
+        f"unlisted difference: {k} {n} ({e} vs production)"
+        for k, n, e in sorted(diffs - listed)
+    ]
+    problems += [
+        f"stale entry: {k} {n} no longer differs on {e}"
+        for k, n, e in sorted(listed - diffs)
+    ]
+    return problems, warnings, ""
+
+
 # ── Staging board proxy (GAP 1): Pages sends exactly the production-routed paths to the staging Worker ──────
 
 PAGES_PROXY_REL = "execution/gtm_client_workflows/greenjobs_redesign/deploy/pages_proxy/_worker.js"  # payload (artifact input)
@@ -972,7 +1100,9 @@ def summary_md(r: dict[str, Any]) -> str:
         f"| previous Worker | {prev.get('worker_version_id') or '-'} |\n| previous Pages | {prev_pages} |\n"
         f"| backup | {(r.get('backup') or {}).get('object') or '-'} |\n| rollback | {(r.get('rollback') or {}).get('status') or '-'} |\n"
         + (
-            f"| Gaia feed | {gf['source']} (generated {gf.get('generated')})"
+            f"| Gaia feed | {gf['source']} (generated {gf.get('generated')}"
+            + (f", {gf['age_h']} h old, maximum {gf.get('max_age_h')} h" if gf.get("age_h") is not None else "")
+            + ")"
             + (f": {gf['reason']}" if gf.get("reason") else "")
             + " |\n"
             if (gf := r.get("gaia_feed"))
@@ -1326,6 +1456,8 @@ def _rel(p: Path) -> str:
 
 
 GAIA_LAST_GOOD = "gaia_feed_last_good.json"
+# A stored snapshot older than this no longer stands in for the feed: the stage step fails (28 Dec 2026).
+GAIA_LAST_GOOD_MAX_AGE_H = 7 * 24
 
 
 def gaia_feed_generated(path: Path) -> str | None:
@@ -1337,6 +1469,17 @@ def gaia_feed_generated(path: Path) -> str | None:
     if not isinstance(feed, dict) or not isinstance(feed.get("jobs"), list) or not feed["jobs"]:
         return None
     return str(feed.get("generated") or "unknown")
+
+
+def gaia_snapshot_age_h(path: Path, now: dt.datetime | None = None) -> float | None:
+    """Hours since the snapshot was FETCHED ('generated' is only the newest job's change date); None when it carries no
+    readable fetched_at or one more than 5 minutes in the future."""
+    try:
+        at = dt.datetime.fromisoformat(str(json.loads(path.read_text(encoding="utf-8")).get("fetched_at")).replace("Z", "+00:00"))
+        age = ((now or dt.datetime.now(dt.timezone.utc)) - at).total_seconds() / 3600
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    return max(age, 0.0) if age >= -1 / 12 else None
 
 
 # DECISION 4 (2026-12-11): files in the ledger dir that make a promotion recoverable.
@@ -1634,9 +1777,10 @@ class Release:
 
     def fetch_gaia_feed(self, tool: str, feed_dir: Path) -> None:
         """The current Gaia feed, or the LAST GOOD snapshot when the fetch fails (e.g. gaiatalent.com answering 522):
-        the staging seed never stops on a third party's outage, and never pretends either. Each good fetch is copied to
-        {ledger_dir}/gaia_feed_last_good.json; a fallback is recorded in the release record (record["gaia_feed"]) and
-        summary.md. No snapshot and no feed: the step fails loud."""
+        the staging seed does not stop on a third party's outage, and never pretends either. Each good fetch is stored in
+        {ledger_dir}/gaia_feed_last_good.json with its env and fetched_at; greenjobs_cd_staging.yml keeps that file in R2
+        between runs (a CI runner starts empty). A fallback states its age in the log, in record["gaia_feed"] and in
+        summary.md. No snapshot, one without a fetch time, or one older than GAIA_LAST_GOOD_MAX_AGE_H: fails loud."""
         feed_json, last_good = feed_dir / "feed.json", self.ledger_dir / GAIA_LAST_GOOD
         desc = "current public Gaia Talent jobs (public read; no Jev, no spend)"
         try:
@@ -1646,7 +1790,8 @@ class Release:
                 if gen is None:
                     raise StepError("gaia_feed_sync wrote no jobs to feed.json")
                 self.ledger_dir.mkdir(parents=True, exist_ok=True)
-                last_good.write_bytes(feed_json.read_bytes())
+                snap = {**json.loads(feed_json.read_text(encoding="utf-8")), "env": self.env, "fetched_at": utc_now()}
+                last_good.write_text(json.dumps(snap, ensure_ascii=False), encoding="utf-8")
                 self.record["gaia_feed"] = {"source": "live", "generated": gen}
         except StepError as e:
             if not self.execute:
@@ -1654,10 +1799,21 @@ class Release:
             gen = gaia_feed_generated(last_good)
             if gen is None:
                 raise StepError(f"{e}; and no last good Gaia feed snapshot at {_rel(last_good)}") from e
+            age = gaia_snapshot_age_h(last_good)
+            if age is None:
+                raise StepError(f"{e}; and the last good Gaia feed snapshot has no usable fetch time: not used") from e
+            if age > GAIA_LAST_GOOD_MAX_AGE_H:
+                raise StepError(f"{e}; and the last good Gaia feed snapshot is {age:.1f} h old (maximum "
+                                f"{GAIA_LAST_GOOD_MAX_AGE_H} h): not used") from e
+            snap = json.loads(last_good.read_text(encoding="utf-8"))
+            fetched = snap.pop("fetched_at")
+            snap.pop("env", None)
             feed_dir.mkdir(parents=True, exist_ok=True)
-            feed_json.write_bytes(last_good.read_bytes())
-            self.record["gaia_feed"] = {"source": "last_good_snapshot", "generated": gen, "reason": str(e)[:200]}
-            print(f"[{self.env}] WARNING Gaia feed fetch failed ({e}); seeding from the last good snapshot (generated {gen})")
+            feed_json.write_text(json.dumps(snap, ensure_ascii=False), encoding="utf-8")
+            self.record["gaia_feed"] = {"source": "last_good_snapshot", "generated": gen, "fetched_at": fetched,
+                                        "age_h": round(age, 1), "max_age_h": GAIA_LAST_GOOD_MAX_AGE_H, "reason": str(e)[:200]}
+            print(f"[{self.env}] WARNING Gaia feed fetch failed ({e}); seeding from the last good snapshot, "
+                  f"{age:.1f} h old (fetched {fetched}, generated {gen}, maximum {GAIA_LAST_GOOD_MAX_AGE_H} h)")
 
     def deploy_worker(self) -> None:
         # RELEASE_SHA: GET /api/health reports which commit is serving (smoke and humans compare it to the sha)
@@ -2869,7 +3025,7 @@ def _same_inputs_as_workflow_gate(args: argparse.Namespace) -> dict:
 
 
 def _release_scope_judge(
-    report_path: Path, maintenance: dict, sha: str
+    report_path: Path, maintenance: dict, sha: str, scoped_record=None, scoped_plan=None
 ) -> tuple[bool, list[str]]:
     """Apply release_scope_gate.judge to this maintenance report. Fail closed: an unreadable report or judge blocks."""
     import importlib.util
@@ -2880,10 +3036,24 @@ def _release_scope_judge(
         mod = importlib.util.module_from_spec(spec)
         sys.modules.setdefault("release_scope_gate", mod)
         spec.loader.exec_module(mod)
+        if scoped_record or scoped_plan:
+            # scoped lane (operator 22 Dec 2026): the scoped release-impact record of this sha replaces the
+            # release-scope report; an unreadable record or plan blocks (the judge refuses a non-dict).
+            rec = json.loads(Path(scoped_record).read_text(encoding="utf-8"))
+            pl = json.loads(Path(scoped_plan).read_text(encoding="utf-8"))
+            return mod.judge(
+                None,
+                maintenance,
+                sha,
+                gate_rc=1,
+                scoped=rec,
+                scoped_plan=pl,
+                lane="scoped",
+            )
         release = json.loads(Path(report_path).read_text(encoding="utf-8"))
-    except (OSError, ValueError, AttributeError, ImportError) as e:
+    except (OSError, ValueError, AttributeError, ImportError, TypeError) as e:
         return False, [
-            f"[release-scope] judge or report unreadable ({report_path}): {e}"
+            f"[release-scope] judge or report unreadable ({scoped_record or report_path}): {e}"
         ]
     if not isinstance(release, dict):
         return False, [f"[release-scope] report {report_path} is not an object"]
@@ -2959,11 +3129,17 @@ def enforce_release_gate(args: argparse.Namespace) -> None:
             baseline=lkg_sha,
             **_same_inputs_as_workflow_gate(args),
         )
-        if rep["verdict"] != "PASS" and getattr(args, "release_scope_report", None):
+        scoped_args = (
+            getattr(args, "scoped_record", None),
+            getattr(args, "scoped_plan", None),
+        )
+        if rep["verdict"] != "PASS" and (
+            getattr(args, "release_scope_report", None) or any(scoped_args)
+        ):
             # Same blocking verdict as the workflow's evidence step: the release-scope judge decides by class. Every
             # provenance / integrity class still blocks; a sha-bound operator-deferred case prints EXCEPTED, never PASS.
             ok, why = _release_scope_judge(
-                args.release_scope_report, rep, str(args.sha or git_sha())
+                args.release_scope_report, rep, str(args.sha or git_sha()), *scoped_args
             )
             if not ok:
                 raise GateError(
@@ -3148,6 +3324,18 @@ def main(argv: list[str] | None = None) -> int:
         help="maintenance: evidence run_id must start with this",
     )
     pp.add_argument(
+        "--scoped-record",
+        type=Path,
+        default=None,
+        help="scoped lane: the staging run's scoped release-impact record of this sha (replaces the release-scope report)",
+    )
+    pp.add_argument(
+        "--scoped-plan",
+        type=Path,
+        default=None,
+        help="scoped lane: the plan recomputed from lkg..sha with the pinned tooling",
+    )
+    pp.add_argument(
         "--release-scope-report",
         type=Path,
         default=None,
@@ -3261,7 +3449,13 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{e}: {'ok' if not probs else '; '.join(probs)}")
                 for ph in placeholders(env_cfg(cfg, e)):
                     print(f"{e}: placeholder (blocks --execute) {ph}")
-            return 2 if any(bad.values()) else 0
+            probs, warns, notice = env_parity(cfg, args.env)
+            for w in warns:
+                print(f"env parity: WARNING {w}")
+            for p in probs:
+                print(f"env parity: {p}")
+            print(f"env parity: {'FAIL' if probs else notice or 'ok'}")
+            return 2 if probs or any(bad.values()) else 0
         if args.cmd == "preflight":
             probs = config_preflight(cfg, args.env, os.environ, canary=args.canary)
             for p in probs:
