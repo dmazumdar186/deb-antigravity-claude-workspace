@@ -142,7 +142,7 @@ GreenJobs' account. `staging-gj` is a second staging target (`kind: staging`) wi
 | workers.dev subdomain | `greenjobs` (account-wide; created by this run, none existed; production has `workers_dev = false`) |
 | Worker IE | `greenjobs-platform-staging` -> `https://greenjobs-platform-staging.greenjobs.workers.dev` (first version `5164ce68-5089-4c7a-9249-2fbb92bfafb8`) |
 | Worker UK | `greenjobs-platform-staging-uk` -> `https://greenjobs-platform-staging-uk.greenjobs.workers.dev` (first version `27f07f43-13f1-4ee1-b13a-bcc7d5ec20f0`) |
-| D1 | `greenjobs-staging` `0fdfac64-cd0f-47f0-b59e-9ada16d6ec21` (schema + migrations to `0012_mail_events.sql`, staging seed: 132 IE / 77 UK live jobs) |
+| D1 | `greenjobs-staging-2` `d7358cab-85f3-45cd-b926-24b58f59c991` (since 28 Dec 2026, a copy of `greenjobs-staging`, which stalled ~37 s at a time and is kept; `wrangler.toml` still says `greenjobs-staging` so the release checks match) (schema + migrations to `0012_mail_events.sql`, staging seed: 132 IE / 77 UK live jobs) |
 | Pages | `greenjobs-gj-stg-ie` `7b6bc11a-7524-4ebf-8f25-ddfdf759e8c4`, `greenjobs-gj-stg-uk` `74f437ef-2ca5-4ab7-a0d5-7e5b5808bb5a` (`greenjobs-stg-*` and `greenjobs-staging-*` are taken on pages.dev) |
 | Worker secrets | `LIST_MAIL_SIGNING_KEY`, `ACCOUNT_SIGNING_KEY` (both Workers), `BUILD_TOKEN` (IE): fresh random values, held outside the repo; rotate with `wrangler secret put NAME --env staging-gj` and store the BUILD_TOKEN as `GREENJOBS_SMOKE_BUILD_TOKEN` wherever the smoke runs |
 

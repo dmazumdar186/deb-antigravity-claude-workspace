@@ -55,7 +55,7 @@ from accounts_import import (
 
 TARGETS = {  # wrangler.toml: [[d1_databases]] / [[r2_buckets]] CVS binding per environment
     "production": ("80afd052-3b92-419e-8ad9-b5b3d8fc445b", "greenjobs-cvs"),
-    "staging": ("0fdfac64-cd0f-47f0-b59e-9ada16d6ec21", "greenjobs-cvs-staging"),
+    "staging": ("d7358cab-85f3-45cd-b926-24b58f59c991", "greenjobs-cvs-staging"),
 }
 DB_ID, CV_BUCKET = TARGETS["staging"]  # set by --target in main()
 TOKENS = ["GREENJOBS_CF_TOKEN", "CLOUDFLARE_API_TOKEN", "GREENJOBS_CF_TOKEN_B"]
