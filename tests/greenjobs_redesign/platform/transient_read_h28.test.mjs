@@ -263,3 +263,16 @@ test('the uptime check counts a board on stored or as-built pages as failed: log
     if (bad) assert.match(alerts[0].email.subject, new RegExp(`cannot read its live jobs \\(${render}\\)`));
   }
 });
+
+test('no copy to serve: a feed or sitemap address under a board gets plain text, a page address gets the page', async () => {
+  const { unavailable } = await import('../../../execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/page_fallback.js');
+  const at = (path, method = 'GET') => unavailable(new Request(`https://www.greenjobs.ie${path}`, { method }), new URL(`https://www.greenjobs.ie${path}`), new Date());
+  for (const path of ['/ie/feeds/jobs.xml', '/uk/jobs.json', '/ie/robots.txt', '/sitemap-jobs.xml']) {
+    const r = at(path);
+    assert.equal(r.status, 503, path);
+    assert.match(r.headers.get('content-type'), /^text\/plain/, path);
+    assert.equal(r.headers.get('retry-after'), '60', path);
+    assert.ok(!(await r.text()).includes('<'), path);
+  }
+  for (const path of ['/ie/jobs/', '/uk/jobs/gj-1.5-role/', '/uk/jobs/?q=a.xml']) assert.match(at(path).headers.get('content-type'), /^text\/html/, path);
+});

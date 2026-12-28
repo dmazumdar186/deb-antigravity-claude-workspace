@@ -42,7 +42,8 @@ export async function retryRead(read, path) {
 export function unavailable(request, url, now) {
   const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'no-store', 'Retry-After': '60' };
   const head = request.method === 'HEAD';
-  const site = (/^\/(ie|uk)\//.exec(url.pathname) || [])[1];
+  // A feed or sitemap under /ie/ or /uk/ (a path that ends in .xml, .json, .txt) is read by machines: plain text, no page.
+  const site = /\.[a-z]{2,4}$/.test(url.pathname) ? undefined : (/^\/(ie|uk)\//.exec(url.pathname) || [])[1];
   if (!site) {
     return new Response(head ? null : 'Service temporarily unavailable. Please try again in a minute.', { status: 503, headers: { ...headers, 'Content-Type': 'text/plain; charset=utf-8' } });
   }
