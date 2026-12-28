@@ -641,11 +641,19 @@ STAFF_V, OTHER_V, DEAD_V = jwt("staffSESSION"), jwt("otherSESSION", email="debol
 STRANGER_V = jwt("strangerSESSION", email="someone.else@gmail.com")  # valid non-staff, not the test identity
 
 
+# What staff_signout.js really answers: a page that moves on, because form-action 'self' would block a redirect hop.
+SIGN_OUT_PAGE = ms.Resp(200, {"content-type": "text/html; charset=utf-8", "cache-control": "no-store"},
+    '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">'
+    '<meta http-equiv="refresh" content="0;url=/cdn-cgi/access/logout"><title>Signing you out</title></head>\n'
+    '<body><main><p>Signing you out. <a href="/cdn-cgi/access/logout">Continue</a></p></main></body></html>')
+
+
 class FakeIdent:
     """Staging board behind Access: the cookie decides who you are; sign-out kills the staff cookie."""
 
     def __init__(self, refuse=409, logout_kills=True, err="no_job_credits", creates=False, charges=False, api_ends=True):
         self.calls, self.cookies, self.out = [], [], False
+        self.sign_out_answer = SIGN_OUT_PAGE
         self.refuse, self.logout_kills = refuse, logout_kills
         self.err, self.creates, self.charges = err, creates, charges
         self.ent, self.jobs, self.api_ends = None, [], api_ends
@@ -663,7 +671,7 @@ class FakeIdent:
         if (m, path) == ("POST", "/api/admin/sign-out"):  # H31: the Worker ends the session, then the Access logout
             assert h.get("Origin") == f"https://{urlsplit(u).hostname}"
             self.out = self.logout_kills
-            return ms.Resp(303, {"location": "/cdn-cgi/access/logout"}, "")
+            return self.sign_out_answer
         if STAFF_V in ck and self.out and path.startswith("/admin"):
             return ms.Resp(303, {"location": "/cdn-cgi/access/logout"}, "")
         if STAFF_V in ck and self.out and path.startswith("/api/admin") and self.api_ends:
@@ -825,6 +833,18 @@ def test_sign_out_that_does_not_end_the_session_fails(tmp_path):
 def test_sign_out_that_leaves_the_staff_api_open_fails(tmp_path):
     row = ms.run_one(case("J1-SIGNIN-007"), "ie", "staging-gj", ictx(FakeIdent(api_ends=False), sess(tmp_path, staff=STAFF_V)))
     assert row["status"] == "FAIL" and "refused by the staff API" in row["reason"]
+
+
+@pytest.mark.parametrize("answer", [
+    ms.Resp(303, {"location": "/cdn-cgi/access/logout"}, ""),
+    ms.Resp(200, {}, "<html><body>Signed out</body></html>"),
+    ms.Resp(200, {}, SIGN_OUT_PAGE.text.replace("0;url=/cdn-cgi/access/logout", "0;url=https://example.com/")),
+])
+def test_sign_out_must_answer_the_page_that_continues_to_the_access_logout(tmp_path, answer):
+    fake = FakeIdent()
+    fake.sign_out_answer = answer
+    row = ms.run_one(case("J1-SIGNIN-007"), "ie", "staging-gj", ictx(fake, sess(tmp_path, staff=STAFF_V)))
+    assert row["status"] == "FAIL" and "continues to the Access logout" in row["reason"]
 
 
 def test_sign_out_case_order_is_unchanged_without_a_staff_session(monkeypatch, tmp_path):

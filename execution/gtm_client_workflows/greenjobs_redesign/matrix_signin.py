@@ -686,10 +686,12 @@ def s_signin_007(ctx, rec):
         {**page, "Origin": ctx.board, "Content-Type": "application/x-www-form-urlencoded"}, b"",
     )
     inp.ended = True
-    to = urlsplit(out.headers.get("location", ""))
+    # The answer is a page that moves on to the Access logout, not a redirect (form-action 'self' covers redirect hops).
+    onward = re.search(r'http-equiv="refresh" content="0;url=([^"]*)"', out.text)
+    to = onward.group(1) if onward else ""
     rec.check(
         "sign-out answers and continues to the Access logout",
-        out.status == 303 and to.path == ACCESS_LOGOUT, f"HTTP {out.status} -> {to.path}",
+        out.status == 200 and to == ACCESS_LOGOUT, f"HTTP {out.status} -> {to}",
     )
     b = ctx._ident_send(inp, "GET", f"{ctx.board}/admin/", page, None)
     b_to = urlsplit(b.headers.get("location", "")).path
