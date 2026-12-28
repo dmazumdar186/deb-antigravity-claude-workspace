@@ -99,6 +99,35 @@ def test_healthy_run_is_ok_and_says_what_was_not_measured(db):
         assert m[i]["status"] == "not_measured" and m[i]["value"] is None, i
 
 
+def gaia_console_job(con):
+    ins(con, "employers", id="g1", site="ie", source="console", name="Gaia Talent", name_norm="gaia talent",
+        created_at=ago(days=90), updated_at=ago(days=90))
+    ins(con, "jobs", id="ie:g", site="ie", source="console", employer_id="g1", title=SECRETS[3], location="Dublin",
+        description="d" * 30, status="closed", posted_at=ago(days=5), created_by="staff@person.example",
+        created_at=ago(days=5), updated_at=ago(days=5))
+
+
+def test_report_only_miss_is_shown_and_warned_about_but_only_a_failed_read_fails_the_run(db, capsys):
+    gaia_console_job(db[0])
+    res = collect(db)
+    m6 = by(res)["M6"]
+    assert (m6["status"], m6["value"], m6["target"], m6["report_only"]) == ("missed", 0, 0.95, True)
+    assert res["failed"] == [] and res["status"] == "ok"
+    assert "::warning::M6 " in capsys.readouterr().out and "missed (report only)" in D.table(res)
+    assert [i for i, m in by(res).items() if m["report_only"]] == ["M6"]
+    db[0].execute("DROP TABLE applications")
+    assert "M6" in collect(db)["failed"]
+
+
+@pytest.mark.parametrize("extra", [{}, {"reason": ""}, {"reason": "x", "required": True}])
+def test_report_only_without_a_reason_or_on_a_required_metric_is_refused(tmp_path, extra):
+    p = tmp_path / "t.json"
+    p.write_text(json.dumps({"metrics": {"M8": {"name": "x", "op": ">=", "target": 1, "source": "s", "report_only": True} | extra}}),
+                 encoding="utf-8")
+    with pytest.raises(ValueError):
+        D.load_targets(p)
+
+
 def test_missed_apply_target_fails(db):
     application(db[0], 9, "failed", ago(days=2))
     res = collect(db)

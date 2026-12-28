@@ -240,8 +240,13 @@ def collect(q: G.Query, now: datetime, targets: dict[str, Any], fetch: C.Fetch =
     out = []
     for i, t in spec.items():
         out.append({"id": i, "name": t["name"], "value": rows[i]["value"], "op": t.get("op"), "target": t.get("target"),
-                    "status": judge(rows[i], t), "required": bool(t.get("required")), "counts": rows[i]["counts"]})
-    bad = [m["id"] for m in out if m["status"] in (MISSED, ERROR) or (m["required"] and m["status"] == NOT_MEASURED)]
+                    "status": judge(rows[i], t), "required": bool(t.get("required")), "report_only": bool(t.get("report_only")),
+                    "reason": t.get("reason"), "counts": rows[i]["counts"]})
+    bad = [m["id"] for m in out if m["status"] == ERROR or (m["status"] == MISSED and not m["report_only"])
+           or (m["required"] and m["status"] == NOT_MEASURED)]
+    for m in out:
+        if m["report_only"] and m["status"] == MISSED:
+            print(f"::warning::{m['id']} {m['name']}: {m['value']}, target {m['op']} {m['target']}, missed; {m['reason']}")
     return {"schema_version": 1, "generated_at": G.iso(now), "status": "failed" if bad else "ok", "failed": bad, "metrics": out}
 
 
@@ -252,6 +257,8 @@ def load_targets(path: Path) -> dict[str, Any]:
             raise ValueError(f"{i}: name and target are needed (null = no written target)")
         if m["target"] is not None and (m.get("op") not in OPS or not m.get("source")):
             raise ValueError(f"{i}: a target needs an op (>= or <=) and its written source")
+        if m.get("report_only") and (m.get("required") or not m.get("reason")):
+            raise ValueError(f"{i}: report_only needs a reason and cannot be required")
     return t
 
 
@@ -261,7 +268,7 @@ def table(res: dict[str, Any]) -> str:
     for m in res["metrics"]:
         tgt = "none written" if m["target"] is None else f"{m['op']} {m['target']}"
         cnt = ", ".join(f"{k} {v}" for k, v in m["counts"].items())
-        lines.append(f"| {m['id']} | {m['name']} | {'-' if m['value'] is None else m['value']} | {tgt} | {m['status']} | {cnt} |")
+        lines.append(f"| {m['id']} | {m['name']} | {'-' if m['value'] is None else m['value']} | {tgt} | {m['status']}{' (report only)' if m['report_only'] else ''} | {cnt} |")
     return "\n".join(lines)
 
 
