@@ -56,6 +56,8 @@ MAIL_DAILY_CAP = "200"     # budget guard: live sends per UTC day
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
 ACCOUNT_MAIL_DAILY_CAP = "150"  # B5: daily line inside the sign-in line for mails to any typed address (no-account, staff-help, register, already-registered); sizing in the production vars
+CANDIDATE_MAILS_ENABLED = "0"  # B8: "application sent" + welcome mails to candidates (src/candidate_mail.js); "0" switches both off
+CANDIDATE_MAIL_DAILY_CAP = "150"  # both together, inside the sign-in line (3x the busiest real day, 46 applications); over it they are dropped, ops get one alert
 ACCOUNT_MAIL_PER_IP_DAY = "30"  # sign-in + registration requests per client IP (CF-Connecting-IP) per UTC day
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""       # delivery-failure alert inbox; empty = audit_log row only, no alert mail
@@ -174,6 +176,8 @@ MAIL_DAILY_CAP = "0"
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
 ACCOUNT_MAIL_DAILY_CAP = "150"  # B5: daily line inside the sign-in line for mails to any typed address (no-account, staff-help, register, already-registered); sizing in the production vars
+CANDIDATE_MAILS_ENABLED = "1"  # as production; unsent while mail is dry (src/candidate_mail.js)
+CANDIDATE_MAIL_DAILY_CAP = "150"  # both together, inside the sign-in line (3x the busiest real day, 46 applications); over it they are dropped, ops get one alert
 ACCOUNT_MAIL_PER_IP_DAY = "30"  # sign-in + registration requests per client IP (CF-Connecting-IP) per UTC day
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""
@@ -286,6 +290,8 @@ MAIL_DAILY_CAP = "0"
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
 ACCOUNT_MAIL_DAILY_CAP = "150"  # B5: daily line inside the sign-in line for mails to any typed address (no-account, staff-help, register, already-registered); sizing in the production vars
+CANDIDATE_MAILS_ENABLED = "1"  # as production; unsent while mail is dry (src/candidate_mail.js)
+CANDIDATE_MAIL_DAILY_CAP = "150"  # both together, inside the sign-in line (3x the busiest real day, 46 applications); over it they are dropped, ops get one alert
 ACCOUNT_MAIL_PER_IP_DAY = "30"  # sign-in + registration requests per client IP (CF-Connecting-IP) per UTC day
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""
@@ -397,6 +403,8 @@ MAIL_ALLOWLIST_DAILY_CAP = "20"
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
 ACCOUNT_MAIL_DAILY_CAP = "150"  # B5: daily line inside the sign-in line for mails to any typed address (no-account, staff-help, register, already-registered); sizing in the production vars
+CANDIDATE_MAILS_ENABLED = "1"  # as production; unsent while mail is dry (src/candidate_mail.js)
+CANDIDATE_MAIL_DAILY_CAP = "150"  # both together, inside the sign-in line (3x the busiest real day, 46 applications); over it they are dropped, ops get one alert
 ACCOUNT_MAIL_PER_IP_DAY = "30"  # sign-in + registration requests per client IP (CF-Connecting-IP) per UTC day
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""
@@ -511,6 +519,8 @@ MAIL_DAILY_CAP = "0"
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
 ACCOUNT_MAIL_DAILY_CAP = "150"  # B5: daily line inside the sign-in line for mails to any typed address (no-account, staff-help, register, already-registered); sizing in the production vars
+CANDIDATE_MAILS_ENABLED = "1"  # as production; unsent while mail is dry (src/candidate_mail.js)
+CANDIDATE_MAIL_DAILY_CAP = "150"  # both together, inside the sign-in line (3x the busiest real day, 46 applications); over it they are dropped, ops get one alert
 ACCOUNT_MAIL_PER_IP_DAY = "30"  # sign-in + registration requests per client IP (CF-Connecting-IP) per UTC day
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""
@@ -725,6 +735,8 @@ OPS_ALERT_MAIL_RESERVE = "50"
 # Per IP: ACCOUNT_MAIL_PER_IP_DAY requests a UTC day (on top of 5 per 10 min), keyed on CF-Connecting-IP.
 # Turnstile: not added (it needs a new Cloudflare Turnstile site key + secret, i.e. new keys); the caps above stand alone.
 ACCOUNT_MAIL_DAILY_CAP = "150"
+CANDIDATE_MAILS_ENABLED = "1"  # B8: "application sent" + welcome mails to candidates (src/candidate_mail.js); "0" switches both off
+CANDIDATE_MAIL_DAILY_CAP = "150"  # both together, inside the sign-in line (3x the busiest real day, 46 applications); over it they are dropped, ops get one alert
 ACCOUNT_MAIL_PER_IP_DAY = "30"
 # Second, independent scheduler (go-live audit 1 Dec, H2; src/opscheck.js): this Worker cron (GreenJobs' own account,
 # not the cloud ops-runner session) checks failed_deliveries (applications still failing in the 48 h retry window) and

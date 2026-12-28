@@ -40,6 +40,7 @@
 // typed details (payload_json) are cleared when the link is used, and on expiry by the next registration.
 
 import { headerSafe } from '../mail.js';
+import { afterAnswer, welcomeCandidate } from '../candidate_mail.js';
 import {
   accountHelpEmail, accountKey, accountOrigin, mailFromFor, companyApprovedEmail, companyRejectedEmail, createSession, emailHash, existingAccountEmail,
   issueToken, randomToken, recipientCapped, registerEmail, SIGNIN_HELP, staffAddress, TOKEN_TTL_MIN,
@@ -411,6 +412,7 @@ export async function registerVerify(c) {
   if (created.length) await notifyStaff(c, p, created, now);
   const s = await createSession(env, a.id, c.site, now);
   const cookie = { 'Set-Cookie': s.cookie };
+  if (r.kind === 'candidate' && a.created) await afterAnswer(c.waitUntil, () => welcomeCandidate(env, c.mailer, { accountId: a.id, to: p.email, site }, now));
   if (r.kind === 'candidate') return done(c, a.created ? 'registered' : 'signed_in', { created: a.created }, 200, cookie);
   if (!created.length) return done(c, 'company_exists', { employers: [], status: 'exists' }, 200, cookie);
   return done(c, 'company_registered', { employers: created, status: 'pending' }, 200, cookie);

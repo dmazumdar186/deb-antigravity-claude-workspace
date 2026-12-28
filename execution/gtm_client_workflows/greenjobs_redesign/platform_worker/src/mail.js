@@ -126,6 +126,19 @@ export function longDate(iso) {
 }
 
 const SITE_HOME = { ie: 'https://www.greenjobs.ie', uk: 'https://www.greenjobs.co.uk' };
+/** The one HTML shell of the transactional templates (application notification, candidate_mail.js). `inner` is HTML:
+ *  every value in it must already be escaped. */
+export const MAIL_CELL = 'padding:4px 16px 4px 0;vertical-align:top;';
+export function mailHtml(title, inner) {
+  return [
+    '<!doctype html><html><body style="margin:0;padding:16px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222;">',
+    `<h1 style="font-size:22px;margin:0 0 16px;">${escapeHtml(title)}</h1>`,
+    ...inner,
+    '</body></html>',
+  ].join('');
+}
+export const mailTable = (trs) => `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px;">${trs.join('')}</table>`;
+
 // No recipient contact name is stored for the routed inbox, so the greeting is a neutral team salutation.
 export const APPLICATION_GREETING = 'Dear Recruitment Team,';
 
@@ -159,26 +172,23 @@ export function buildApplicationEmail(env, { app, job, cv }) {
   const site = job.site || String(app.id || '').split(':')[0];
   const home = SITE_HOME[site] || SITE_HOME.ie;
   const e = escapeHtml;
-  const cell = 'padding:4px 16px 4px 0;vertical-align:top;';
+  const cell = MAIL_CELL;
   const tr = ([k, v]) => {
     const val = k === 'Email' && isValidEmail(String(v)) ? `<a href="mailto:${e(v)}">${e(v)}</a>` : e(v);
     return `<tr><td style="${cell}font-weight:bold;white-space:nowrap;">${e(k)}:</td><td style="${cell}">${val}</td></tr>`;
   };
-  const html = [
-    '<!doctype html><html><body style="margin:0;padding:16px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222;">',
-    '<h1 style="font-size:22px;margin:0 0 16px;">Job Application</h1>',
+  const html = mailHtml('Job Application', [
     `<p style="margin:0 0 12px;">${e(APPLICATION_GREETING)}</p>`,
     `<p style="margin:0 0 4px;">You have received an application for a job posted on <a href="${home}">GreenJobs</a>.</p>`,
     `<p style="margin:0 0 16px;">${e(intro2)}</p>`,
-    `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px;">${rows.map(tr).join('')}</table>`,
+    mailTable(rows.map(tr)),
     ...(app.cover_note
       ? ['<p style="margin:0 0 4px;font-weight:bold;">The member left the following covering note:</p>',
         `<p style="margin:0 0 16px;white-space:pre-wrap;">${e(app.cover_note)}</p>`]
       : []),
     `<p style="margin:0 0 4px;">${cv ? 'CV attached.' : 'No CV uploaded.'}</p>`,
     `<p style="margin:0;color:#666;font-size:12px;">Application id: ${e(app.id)}</p>`,
-    '</body></html>',
-  ].join('');
+  ]);
   const payload = {
     from: headerSafe(env.MAIL_FROM),
     to: [headerSafe(app.routed_to, 254)],
@@ -234,6 +244,20 @@ export async function accountMailSentToday(db, now) {
   return row?.n || 0;
 }
 
+/** B8: the two candidate mails (candidate_mail.js: "application sent", "welcome"). The confirmation goes to whatever
+ *  address was typed in the form, so both have their own daily line, CANDIDATE_MAIL_DAILY_CAP (default 150, ~3x the
+ *  busiest real day of applications), INSIDE the 'other' line: they can never use up the sends that applications and
+ *  sign-in links need. A mail over the line is dropped quietly (no delivery.failed alert each, which would eat the
+ *  alert reserve); ops get one alert a day. */
+export const CANDIDATE_BUDGET_KEY = 'cand-';
+export const CANDIDATE_MAIL_DAILY_CAP_DEFAULT = 150;
+
+export async function candidateMailSentToday(db, now) {
+  const row = await db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'mail.send' AND at >= ?1 AND request_id LIKE ?2")
+    .bind(`${todayUtc(now)}T00:00:00Z`, `mail:${CANDIDATE_BUDGET_KEY}%`).first();
+  return row?.n || 0;
+}
+
 async function underCap(env, db, now, kind = 'other') {
   return (await transactionalSentToday(db, now)) < mailLimit(env, kind);
 }
@@ -250,7 +274,7 @@ export function isApplicationKey(key) {
 
 export function buildAlertEmail(env, appId, reason, status) {
   const app = isApplicationKey(appId);
-  const what = app ? 'application' : String(appId || '').startsWith('acct-') ? 'account email' : 'email';
+  const what = app ? 'application' : String(appId || '').startsWith('acct-') ? 'account email' : String(appId || '').startsWith(CANDIDATE_BUDGET_KEY) ? 'candidate email' : 'email';
   return {
     from: headerSafe(env.MAIL_FROM),
     to: [headerSafe(env.OPS_ALERT_EMAIL, 254)],
@@ -285,7 +309,8 @@ export function createMailer({ transport } = {}) {
 
   return {
     /** Returns {status: 'dry_run'|'sent'|'failed', reason?}. kind: 'application' (deliverApplication) | 'other'
-     *  (sign-in links and every other transactional mail): picks the budget line (mailLimit). */
+     *  (sign-in links and every other transactional mail): picks the budget line (mailLimit). 'account' and
+     *  'candidate' have their own smaller daily line inside 'other'. */
     async deliver(env, db, payload, { idempotencyKey, now, kind = 'other' }) {
       if (!isLive(env)) return { status: 'dry_run' };
       const refused = refusedRecipients(env, payload);
@@ -306,6 +331,19 @@ export function createMailer({ transport } = {}) {
         return { status: 'failed', reason };
       };
       if (db && (await blockedFor(db, null, payload && payload.to, 'transactional'))) return fail('suppressed');
+      if (kind === 'candidate') {
+        const cap = intVar(env, 'CANDIDATE_MAIL_DAILY_CAP', CANDIDATE_MAIL_DAILY_CAP_DEFAULT);
+        const [mine, room] = await Promise.all([candidateMailSentToday(db, now), underCap(env, db, now, 'other')]);
+        if (mine >= cap || !room) {
+          const day = todayUtc(now);
+          await opsAlert(env, db, { action: 'ops.candidate_mail_budget', entity: 'mail', key: day, detail: { cap, sent: mine },
+            email: { subject: `GreenJobs: candidate mail budget reached (${day})`,
+              text: ['No more "application sent" or welcome mails go to candidates until midnight UTC',
+                `(CANDIDATE_MAIL_DAILY_CAP ${cap}, sent today ${mine}; they also stop when the sign-in line of MAIL_DAILY_CAP is full).`,
+                'Applications themselves and sign-in links are not affected. Check for abuse before raising the cap.'].join('\n') } }, now);
+          return { status: 'failed', reason: 'candidate_budget' };
+        }
+      }
       if (!(await underCap(env, db, now, kind === 'application' ? 'application' : 'other'))) return fail('daily_cap');
       if (kind === 'account') {
         const cap = intVar(env, 'ACCOUNT_MAIL_DAILY_CAP', ACCOUNT_MAIL_DAILY_CAP_DEFAULT);

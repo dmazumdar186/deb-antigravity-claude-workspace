@@ -15,6 +15,7 @@ import { withSecurityHeaders } from './security_headers.js';
 import { isStaffIdpPath, staffIdpRoute } from './staff_idp.js';
 import { closeJob, createJob, editJob, getAdminJob, listAdminEmployers, listAdminJobs } from './routes/admin.js';
 import { apply, deliverApplication } from './routes/apply.js';
+import { confirmApplication } from './candidate_mail.js';
 import { consoleAsset, consoleHtml } from './routes/console.js';
 import { employerRoute } from './routes/employer.js';
 import { importBatch } from './routes/import.js';
@@ -432,7 +433,7 @@ export function createHandler(deps = {}) {
         return new Response(null, { status: 301, headers: { Location: `${board}${path}${url.search}`, 'Cache-Control': 'public, max-age=300' } });
       }
     }
-    if (isAccountPath(path)) return accountRoute({ request, env, site, url, now, rate, mailer });
+    if (isAccountPath(path)) return accountRoute({ request, env, site, url, now, rate, mailer, waitUntil: ctx && typeof ctx.waitUntil === 'function' ? (p) => ctx.waitUntil(p) : null });
     if (method === 'GET' && path === '/api/export/jobs') return exportJobs(request, env, now);
     if (!path.startsWith('/api/')) {
       // The /jobs* route shadows the Pages _redirects rules for old job URLs (/jobs/<n>/<title>.asp), found by the
@@ -556,6 +557,7 @@ export function createHandler(deps = {}) {
           .all();
         let retried = 0;
         let failed = 0;
+        const delivered = [];
         for (const r of results) {
           // Claim: only the tick whose compare-and-set lands sends; a concurrent tick sees changes 0 and skips.
           const claim = await env.DB.prepare(
@@ -572,7 +574,10 @@ export function createHandler(deps = {}) {
           }
           const status = await deliverApplication(env, mailer, r.id, { id: r.job_id, title: r.title }, cv, now);
           if (status === 'failed') failed++;
+          delivered.push([r.id, status]);
         }
+        // after every application: a slow confirmation never holds up the next application
+        await Promise.all(delivered.map(([id, status]) => confirmApplication(env, mailer, id, status, now)));
         if (failed) console.error('cron: deliveries still failing', failed);
         out.retried = retried;
         out.failed = failed;

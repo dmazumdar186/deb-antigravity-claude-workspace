@@ -348,6 +348,10 @@ each on its own domain and key: `MAIL_DAILY_CAP` 1,300 (`APPLY_MAIL_RESERVE` 200
 `LIST_MAIL_DAILY_CAP` 300; 31 x 1,600 = 49,600 <= 50,000 (`release.py check-config` enforces it). The table below is
 the 22 Nov estimate, kept for the record.
 
+**Candidate mails (B8, 28 Dec 2026).** `CANDIDATE_MAILS_ENABLED` "1" sends one "application sent" mail per application and one
+welcome per new candidate account (`src/candidate_mail.js`); "0" switches both off. They have their own line,
+`CANDIDATE_MAIL_DAILY_CAP` 150, inside `MAIL_DAILY_CAP`, so the monthly total above does not change.
+
 **Inputs.** No live "Jobs By Email" count exists yet: `DATA_INVENTORY_2026-11-21.md` E38 has no figure and
 `rethink_2026-11-20/FACTS.md:20` says the alert subscriber count is unknown. Until the full export arrives the
 ratio comes from the REAL_HEADERS fixtures (`tests/greenjobs_redesign/fixtures/strategies/accounts/`: IE + UK = 7

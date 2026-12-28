@@ -10,9 +10,11 @@
 // CV that exists only in this request (CV_STORAGE=attach) must succeed before we answer, because the cron retry
 // cannot re-attach it (failed -> row dropped, 502 delivery_failed). A deferred delivery that fails leaves the row
 // 'failed' (cron retries it for 48 h, alert on the first failure), exactly as a synchronous failure did.
+// The candidate's own "application sent" mail (candidate_mail.js) follows a delivery that was sent; never delays the answer.
 // An unknown job or an external-apply job now also counts against the per-email window (it is read in parallel).
 
 import { buildApplicationEmail, isLive } from '../mail.js';
+import { afterAnswer as later, confirmApplication } from '../candidate_mail.js';
 import { inboxFor } from '../site.js';
 import { err, intVar, json, nowIso, sha256Hex, todayUtc, clientIp } from '../util.js';
 import { cvKey, checkRenderTs, isValidEmail, normEmail, safeParam, sniffCv, validateApplication } from '../validate.js';
@@ -222,7 +224,7 @@ export async function apply(ctx) {
   };
   const live = isLive(env);
   if (ctx.waitUntil && !(live && cv && !cv.key)) {
-    ctx.waitUntil(afterAnswer().catch((e) => console.error('apply: deferred delivery error', appId, e && e.name ? e.name : 'Error')));
+    ctx.waitUntil(afterAnswer().then((s) => confirmApplication(env, mailer, appId, s, now)).catch((e) => console.error('apply: deferred delivery error', appId, e && e.name ? e.name : 'Error')));
     return json({ ok: true, status: 'received', delivery: live ? 'queued' : 'dry_run' }, 201, cors);
   }
   const status = await afterAnswer();
@@ -232,6 +234,7 @@ export async function apply(ctx) {
     await env.DB.prepare('DELETE FROM applications WHERE id = ?1').bind(appId).run();
     return err('delivery_failed', 502, cors);
   }
+  await later(ctx.waitUntil, () => confirmApplication(env, mailer, appId, status, now));
   return json({ ok: true, status: 'received', delivery: status === 'failed' ? 'queued' : status }, 201, cors);
 }
 
