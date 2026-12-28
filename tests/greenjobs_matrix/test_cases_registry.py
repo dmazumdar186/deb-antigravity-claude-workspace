@@ -38,6 +38,7 @@ P0_IDS = [
     "J1-SIGNIN-011",
     "J1-SIGNIN-012",
     "J1-SIGNIN-013",
+    "J1-SIGNIN-014",
     "J1-POST-001",
     "J1-POST-002",
     "J1-LIST-003",
@@ -52,6 +53,7 @@ P0_IDS = [
     "J3-PROFILE-001",
     "J3-SEARCH-001",
     "J3-SEARCH-002",
+    "J3-SEARCH-008",
     "J3-ALERTS-001",
     "J3-ALERTS-002",
     "J4-ONBOARD-001",
@@ -80,6 +82,8 @@ LIVE_RO = [
     "J6-PERF-001",
     "J6-SEC-001",
     "J6-SEC-002",
+    "J6-SEC-003",
+    "J3-SEARCH-005",
     "J6-UX-001",
     "J6-UX-002",
     "J6-SMOKE-001",
@@ -114,7 +118,7 @@ def mr():
 
 
 def test_exactly_97_cases(cases):
-    assert len(cases) == 97
+    assert len(cases) == 118  # +4 Release 3 ci cases (28 Dec); before: +5 Release 2 ci cases (28 Dec); before: +2 Release E ci cases (23 Dec); before: 97 + 3 Release B cases (23 Dec): J1-COMPANY-008, J6-EMAIL-003, J6-SEC-003
 
 
 def test_ids_unique_and_well_formed(cases):
@@ -127,7 +131,7 @@ def test_ids_unique_and_well_formed(cases):
 def test_every_p0_present(cases):
     p0 = [c["id"] for c in cases if c["priority"] == "P0"]
     assert sorted(p0) == sorted(P0_IDS)
-    assert len(p0) == 43
+    assert len(p0) == 45
 
 
 def test_schema(cases):
@@ -147,19 +151,22 @@ def test_schema(cases):
 
 def test_journey_and_status_counts(cases):
     assert collections.Counter(c["journey"] for c in cases) == {
-        "J1": 41,
-        "J2": 14,
-        "J3": 11,
+        "J1": 50,
+        "J2": 16,
+        "J3": 18,
         "J4": 8,
         "J5": 9,
-        "J6": 14,
+        "J6": 17,
     }
     assert collections.Counter(c["matrix_status"] for c in cases) == {
-        "OPEN": 72,
-        "EXPECTED-FAIL-ON-PROD": 13,
-        "NOT-BUILT": 12,
+        # 15 Dec held-case triage (qa/acceptance_coverage_map_2026-12-15.md): all 13 expected-fails of base cc88cd1
+        # obsolete (8 OTP sign-in J1-SIGNIN-001..006/009/010, J1-LIST-002/003, J2-JOBS-003, J3-SEARCH-004, J6-UX-002;
+        # fixed at release 3914b230915c) and 3 of 12 NOT-BUILT built (J1-COMPANY-005/006/007) -> OPEN.
+        # 9 NOT-BUILT remain real.
+        "OPEN": 109,
+        "NOT-BUILT": 9,
     }
-    assert sum(c["executions"] for c in cases) == 270
+    assert sum(c["executions"] for c in cases) == 293
 
 
 def test_needs_counts(cases):
@@ -167,8 +174,8 @@ def test_needs_counts(cases):
         "staging_write": 40,
         "inbox": 19,
         "live_signin": 18,
-        "live_ro": 13,
-        "ci": 5,
+        "live_ro": 15,
+        "ci": 24,
         "live_write": 2,
     }
     assert sorted(c["id"] for c in cases if c["needs"] == "live_ro") == sorted(LIVE_RO)
@@ -234,8 +241,10 @@ def test_recompute_port(mr):
         },
     ]
     assert [j["id"] for j in mr.recompute(jobs, q="ecolog")] == ["1", "3"]
-    assert [j["id"] for j in mr.recompute(jobs, q="the engineer")] == ["2"]
-    assert [j["id"] for j in mr.recompute(jobs, q="cafe")] == ["3"]
+    # J3-SEARCH-001 (15 Dec): the app's rule, board.js applyFilters: no stopwords dropped, no accent folding
+    assert [j["id"] for j in mr.recompute(jobs, q="senior engineer")] == ["2"]
+    assert mr.recompute(jobs, q="the engineer") == []
+    assert [j["id"] for j in mr.recompute(jobs, q="café")] == ["3"]
     assert [j["id"] for j in mr.recompute(jobs, loc="leinster")] == ["2"]
     assert [j["id"] for j in mr.recompute(jobs, sector="Water|Wind energy")] == [
         "2",
@@ -320,8 +329,8 @@ def test_not_automated_reasons(mr, cases):
 def test_plan_offline(mr, capsys):
     assert mr.main(["--plan"]) == 0
     out = json.loads(capsys.readouterr().out)
-    assert out["cases"] == 97 and sorted(out["runnable_live_ro"]) == sorted(LIVE_RO)
-    assert out["rows"] == 97 * 2 - sum(
+    assert out["cases"] == 118 and sorted(out["runnable_live_ro"]) == sorted(LIVE_RO)
+    assert out["rows"] == 118 * 2 - sum(
         1
         for c in json.loads(CASES.read_text(encoding="utf-8"))["cases"]
         if c["sites"] == ["-"]

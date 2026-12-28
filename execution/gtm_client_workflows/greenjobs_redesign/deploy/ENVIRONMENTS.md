@@ -2,7 +2,7 @@
 
 Source of truth: `environments.json` (read by `release.py` and `smoke.py`) and the `[env.staging]` /
 `[env.production]` sections of `platform_worker/wrangler.toml`. `release.py check-config` fails CI if they
-disagree, or if an env section is missing a var (wrangler does not inherit vars or bindings into envs).
+disagree, or if an env section is missing a var (wrangler does not inherit vars or bindings into envs). It also fails on a staging/production difference that is not in `env_exceptions.json`, and on an entry there that no longer differs.
 
 ## Staging (our Cloudflare account)
 
@@ -188,9 +188,12 @@ unchanged by the synthetic rows (stats 133 IE / 81 UK = list).
 
 **Access with a service token (DONE 6 Dec, `access: board_service_token`, `smoke_mode: full`).** Access app
 `e41ed8c2…` (pages.dev `/admin`, `/api/admin` of both boards; staff OIDC IdP + PIN for people) has a Service Auth
-policy for the staging-only smoke service token `bf831f2c70d78d55467fdbed3c88cef8.access` (GreenJobs' account; its
-secret lives only in the staging smoke env, `.tmp/greenjobs_smoke/staging_gj_token.env` in the cloud session, and
-must override the env's ProdCraft `GREENJOBS_SMOKE_ACCESS_*`). `[env.staging-gj]` + `[env.staging-gj-uk]` list that id
+policy for the staging-only smoke service token. Since 15 Dec that is `greenjobs-staging-gj-github-actions`
+(client id `77fce93529c875b10d5f39cbc79dcaa9.access`, Access policy "GreenJobs staging GitHub Actions" on the
+STAGING-GJ app only, expires 15 Dec 2027); its pair lives only in the GitHub `staging-gj` environment secrets
+`GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID` / `_SECRET` and must override the env's ProdCraft `GREENJOBS_SMOKE_ACCESS_*`.
+No script rotates it (MISTAKES_LEDGER 22). The earlier token `bf831f2c…c88cef8.access` stays in Access but is no
+longer allowlisted. `[env.staging-gj]` + `[env.staging-gj-uk]` list that id
 in `ACCESS_SERVICE_TOKEN_IDS` (the Worker still limits it to `SERVICE_SCOPES`: create / read / close a job, the
 console list, the smoke sign-in hook, the CV manifest; staff routes answer 403); `ACCOUNT_DEBUG_HOOK = "1"` on IE
 only (the account flow runs on the IE board; `debugHookOn` also needs DRY_RUN + MAIL_PROVIDER none). Production's
@@ -348,10 +351,6 @@ each on its own domain and key: `MAIL_DAILY_CAP` 1,300 (`APPLY_MAIL_RESERVE` 200
 `LIST_MAIL_DAILY_CAP` 300; 31 x 1,600 = 49,600 <= 50,000 (`release.py check-config` enforces it). The table below is
 the 22 Nov estimate, kept for the record.
 
-**Candidate mails (B8, 28 Dec 2026).** `CANDIDATE_MAILS_ENABLED` "1" sends one "application sent" mail per application and one
-welcome per new candidate account (`src/candidate_mail.js`); "0" switches both off. They have their own line,
-`CANDIDATE_MAIL_DAILY_CAP` 150, inside `MAIL_DAILY_CAP`, so the monthly total above does not change.
-
 **Inputs.** No live "Jobs By Email" count exists yet: `DATA_INVENTORY_2026-11-21.md` E38 has no figure and
 `rethink_2026-11-20/FACTS.md:20` says the alert subscriber count is unknown. Until the full export arrives the
 ratio comes from the REAL_HEADERS fixtures (`tests/greenjobs_redesign/fixtures/strategies/accounts/`: IE + UK = 7
@@ -437,3 +436,18 @@ deployed.
   `mail.greenjobs.co.uk` are the existing mail-server hosts (A 185.43.232.13; `mail.greenjobs.co.uk` is the .co.uk
   MX). `MAIL_FROM`, `LIST_FROM_IE`, `LIST_FROM_UK` (e.g. `GreenJobs.ie <alerts@send.greenjobs.ie>`) are checked by
   `release.py check-config`: any other sender domain fails the release. CUTOVER_RUNBOOK T-2 carries the DNS step.
+
+## Release branches (release/*, operator approval 14 Dec 2026)
+
+Completed fixes can ship from a `release/<name>` branch without shipping unrelated work on main.
+
+1. Authorize on main first. `deploy/release_branches.json` on main lists the branch and the EXACT 40-hex shas allowed to
+   deploy (`{"releases": {"release/<name>": ["<sha>"]}}`). Pinning the sha is the review of everything the branch
+   controls: its own `greenjobs_ci.yml`, tests and `platform_worker/package-lock.json`.
+2. Push the branch. greenjobs-ci runs from the branch; greenjobs-cd-staging (always main's YAML) runs the `authorize`
+   job (no secrets, no deploy queue), then the staging deploy and full smoke for that sha.
+3. Promote from main with `release_branch=release/<name>` and `sha=<sha>`. The verify step runs
+   `release_branch_gate.py` from main: branch allowlisted, sha authorized and on the branch, and the 11 release-tooling
+   files identical to main. Production environment approval, the R2 deploy lock and automatic rollback are unchanged.
+4. Staging is shared: main and release/* use one concurrency group and one staging database; evidence is keyed by sha.
+5. After the production release, reconcile the fixes forward into main by a normal PR.
