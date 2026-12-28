@@ -21,6 +21,7 @@
 import { boardOrigin } from './formpage.js';
 import { errorText } from './page_fallback.js';
 import { nowIso } from './util.js';
+import { within } from './within.js';
 
 export const VERSION_SECONDS = 15;
 const KEEP_SECONDS = 600; // how long the last known version is kept for a D1 outage (longer than any entry lives)
@@ -28,6 +29,7 @@ const D1_WAIT_MS = 1000; // a slow D1 must not hold back a page that is in the c
 export const LAST_GOOD_SECONDS = 86400;
 export const CONFIRMED_SECONDS = 300;
 export const STALE_RENDER = 'stale-copy'; // the x-gj-render of a last good copy (src/uptime.js counts it as a failed check)
+const CACHE_WAIT_MS = 1000; // a cache that does not answer counts as "not in the cache"
 const VERSION_RE = /^[0-9A-Za-z.-]{1,120}$/;
 const NO_VERSION = 'none'; // D1 did not answer and no version is known
 
@@ -45,17 +47,9 @@ const lastGoodKey = (url, v) => new Request(`${url.origin}/api/_last-good?gjv=${
 
 async function readVersion(env, site, now) {
   const at = nowIso(now);
-  let timer;
-  try {
-    const row = await Promise.race([
-      env.DB.prepare(VERSION_SQL).bind(site, at).first(),
-      new Promise((_, no) => { timer = setTimeout(() => no(new Error('timeout')), D1_WAIT_MS); }),
-    ]);
-    // The day is included because a date-only closing date ends at midnight UTC.
-    return [at.slice(0, 10), row.u || '', row.n, row.x || ''].join('.').replace(/[^0-9A-Za-z.-]/g, '');
-  } finally {
-    clearTimeout(timer);
-  }
+  const row = await within(env.DB.prepare(VERSION_SQL).bind(site, at).first(), D1_WAIT_MS, 'job version');
+  // The day is included because a date-only closing date ends at midnight UTC.
+  return [at.slice(0, 10), row.u || '', row.n, row.x || ''].join('.').replace(/[^0-9A-Za-z.-]/g, '');
 }
 
 /** {v: the job version, c: when D1 last confirmed it (ms; absent = never)}. */
@@ -63,7 +57,7 @@ async function jobsVersion(cache, env, site, now, origin, ctx) {
   const key = versionUrl(origin, site);
   let last = null;
   try {
-    const hit = await cache.match(new Request(key));
+    const hit = await within(cache.match(new Request(key)), CACHE_WAIT_MS, 'edge cache');
     const d = hit && hit.status === 200 ? await hit.json() : null;
     if (d && VERSION_RE.test(d.v) && Number.isFinite(d.t)) last = d;
   } catch { /* unreadable: read it from D1 */ }
@@ -108,7 +102,12 @@ export async function cached(request, ctx, { env, site, now, lastGood = false },
   const { v, c } = await jobsVersion(cache, env, site, now, url.origin, canStore ? ctx : { waitUntil() {} });
   // The visitor's headers stay on the lookup: the cache answers If-None-Match with a 304 (B4).
   const key = new Request(`${url.origin}${url.pathname}${url.search}${url.search ? '&' : '?'}gjv=${v}`, { headers: request.headers });
-  const hit = await cache.match(key);
+  let hit = null;
+  try {
+    hit = await within(cache.match(key), CACHE_WAIT_MS, 'edge cache');
+  } catch (e) {
+    console.error('worker: edge cache not read, page rendered', e && e.name ? e.name : 'Error');
+  }
   if (hit) return hit;
   let res;
   try {

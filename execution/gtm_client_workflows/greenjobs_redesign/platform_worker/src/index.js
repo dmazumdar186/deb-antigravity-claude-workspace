@@ -11,6 +11,7 @@ import { createMailer } from './mail.js';
 import { runUptime } from './uptime.js';
 import { SIGN_OUT_PATH, signedOutPage, staffSignOut, withSignOut } from './staff_signout.js';
 import { runOpsChecks } from './opscheck.js';
+import { guardReads } from './within.js';
 import { cached, purgeAfterWrite } from './edge_cache.js';
 import { errorText, retryRead, unavailable } from './page_fallback.js';
 import { createRateLimiter } from './ratelimit.js';
@@ -545,7 +546,7 @@ export function createHandler(deps = {}) {
   const worker = {
     async fetch(request, env, ctx) {
       try {
-        return await withSecurityHeaders(await route(request, env, ctx));
+        return await withSecurityHeaders(await route(request, guardReads(env), ctx));
       } catch (e) {
         // P0 6 Dec: the name alone ("Error") hid a D1 failure; D1's own message carries no bound values, so it is logged.
         const msg = e && typeof e.message === 'string' && e.message.startsWith('D1_') ? e.message.slice(0, 200) : '';
@@ -559,7 +560,8 @@ export function createHandler(deps = {}) {
     // uptime runs first, and each retry row is claimed with a compare-and-set on updated_at plus a lease of
     // RETRY_LEASE_MS, so two overlapping ticks (every-minute cron) never send the same application twice (M-overlap).
     // The retry query is bounded (48 h window, LIMIT 25) and served by applications_delivery (migration 0013, M-scan).
-    async scheduled(event, env, ctx) {
+    async scheduled(event, rawEnv, ctx) {
+      const env = guardReads(rawEnv);
       const now = clock();
       const out = {};
       const errors = [];
@@ -572,7 +574,7 @@ export function createHandler(deps = {}) {
         }
       };
       // Uptime (uptime.js): off (and absent from the result) unless UPTIME_ENABLED = "1".
-      if (env.UPTIME_ENABLED === '1') await stage('uptime', async () => { out.uptime = await runUptime(env, { fetchImpl: deps.uptimeFetch || uptimeFetch(env, ctx), mailer, now }); });
+      if (env.UPTIME_ENABLED === '1') await stage('uptime', async () => { out.uptime = await runUptime(env, { fetchImpl: deps.uptimeFetch || uptimeFetch(rawEnv, ctx), mailer, now }); });
       await stage('retries', async () => {
         const since = nowIso(new Date(now.getTime() - 48 * 3600 * 1000));
         const settled = nowIso(new Date(now.getTime() - 2 * 60 * 1000));

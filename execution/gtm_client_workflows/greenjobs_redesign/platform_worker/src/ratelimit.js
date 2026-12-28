@@ -9,7 +9,8 @@
 // A shared-counter outage degrades to 4 (logged once per isolate), never to a blocked application.
 // Keys never carry raw PII: callers pass hashed emails / IPs.
 
-import { sharedHit } from './rate_counter.js';
+import { COUNTER_WAIT_MS, sharedHit } from './rate_counter.js';
+import { within } from './within.js';
 
 export function createRateLimiter() {
   const mem = new Map();
@@ -17,7 +18,7 @@ export function createRateLimiter() {
   return async function allow(env, { scope, key, limit, windowSec, nowMs, binding }) {
     if (binding && typeof binding.limit === 'function') {
       try {
-        const r = await binding.limit({ key: `${scope}:${key}` });
+        const r = await within(binding.limit({ key: `${scope}:${key}` }), COUNTER_WAIT_MS, 'rate limiter');
         if (r && r.success === false) return false;
       } catch {
         // A limiter outage must not block applications; the window below still applies.
