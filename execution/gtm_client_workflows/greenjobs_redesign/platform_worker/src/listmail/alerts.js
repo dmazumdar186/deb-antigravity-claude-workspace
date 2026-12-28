@@ -100,7 +100,7 @@ export function jobMatches(job, q) {
   if (q.job_type && !lc(job.job_type).includes(lc(q.job_type))) return false;
   const boardCur = job.site === 'uk' ? 'GBP' : job.site === 'ie' ? 'EUR' : null;
   const foreign = Boolean(job.currency && boardCur && job.currency !== boardCur);
-  const top = foreign ? null : (job.sal_max ?? job.sal_min);
+  const top = foreign ? null : ((job.sal_max ?? job.sal_min) || null); // 0 to 0 = no salary given
   if (q.sal_min != null && top != null && Number(top) < Number(q.sal_min)) return false;
   return true;
 }

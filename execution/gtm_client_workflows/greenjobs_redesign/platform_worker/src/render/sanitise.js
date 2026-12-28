@@ -47,7 +47,8 @@ function urljoin(base, href) {
 const DROP_WITH_CONTENT = new Set(['script', 'style', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'svg', 'video', 'audio',
   'math', 'textarea', 'select', 'noscript', 'template', 'title', 'xmp', 'noembed', 'noframes', 'plaintext', 'applet', 'frameset']);
 const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title', 'xmp', 'noembed', 'noframes', 'plaintext', 'noscript']); // unclosed: drop to the end
-const TAG_OPEN = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)(?=[\s/>]|<)/y;
+// Word's own tags (<o:p>, <w:..>, <v:..>, <st1:place>) carry a prefix; any other name with a colon stays text.
+const TAG_OPEN = /<(\/?)((?:(?:[ovwxmOVWXM]|[sS][tT]1):)?[a-zA-Z][a-zA-Z0-9]*)(?=[\s/>]|<)/y;
 const HREF_OK = new Set(['http:', 'https:', 'mailto:', 'tel:']);
 
 function safeHref(body, baseUrl) {
@@ -71,7 +72,7 @@ function safeHref(body, baseUrl) {
 const INLINE_UNKNOWN = new Set(['font', 'small', 'big', 's', 'strike', 'del', 'ins', 'mark', 'code', 'tt', 'abbr', 'acronym', 'cite', 'q', 'label', 'kbd', 'samp', 'var', 'time', 'nobr', 'bdi', 'bdo', 'wbr', 'dfn', 'data', 'ruby', 'rt', 'rp', 'o:p', 'st1:place']);
 function emitTag(closing, rawTag, body, baseUrl) {
   let tag = rawTag.toLowerCase();
-  if (INLINE_UNKNOWN.has(tag)) return ''; // <font>W</font><font>elcome</font> is one word: a space here split it on the page
+  if (INLINE_UNKNOWN.has(tag) || tag.startsWith('st1:')) return ''; // <font>W</font><font>elcome</font> is one word: a space here split it on the page
   if (!KEEP.has(tag)) return ' ';
   if (tag === 'h1' || tag === 'h2') tag = 'h3';
   if (closing) return '</' + tag + '>';
@@ -242,7 +243,7 @@ export function collapseBlankLines(markup) {
 
 // A description is stored as employer HTML (imports) or plain text (console). Plain text renders as escaped
 // paragraphs (validate.renderDescription); HTML goes through the allow-list above.
-const LOOKS_HTML = /<\/?(p|br|ul|ol|li|div|b|strong|em|i|u|h[1-6]|a|span|table|tr|td|blockquote)\b[^>]*>/i;
+const LOOKS_HTML = /<\/?(p|br|ul|ol|li|div|b|strong|em|i|u|h[1-6]|a|span|table|tr|td|blockquote|o:p|st1:[a-z]+)\b[^>]*>/i;
 // Plain text that holds entity codes (&nbsp; &lt; &#x2019; ...) from an HTML-to-text export shows the characters, not
 // the codes: decoded once (semicolon required), then renderPlain escapes, so a decoded < or > is text, never markup.
 // double-encoded markup (&lt;br&gt; &lt;/li&gt; ...) left over from an HTML-to-text export: the decoded formatting tokens

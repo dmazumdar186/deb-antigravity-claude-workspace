@@ -5,7 +5,7 @@ import { renderDescription, safeParam } from '../validate.js';
 import { liveWhere } from '../live.js';
 import { isOldPlatformUrl } from '../oldplatform.js';
 import { descriptionHtml, redactContacts } from '../render/sanitise.js';
-import { feedHtml } from '../render/lib.js';
+import { feedHtml, noSalary } from '../render/lib.js';
 import { boardOrigin } from '../formpage.js';
 
 const LIVE_SQL = `SELECT j.id, j.title, e.name AS employer, j.location, j.region, j.job_type, j.sal_min, j.sal_max,
@@ -155,8 +155,8 @@ export async function exportJobs(request, env, now) {
     next,
     jobs: page.map((r) => ({
       ...toJobsJson(r),
-      sal_min: r.sal_min,
-      sal_max: r.sal_max,
+      sal_min: noSalary(r.sal_min, r.sal_max) ? null : r.sal_min,
+      sal_max: noSalary(r.sal_min, r.sal_max) ? null : r.sal_max,
       cur: r.currency || '',
       period: r.period || '',
       description: shown(r, r.description),

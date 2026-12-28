@@ -13,7 +13,7 @@ import { CONSOLE_CSP, SECURITY_HEADERS, displayLocations, err, json, nowIso } fr
 import { cleanText, escapeHtml } from '../validate.js';
 import * as Q from '../sql_0003.js';
 import { TAXONOMY } from '../render/lib.js';
-import { parseJobId, readJson, SQL_AUDIT } from './admin.js';
+import { companyDisabled, companyDisabledRes, parseJobId, readJson, SQL_AUDIT } from './admin.js';
 
 const HEADERS = { ...SECURITY_HEADERS, 'Content-Security-Policy': CONSOLE_CSP, 'Cache-Control': 'no-store' };
 export const REVIEW_DECIDE_PATH = /^\/api\/admin\/review\/([^/]+)\/approve$/;
@@ -71,12 +71,13 @@ export async function decideReview(ctx, rawId) {
   if (unknown.length) return json({ error: 'unknown_field', fields: unknown.slice(0, 5).map((k) => String(k).slice(0, 40)) }, 400);
 
   const row = await db
-    .prepare(`SELECT r.status, r.suggested_json, j.status AS job_status FROM job_review r JOIN jobs j ON j.id = r.job_id WHERE r.job_id = ?1 AND r.site = ?2`)
+    .prepare(`SELECT r.status, r.suggested_json, j.status AS job_status, j.employer_id FROM job_review r JOIN jobs j ON j.id = r.job_id WHERE r.job_id = ?1 AND r.site = ?2`)
     .bind(p.id, site)
     .first();
   if (!row) return err('not_found', 404);
   if (row.status !== 'queued') return json({ id: p.id, status: row.status, already_decided: true }, 200);
   if (row.job_status === 'closed') return err('job_closed', 409);
+  if (row.job_status === 'draft' && (await companyDisabled(db, row.employer_id))) return companyDisabledRes(row.employer_id);
 
   const suggested = parseList(row.suggested_json);
   let sectors = suggested;

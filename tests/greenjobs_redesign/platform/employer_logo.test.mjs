@@ -23,12 +23,16 @@ async function world(extra = {}) {
 
 // ---- synthetic images (headers only matter: the Worker reads dimensions, it never decodes pixels)
 function png(w, h, pad = 64) {
-  const b = new Uint8Array(33 + pad);
+  const b = new Uint8Array(33 + 12 + pad + 12); // IHDR, one IDAT chunk holding the filler, IEND (a file without IEND is refused)
   b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
   new DataView(b.buffer).setUint32(16, w);
   new DataView(b.buffer).setUint32(20, h);
   b.set([8, 6, 0, 0, 0], 24);
-  for (let i = 33; i < b.length; i++) b[i] = i & 0xff;
+  const v = new DataView(b.buffer);
+  v.setUint32(33, pad);
+  b.set([0x49, 0x44, 0x41, 0x54], 37);
+  for (let i = 0; i < pad; i++) b[41 + i] = i & 0xff;
+  b.set([0x49, 0x45, 0x4e, 0x44], 41 + pad + 4 + 4);
   return b;
 }
 function jpeg(w, h) {

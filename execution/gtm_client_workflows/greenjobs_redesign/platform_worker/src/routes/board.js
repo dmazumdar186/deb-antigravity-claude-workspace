@@ -13,7 +13,7 @@
 // published) and "<source>-<ref>" otherwise (/ie/jobs/gj-<uuid>/).
 
 import { descriptionHtml, redactContacts, stripTags } from '../render/sanitise.js';
-import { TAXONOMY, UNVERIFIED_SOURCE, dashboardKpis, displayLocation, edition, salaryStats, sectorColor, sectorStat, tallies } from '../render/lib.js';
+import { TAXONOMY, UNVERIFIED_SOURCE, dashboardKpis, displayLocation, edition, noSalary, salaryStats, sectorColor, sectorStat, tallies } from '../render/lib.js';
 import { datasetFacets, employerPage, employerSlug, employersIndexSection, gonePage, homeEmployersStrip, homeRow, jobPage, listPage, sitemap, slim } from '../render/pages.js';
 import { err, json, nowIso, SECURITY_HEADERS, todayUtc } from '../util.js';
 import { boardOrigin } from '../formpage.js';
@@ -93,7 +93,7 @@ export function toJob(r, site, origin) {
   const link = r.apply_mode === 'link' && typeof r.apply_url === 'string' && r.apply_url.startsWith('https://') && !isOldPlatformUrl(r.apply_url);
   return {
     id: r.id, slug, title: r.title, employer: r.employer || 'Confidential employer', location: displayLocation(r.location),
-    regions: parseList(r.f_regions), type: r.f_type || '', sal_min: r.sal_min ?? null, sal_max: r.sal_max ?? null, cur: r.currency || null,
+    regions: parseList(r.f_regions), type: r.f_type || '', sal_min: noSalary(r.sal_min, r.sal_max) ? null : r.sal_min, sal_max: noSalary(r.sal_min, r.sal_max) ? null : r.sal_max, cur: r.currency || null,
     period: r.period || null, sal_text: (r.sal_text || '').trim(), sectors, color: sectors[0] ? sectorColor(sectors[0]) : '',
     // The source's own posted date (Strategies LiveDate/CreateDate, Gaia date_gmt); never the import time.
     posted: (r.posted_at || '').slice(0, 10), closing: r.closing_at ? r.closing_at.slice(0, 10) : '',

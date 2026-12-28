@@ -25,12 +25,12 @@ const PAGE = 50;
 const HEADERS = { ...SECURITY_HEADERS, 'Content-Security-Policy': CONSOLE_CSP, 'Cache-Control': 'no-store' };
 
 const companyRow = (db, site, id) => db.prepare(
-  `SELECT e.id, e.name, e.website, e.contact_name, e.contact_email, e.phone, e.source, COALESCE(s.disabled, 0) AS disabled, s.disabled_at
+  `SELECT e.id, e.name, e.website, e.contact_name, e.contact_email, e.phone, e.source, e.updated_at, COALESCE(s.disabled, 0) AS disabled, s.disabled_at
      FROM employers e LEFT JOIN employer_status s ON s.employer_id = e.id WHERE e.id = ?1 AND e.site = ?2`,
 ).bind(id, site).first();
 
 const view = (r) => ({ id: r.id, name: r.name, website: r.website || null, contact_name: r.contact_name || null, contact_email: r.contact_email || null,
-  phone: r.phone || null, source: r.source, disabled: r.disabled === 1, live_jobs: r.live_jobs ?? null, closed_by_disable: r.closed_by_disable ?? 0 });
+  phone: r.phone || null, source: r.source, updated_at: r.updated_at, disabled: r.disabled === 1, live_jobs: r.live_jobs ?? null, closed_by_disable: r.closed_by_disable ?? 0 });
 
 export async function listCompanies(ctx) {
   const { env, site, request } = ctx;
@@ -44,7 +44,7 @@ export async function listCompanies(ctx) {
   const binds = q === null ? [site] : [site, q];
   const n = binds.length;
   const [{ results }, count] = await Promise.all([
-    env.DB.prepare(`SELECT e.id, e.name, e.website, e.contact_name, e.contact_email, e.phone, e.source, COALESCE(s.disabled, 0) AS disabled,
+    env.DB.prepare(`SELECT e.id, e.name, e.website, e.contact_name, e.contact_email, e.phone, e.source, e.updated_at, COALESCE(s.disabled, 0) AS disabled,
         (SELECT COUNT(*) FROM jobs j WHERE j.employer_id = e.id AND j.status = 'live') AS live_jobs,
         (SELECT COUNT(*) FROM employer_disable_jobs d WHERE d.employer_id = e.id AND d.disabled_at = s.disabled_at AND d.outcome IS NULL AND s.disabled = 1) AS closed_by_disable
        FROM employers e LEFT JOIN employer_status s ON s.employer_id = e.id
@@ -76,21 +76,28 @@ export async function editCompany(ctx, id) {
   const next = { name: company.value, website: web.value, contact_name: contact.full, contact_email: normEmail(raw.contact_email), phone: raw.phone };
   const changed = Object.keys(next).filter((k) => (cur[k] ?? null) !== next[k]);
   if (!changed.length) return json({ status: 'saved', replayed: false, changed: [], company: view(cur) });
-  const t = nowIso(now);
+  // H5: the form sends back the updated_at it loaded; another save since then refuses this one. No value sent: no check.
+  const seen = rb.body.updated_at === undefined || rb.body.updated_at === null || rb.body.updated_at === '' ? null : String(rb.body.updated_at);
+  if (seen !== null && seen !== cur.updated_at) return err('stale_version', 409);
+  // whole seconds: a second save within one second still gets a new value
+  const t = nowIso(new Date(Math.max(now.getTime(), (Date.parse(cur.updated_at) || 0) + 1000)));
+  const unchanged = (n) => `(?${n} IS NULL OR (SELECT updated_at FROM employers WHERE id = ?${n + 1}) = ?${n})`; // the update runs last
   // claim the new name / host (a plain INSERT unless this company already holds it: another holder aborts the batch).
   // The old claims stay (no delete): a later company with this company's old name is still shown this company.
   const claim = (kind, key) => db.prepare(`INSERT INTO employer_dedupe_keys (site, kind, key, employer_id, created_at)
-    SELECT ?1, ?2, ?3, ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM employer_dedupe_keys WHERE site = ?1 AND kind = ?2 AND key = ?3 AND employer_id = ?4)`)
-    .bind(site, kind, key, id, t);
+    SELECT ?1, ?2, ?3, ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM employer_dedupe_keys WHERE site = ?1 AND kind = ?2 AND key = ?3 AND employer_id = ?4)
+      AND ${unchanged(6)}`).bind(site, kind, key, id, t, seen, id);
   const stmts = [claim('name', norm)];
   if (domain) stmts.push(claim('domain', domain));
   stmts.push(
+    db.prepare(SQL_AUDIT.replace('VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)', `SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE ${unchanged(8)}`))
+      .bind(nowIso(now), actor, 'employer.edit', 'employer', id, idemKey, JSON.stringify({ fields: changed }), seen, id),
     db.prepare(`UPDATE employers SET name = ?3, name_norm = ?4, website = ?5, contact_name = ?6, contact_email = ?7, phone = ?8, updated_at = ?9
-      WHERE id = ?1 AND site = ?2`).bind(id, site, next.name, norm, next.website, next.contact_name, next.contact_email, next.phone, t),
-    db.prepare(SQL_AUDIT).bind(t, actor, 'employer.edit', 'employer', id, idemKey, JSON.stringify({ fields: changed })),
+      WHERE id = ?1 AND site = ?2 AND ${unchanged(10)}`).bind(id, site, next.name, norm, next.website, next.contact_name, next.contact_email, next.phone, t, seen, id),
   );
   try {
-    await db.batch(stmts);
+    const res = await db.batch(stmts);
+    if (seen !== null && !res[res.length - 1].meta?.changes) return err('stale_version', 409);
   } catch (e) {
     const won = await findCompanyDuplicate(db, site, norm, domain, id);
     if (won) return json({ error: 'company_exists', ...won, employer_id: won.employer.id }, 409);
@@ -192,7 +199,7 @@ export function companiesConsoleHtml(site, email) {
 <table><thead><tr><th>Company</th><th>Website</th><th>Contact</th><th>Live jobs</th><th>Status</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table>
 <p><button type="button" id="prev">Previous</button> <span id="page" role="status"></span> <button type="button" id="next">Next</button></p></section>
 <section id="edit-section" hidden><h2>Edit company</h2><p>The same rules as Create company: every field is required, no field may contain &lt; or &gt; or HTML codes, and the name and website must not belong to another company on this board.</p>
-<form id="edit"><input type="hidden" name="employer_id">
+<form id="edit"><input type="hidden" name="employer_id"><input type="hidden" name="updated_at">
 <label>Company name <input name="company_name" required minlength="2" maxlength="200"></label>
 <label>Website <input name="website" required maxlength="200"></label>
 <label>Contact name <input name="contact_name" required maxlength="120"></label>
@@ -210,6 +217,7 @@ export function companiesConsoleHtml(site, email) {
 const JS = `(() => {
   const $ = (s) => document.querySelector(s);
   const ERR = { company_exists: 'another company on this board already has this name or website', invalid_input: 'please check these fields (every field is needed, without < > or HTML codes):', internal: 'the site could not complete this just now; nothing was changed. Wait a minute and try again', rate_limited: 'too many requests; wait a minute and try again', network: 'the request did not reach the site; check your connection and try again',
+    stale_version: 'someone else changed this company after you opened it. Reload the page and make your change again',
     not_found: 'company not found on this board', forbidden: 'staff only' };
   let q = '';
   let offset = 0;
@@ -262,7 +270,7 @@ const JS = `(() => {
   }
   function edit(c) {
     const f = $('#edit');
-    f.employer_id.value = c.id; f.company_name.value = c.name || ''; f.website.value = c.website || ''; f.contact_name.value = c.contact_name || '';
+    f.employer_id.value = c.id; f.updated_at.value = c.updated_at || ''; f.company_name.value = c.name || ''; f.website.value = c.website || ''; f.contact_name.value = c.contact_name || '';
     f.contact_email.value = c.contact_email || ''; f.phone.value = c.phone || '';
     $('#enable-section').hidden = true; show('#edit-section', '#edit');
   }
@@ -288,7 +296,7 @@ const JS = `(() => {
   $('#edit').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const f = new FormData(ev.target);
-    const body = { company_name: f.get('company_name'), website: f.get('website'), contact_name: f.get('contact_name'), contact_email: f.get('contact_email'), phone: f.get('phone') };
+    const body = { company_name: f.get('company_name'), website: f.get('website'), contact_name: f.get('contact_name'), contact_email: f.get('contact_email'), phone: f.get('phone'), updated_at: f.get('updated_at') };
     const { r, j } = await send('PUT', '/api/admin/companies/' + f.get("employer_id"), body);
     say(r.ok ? (j.changed && j.changed.length ? 'Saved. Changed for ' + body.company_name + ': ' + j.changed.map((k) => (LABEL[k] || LABEL['company_' + k] || String(k).replace(/_/g, ' ')).toLowerCase()).join(', ') + '.' : 'Nothing was changed for ' + body.company_name + '.') : fail(r, j));
     if (r.ok) { $('#edit-section').hidden = true; load(); }
