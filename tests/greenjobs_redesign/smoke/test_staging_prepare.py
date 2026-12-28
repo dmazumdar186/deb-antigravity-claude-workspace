@@ -70,11 +70,10 @@ def db(tmp_path):
     con.executescript((G / "deploy/staging_write_seed.sql").read_text(encoding="utf-8"))
     at = "2026-12-28T10:00:00Z"
     if not con.execute("SELECT 1 FROM accounts WHERE email_norm = ?", (sp.SMOKE_ACCOUNT,)).fetchone():
-        have = {"id": "acct:smoke", "email_norm": sp.SMOKE_ACCOUNT}
-        for _, name, typ, notnull, default, _pk in con.execute("PRAGMA table_info(accounts)").fetchall():
-            if notnull and default is None and name not in have:
-                have[name] = 0 if typ == "INTEGER" else at
-        con.execute(f"INSERT INTO accounts ({','.join(have)}) VALUES ({','.join('?' * len(have))})", list(have.values()))
+        con.execute(
+            "INSERT INTO accounts (id, email_norm, created_at, updated_at) VALUES ('acct:smoke', ?, ?, ?)",
+            (sp.SMOKE_ACCOUNT, at, at),
+        )
     for a in (*sp.ADDRESSES, *OTHERS):
         for n in range(6):  # account_id stays NULL, as for an address that has no account yet
             con.execute(

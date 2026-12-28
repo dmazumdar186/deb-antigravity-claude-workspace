@@ -30,14 +30,26 @@ def schema_db() -> sqlite3.Connection:
     return db
 
 
+COUNT_SQL = {
+    "employers": "SELECT count(1) FROM employers",
+    "jobs": "SELECT count(1) FROM jobs",
+    "job_facets": "SELECT count(1) FROM job_facets",
+    "job_flags": "SELECT count(1) FROM job_flags",
+    "applications": "SELECT count(1) FROM applications",
+    "accounts": "SELECT count(1) FROM accounts",
+    "account_sources": "SELECT count(1) FROM account_sources",
+}
+
+
 def test_builds_schema_valid_synthetic_rows_and_reruns_converge(tmp_path):
     m = seed.build(tmp_path, 0.005)
     db = schema_db()
     for _ in range(2):  # second load = no-op (ON CONFLICT DO NOTHING)
         for f in m["files"]:
             db.executescript((tmp_path / f).read_text(encoding="utf-8"))
+    assert set(m["counts"]) == set(COUNT_SQL)
     for table, n in m["counts"].items():
-        assert db.execute(f"SELECT count(1) FROM {table}").fetchone()[0] == n, table
+        assert db.execute(COUNT_SQL[table]).fetchone()[0] == n, table
     assert (
         db.execute(
             "SELECT count(1) FROM audit_log WHERE action = ?", (seed.MARKER_ACTION,)
