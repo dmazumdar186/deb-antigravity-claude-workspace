@@ -22,9 +22,9 @@ import {
   endSession, issueToken, keepVersions, noAccountEmail, accountHelpEmail, randomToken, sameOrigin, sessionCookie, signInEmail,
   SIGNIN_HELP, staffAddress,
 } from './core.js';
-import { checkForm, EXPIRED_NOTE, guardFields } from './formguard.js';
+import { checkForm, AGAIN_NOTE, guardFields } from './formguard.js';
 import { linkApplication } from './member_apply.js';
-import { candidateFormHtml, formExpired, ipDayLimit, mailAnswer, registerCandidate, registerCompany, registerPage, registerVerify, registerVerifyPage, registrationsOf } from './register.js';
+import { candidateFormHtml, formAgain, ipDayLimit, mailAnswer, registerCandidate, registerCompany, registerPage, registerVerify, registerVerifyPage, registrationsOf } from './register.js';
 import { clientIp, err, intVar, json, nowIso, safeEqual, sha256Hex, SECURITY_HEADERS, todayUtc } from '../util.js';
 import { cvKey, isValidEmail, normEmail, safeParam, sniffCv, validateApplication } from '../validate.js';
 import { shellCtx, shellPage } from '../render/pages.js';
@@ -162,7 +162,7 @@ const audit = (env, now, actor, action, entityId, requestId, detail) =>
 
 // ---------- sign-in ----------
 
-// typedEmail: the sign-in link form shown again after its token expired
+// typedEmail: the sign-in link form shown again (formguard.js 'again')
 async function signInForm(c, note = '', typedEmail = '') {
   const pw = passwordSignInEnabled(c.env);
   return `<h1>Sign in to your account</h1>
@@ -207,7 +207,7 @@ async function signIn(c) {
   const raw = str(b.get('email'), 300);
   if (!isValidEmail(raw)) return fail(c, 'invalid_input', 400, 'Please enter a valid email address.');
   const bot = await checkForm(c, b, 'signin');
-  if (bot === 'expired') return formExpired(c, 'signin', async () => htmlPage(env, site, c.url, now, 'Sign in', await signInForm(c, EXPIRED_NOTE, raw), 400));
+  if (bot === 'again') return formAgain(c, 'signin', async () => htmlPage(env, site, c.url, now, 'Sign in', await signInForm(c, AGAIN_NOTE, raw), 400));
   if (bot) return done(c, 'sent', {}, 200);
   const email = normEmail(raw);
   const acct = await env.DB.prepare("SELECT id FROM accounts WHERE email_norm = ?1 AND status = 'active'").bind(email).first();

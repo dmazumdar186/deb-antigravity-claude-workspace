@@ -5,9 +5,13 @@
 //               to MAX_AGE_MS after issue, for at most MAX_USES sends.
 //   HONEYPOT    a field people never see or reach. Not "website": the company form has a real field of that name.
 // The callers check AFTER their own input validation and BEFORE any row or mail:
-//   'bot'      answer exactly what a real request gets (no oracle); one audit_log row holds site, form and reason only
-//   'expired'  a genuine but old page: show the form again with what was typed and a fresh token
-//   null       go on
+//   'bot'    honeypot filled or token forged: no person gets here, so answer exactly what a real request gets (no oracle)
+//   'again'  too_young (autofill + Enter), missing (page from before this check, or the static copy), expired, reused (the
+//            same page sent over and over): a person can get here, so never a false "sent". The form comes back, 400, with
+//            what was typed and a token that works at once. A bot that reads that answer is held by the limits that were
+//            there before (5 per 10 min and 30 a day per IP, 3 per address, ACCOUNT_MAIL_DAILY_CAP).
+//   null     go on
+// Nothing is mailed or stored for either; one audit_log row holds site, form and reason only (not for 'expired').
 import { accountKey, randomToken } from './core.js';
 import { signLink, verifyLink } from '../listmail/core.js';
 import { nowIso, sha256Hex } from '../util.js';
@@ -19,9 +23,10 @@ export const TOKEN_FIELD = 'form_token';
 export const MIN_AGE_MS = { register: 3000, company: 3000, signin: 2000 };
 export const MAX_AGE_MS = 4 * 60 * 60 * 1000;
 export const MAX_USES = 5;
-export const EXPIRED_NOTE = 'This page was open for a long time, so nothing has been sent yet. Your details are still here: please press the button again.';
+export const AGAIN_NOTE = 'Your request has not been sent yet. Your details are still here: please press the button again.';
+const SILENT = new Set(['honeypot', 'forged']);
 
-/** ready: the form is shown again after an expiry, so the person may press the button at once. */
+/** ready: the form is shown again ('again'), so the person may press the button at once. */
 export async function formToken(c, form, ready = false) {
   const key = accountKey(c.env);
   if (!key) return ''; // the POST answers 503 auth_unavailable before it gets here
@@ -49,15 +54,16 @@ async function reasonFor(c, b, form) {
   return fresh ? null : 'reused';
 }
 
-/** null | 'expired' | 'bot' (already counted). */
+/** null | 'again' | 'bot' (counted here). */
 export async function checkForm(c, b, form) {
   const reason = await reasonFor(c, b, form);
-  if (!reason || reason === 'expired') return reason;
+  if (!reason) return null;
+  if (reason === 'expired') return 'again';
   try {
     await c.env.DB.prepare(SQL_AUDIT).bind(nowIso(c.now), 'account', 'account.bot_blocked', 'form', `${c.site}:${form}`, `bot:${randomToken(9)}`,
       JSON.stringify({ site: c.site, form, reason })).run();
   } catch (e) {
     console.error('accounts: bot_blocked not recorded', e?.name || 'error'); // the block itself stands
   }
-  return 'bot';
+  return SILENT.has(reason) ? 'bot' : 'again';
 }
