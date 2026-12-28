@@ -1,6 +1,6 @@
 // Public board pages rendered from D1 (ARCHITECTURE.md §3.1): job list, job pages, sector views,
-// the jobs sitemap and /api/stats. A post in the console is live on the next request after the
-// edge cache (s-maxage <= 300 s) expires, so within 5 minutes (metric M5: 15 minutes).
+// the jobs sitemap and /api/stats. A post, edit or close in the console shows within about 15 s at the edge (the
+// cache key carries the board's job version, src/edge_cache.js) plus the browser's own max-age=60 (metric M5: 15 minutes).
 //
 // Paths follow the static tree so the redesign's relative links keep working:
 //   /{site}/jobs/            list (filters ?sector= ?loc= (alias ?region=) ?type= ?q=, ?page=N, 25 rows per page)
@@ -24,7 +24,7 @@ import { employerLogo } from '../render/brand.js';
 import { r2Logo } from '../render/logo_key.js';
 
 export const PAGE_SIZE = 25;
-export const CACHE_SECONDS = 300; // edge TTL: a console write is public within 5 minutes
+export const CACHE_SECONDS = 300; // edge TTL; a job write replaces the entry sooner (src/edge_cache.js)
 const MAX_LIVE = 5000;
 const SLUG_RE = /^(?:\d{1,20}|(gj|gaia|broadbean|idibu|logicmelon)-[A-Za-z0-9-]{1,64})$/; // gaia: feed jobs (ie:gaia:<wp id>)
 

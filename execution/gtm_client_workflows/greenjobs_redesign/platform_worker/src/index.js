@@ -10,6 +10,7 @@ import { authenticateAccess, createJwksCache, defaultJwksFetcher } from './auth.
 import { createMailer } from './mail.js';
 import { runUptime } from './uptime.js';
 import { runOpsChecks } from './opscheck.js';
+import { cached, purgeAfterWrite } from './edge_cache.js';
 import { createRateLimiter } from './ratelimit.js';
 import { withSecurityHeaders } from './security_headers.js';
 import { isStaffIdpPath, staffIdpRoute } from './staff_idp.js';
@@ -112,7 +113,7 @@ async function employersIndex(request, env, site, now, url, originFetch, ctx) {
 /** The live figures for stampLive, from the same count /api/stats answers (edge-cached like it); null = do not stamp. */
 async function stampValues(env, site, now, url, ctx) {
   try {
-    const res = await cached(new Request(`${url.origin}/api/stats?site=${site}&stamp=1`), ctx, () => statsRoute(env, site, now, new URL(`${url.origin}/api/stats?site=${site}`), {}));
+    const res = await cached(new Request(`${url.origin}/api/stats?site=${site}&stamp=1`), ctx, { env, site, now }, () => statsRoute(env, site, now, new URL(`${url.origin}/api/stats?site=${site}`), {}));
     return res.status === 200 ? liveValues(await res.clone().json()) : null;
   } catch (e) {
     console.error('worker: live figures for the static page failed, page served as built', e && e.name ? e.name : 'Error');
@@ -178,21 +179,6 @@ export function readSite(url, hostSite) {
  */
 export function signupSite(url, hostSite, cors) {
   return cors && cors['Access-Control-Allow-Origin'] ? readSite(url, hostSite) : hostSite;
-}
-
-/**
- * Edge cache for public GET pages and /api/stats (Cache API; the responses carry s-maxage <= 300 s, so a
- * console write is public within 5 minutes). Requests with an Origin header are not cached (CORS varies).
- * Absent Cache API (tests, local) = no caching. `produce` may return null (not a board path).
- */
-async function cached(request, ctx, produce) {
-  const cache = typeof caches !== 'undefined' && caches && caches.default ? caches.default : null;
-  if (!cache || request.method !== 'GET' || request.headers.get('Origin')) return produce();
-  const hit = await cache.match(request);
-  if (hit) return hit;
-  const res = await produce();
-  if (res && [200, 404, 410].includes(res.status) && ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(cache.put(request, res.clone()));
-  return res;
 }
 
 /**
@@ -411,17 +397,17 @@ export function createHandler(deps = {}) {
         if (!allowed) return err('rate_limited', 429, { 'Retry-After': '60' });
         const auth = await authenticateAccess(request, env, { getKey, nowMs: now.getTime() }, { allowService: true });
         if (!auth.ok) return err(auth.code, auth.status);
-        return importBatch({ request, env, now, actor: auth.actor });
+        return purgeAfterWrite(request, env, ctx, await importBatch({ request, env, now, actor: auth.actor }));
       }
-      return importBatch({ request, env, now });
+      return purgeAfterWrite(request, env, ctx, await importBatch({ request, env, now }));
     }
     // Provider webhooks (bounces, complaints) are server to server and signed (mail_events.js): before CORS.
     if (isMailEventsPath(path)) return mailEventsRoute({ request, env, path, now });
     if (path === '/employer' || path.startsWith('/employer/') || path.startsWith('/api/employer/')) {
-      return employerRoute({ request, env, site, path, now, getKey, rate });
+      return purgeAfterWrite(request, env, ctx, await employerRoute({ request, env, site, path, now, getKey, rate }));
     }
     if (path === '/admin' || path.startsWith('/admin/') || path.startsWith('/api/admin/')) {
-      return admin(request, env, site, path, now);
+      return purgeAfterWrite(request, env, ctx, await admin(request, env, site, path, now));
     }
     if (method === 'OPTIONS' && PUBLIC_PREFLIGHT.test(path)) return preflight(request, env);
     // Eye r3 R3-2: an HTML page on a host that is not the edition's board host (staging: *.workers.dev, where the
@@ -452,7 +438,7 @@ export function createHandler(deps = {}) {
       if (slash) return new Response(null, { status: 301, headers: { Location: `${slash}${url.search}`, 'Cache-Control': 'public, max-age=3600' } });
       let page;
       try {
-        page = await cached(request, ctx, async () => markWorkerRender((await boardRoute(request, env, site, now)) || (await landingRoute(request, env, site, now))));
+        page = await cached(request, ctx, { env, site, now }, async () => markWorkerRender((await boardRoute(request, env, site, now)) || (await landingRoute(request, env, site, now))));
       } catch (e) {
         if (!livePage) throw e;
         const msg = e && typeof e.message === 'string' && e.message.startsWith('D1_') ? e.message.slice(0, 200) : '';
@@ -465,7 +451,7 @@ export function createHandler(deps = {}) {
       const empIndex = EMPLOYERS_INDEX.exec(path);
       if (empIndex && empIndex[1] === site && (method === 'GET' || method === 'HEAD')) {
         if (request.headers.get(FALLBACK_HEADER)) return liveUnavailable(); // a proxy handed our own subrequest back: no loop
-        return cached(request, ctx, () => employersIndex(request, env, site, now, url, originFetch, ctx));
+        return cached(request, ctx, { env, site, now }, () => employersIndex(request, env, site, now, url, originFetch, ctx));
       }
       // Every other page under /{site}/ is a static page (home, insights, guides, sector overview ...): served from
       // the origin with the live job figures stamped in. A request that already is our own origin subrequest handed
@@ -479,11 +465,11 @@ export function createHandler(deps = {}) {
 
     const cors = corsHeaders(request, env);
     if (cors === null) return err('origin_not_allowed', 403);
-    if (method === 'GET' && path === '/api/stats') return cached(request, ctx, () => statsRoute(env, site, now, url, cors));
+    if (method === 'GET' && path === '/api/stats') return cached(request, ctx, { env, site: readSite(url, site), now }, () => statsRoute(env, site, now, url, cors));
     if (method === 'GET' && path === '/api/config') return configRoute(env, readSite(url, site), cors);
-    if (method === 'GET' && path === '/api/home') return cached(request, ctx, () => homeRoute(env, readSite(url, site), now, url, cors));
+    if (method === 'GET' && path === '/api/home') return cached(request, ctx, { env, site: readSite(url, site), now }, () => homeRoute(env, readSite(url, site), now, url, cors));
     if (method === 'GET' && path === '/api/jobs' && url.searchParams.get('view') === 'board') {
-      return cached(request, ctx, () => boardJobsRoute(env, readSite(url, site), now, url, cors));
+      return cached(request, ctx, { env, site: readSite(url, site), now }, () => boardJobsRoute(env, readSite(url, site), now, url, cors));
     }
     if (method === 'GET' && path === '/api/jobs') return listJobs(env, site, now, cors, url);
     const m = JOB_PATH.exec(path);

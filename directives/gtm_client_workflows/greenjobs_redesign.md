@@ -758,6 +758,10 @@ script cannot break them by accident.
   `tests/greenjobs_redesign/test_strategies_import.py` (synthetic fixtures). Header aliases are guesses until the
   first real export.
 - 2026-11-20 (Gaia feed sync): `gaia_feed_sync.py` (wp-json → canonical feed.json + feed.xml, dictionary/title/Jev mapping with review queue, copied-advert dedupe + Jev noul, idempotent outputs, gates), `gaia_feed_mapping.json`, `gaia_feed_eval.py` + hand-labelled E1 (83 jobs) / E2 (1,183 pairs) fixtures, 25 offline tests in `build/run_tests.sh`.
+- 2026-12-28 (B12 edge cache): `platform_worker/src/edge_cache.js` puts the board's job version in the cache key, so
+  a job write or expiry shows within ~15 s at every edge (+ browser max-age=60) instead of 5 min. Any new job writer
+  must bump `jobs.version` and `updated_at`. Promotion-only, logo and company-name changes: still <= 300 s; the
+  static pages' sessionStorage job set: still <= 5 min. Tests: `platform/edge_cache_b12.test.mjs`.
 - 2026-11-20 (boards -> Worker wiring): alert + newsletter forms are live (`src/js/api.js`): `GET /api/config`
   gives ALERTS_ENABLED / NEWSLETTER_ENABLED; off, unknown or no API = "coming soon", nothing posted; on = JSON POST
   (Worker CSRF: JSON only + CORS allow-list, honeypot, 5/10 min rate limit, double opt-in), field errors via
