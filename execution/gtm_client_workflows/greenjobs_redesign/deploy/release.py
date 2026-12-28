@@ -559,6 +559,134 @@ def _check_extra_worker(data: dict[str, Any], primary: dict[str, Any], ec: dict[
     return out
 
 
+# ── environment parity (C2, 28 Dec) ─────────────────────────────────────────
+# Every setting that differs between [env.production] and a staging section of wrangler.toml is on the documented list
+# deploy/env_exceptions.json, or check-config fails. The list describes the wrangler.toml beside it, so it is read from
+# the PAYLOAD tree. Only names are ever printed, never values. check-config only: not part of preflight or promote.
+ENV_EXCEPTIONS = "deploy/env_exceptions.json"
+UNEXPLAINED = "UNEXPLAINED"
+PARITY_KINDS = ("var", "binding", "setting")
+
+
+def _bindings(key: str, node: Any) -> dict[tuple[str, str], Any]:
+    """Bindings of one top-level key: a table (or list of tables) with `binding`, or durable_objects.bindings."""
+    rows = node if isinstance(node, list) else [node]
+    if rows and all(isinstance(r, dict) and "binding" in r for r in rows):
+        return {("binding", str(r["binding"])): (key, r) for r in rows}
+    if isinstance(node, dict) and isinstance(node.get("bindings"), list):
+        return {("binding", str(r.get("name"))): (key, r) for r in node["bindings"]}
+    return {}
+
+
+def _env_settings(
+    data: dict[str, Any], sec: dict[str, Any]
+) -> dict[tuple[str, str], Any]:
+    """(kind, name) -> effective value in one [env.*] section. wrangler does not inherit vars and bindings; every other
+    top-level key it does."""
+    out: dict[tuple[str, str], Any] = {
+        ("var", k): v for k, v in (sec.get("vars") or {}).items()
+    }
+    for k in (set(data) | set(sec)) - {"vars", "env"}:
+        if k in sec:
+            out |= _bindings(k, sec[k]) or {("setting", k): sec[k]}
+        elif not _bindings(k, data[k]):
+            out[("setting", k)] = data[k]
+    return out
+
+
+def env_differences(
+    data: dict[str, Any], envs: list[str] | None = None
+) -> set[tuple[str, str, str]]:
+    """{(kind, name, wrangler env)}: on one side only, or a different value, against [env.production]."""
+    secs = data.get("env") or {}
+    prod = _env_settings(data, secs.get("production") or {})
+    out: set[tuple[str, str, str]] = set()
+    for env, sec in secs.items():
+        if env == "production" or (envs is not None and env not in envs):
+            continue
+        mine = _env_settings(data, sec)
+        out |= {
+            (*key, env)
+            for key in set(prod) | set(mine)
+            if (key in prod) != (key in mine) or prod.get(key) != mine.get(key)
+        }
+    return out
+
+
+def env_parity(
+    cfg: dict[str, Any],
+    env: str | None = None,
+    toml_path: Path | None = None,
+    exceptions_path: Path | None = None,
+) -> tuple[list[str], list[str], str]:
+    """(problems, warnings, notice). Problems: a difference that is not listed, a listed one that no longer exists
+    (stale), an entry with no reason or source. UNEXPLAINED entries only warn. A release sha older than the list has no
+    file: in a payload checkout that is a notice, in this file's own repository it is a problem.
+    """
+    toml_path = toml_path or payload_root() / cfg["worker_dir"] / "wrangler.toml"
+    path = exceptions_path or Path(_app_pkg()) / ENV_EXCEPTIONS
+    if not path.is_file():
+        if payload_root() != ROOT:
+            return (
+                [],
+                [],
+                f"skipped, the payload tree has no {ENV_EXCEPTIONS} (a sha older than the list)",
+            )
+        return [f"{ENV_EXCEPTIONS} is missing"], [], ""
+    data = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+    try:
+        rows = [
+            (
+                e["kind"],
+                e["name"],
+                list(e["envs"]),
+                str(e.get("reason") or "").strip(),
+                str(e.get("source") or "").strip(),
+            )
+            for e in json.loads(path.read_text(encoding="utf-8"))["exceptions"]
+        ]
+    except (ValueError, KeyError, TypeError) as exc:
+        return [f"{ENV_EXCEPTIONS} is unreadable ({type(exc).__name__})"], [], ""
+    envs = None
+    if env and env_kind(env_cfg(cfg, env), env) != "production":
+        ec = env_cfg(cfg, env)
+        envs = [
+            ec["wrangler_env"],
+            *(x.get("wrangler_env", "") for x in ec.get("extra_workers") or []),
+        ]
+    diffs = env_differences(data, envs)
+    problems: list[str] = []
+    warnings: list[str] = []
+    listed: set[tuple[str, str, str]] = set()
+    for kind, name, on, reason, source in rows:
+        if kind not in PARITY_KINDS or not on:
+            problems.append(
+                f"entry {name}: kind must be one of {', '.join(PARITY_KINDS)} and envs not empty"
+            )
+        if not reason or not source:
+            problems.append(
+                f"entry {kind} {name} has no {'source' if reason else 'reason'}"
+            )
+        keys = {(kind, name, e) for e in on if envs is None or e in envs}
+        problems += [
+            f"{k} {n} is listed twice for {e}" for k, n, e in sorted(keys & listed)
+        ]
+        listed |= keys
+        if reason == UNEXPLAINED and keys:
+            warnings.append(
+                f"{UNEXPLAINED} {kind} {name} ({', '.join(sorted(k[2] for k in keys))})"
+            )
+    problems += [
+        f"unlisted difference: {k} {n} ({e} vs production)"
+        for k, n, e in sorted(diffs - listed)
+    ]
+    problems += [
+        f"stale entry: {k} {n} no longer differs on {e}"
+        for k, n, e in sorted(listed - diffs)
+    ]
+    return problems, warnings, ""
+
+
 # ── Staging board proxy (GAP 1): Pages sends exactly the production-routed paths to the staging Worker ──────
 
 PAGES_PROXY_REL = "execution/gtm_client_workflows/greenjobs_redesign/deploy/pages_proxy/_worker.js"  # payload (artifact input)
@@ -3292,7 +3420,13 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{e}: {'ok' if not probs else '; '.join(probs)}")
                 for ph in placeholders(env_cfg(cfg, e)):
                     print(f"{e}: placeholder (blocks --execute) {ph}")
-            return 2 if any(bad.values()) else 0
+            probs, warns, notice = env_parity(cfg, args.env)
+            for w in warns:
+                print(f"env parity: WARNING {w}")
+            for p in probs:
+                print(f"env parity: {p}")
+            print(f"env parity: {'FAIL' if probs else notice or 'ok'}")
+            return 2 if probs or any(bad.values()) else 0
         if args.cmd == "preflight":
             probs = config_preflight(cfg, args.env, os.environ, canary=args.canary)
             for p in probs:
