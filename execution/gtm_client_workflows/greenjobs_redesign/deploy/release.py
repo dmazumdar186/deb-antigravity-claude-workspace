@@ -2694,6 +2694,12 @@ class Release:
         print(f"[{self.env}] {name}: already serving {target}; no rollback needed")
         return True
 
+    def confirm_worker(self, name: str, target: str, wrangler_env: str | None = None) -> None:
+        """Stop unless Cloudflare reports that `target` serves all traffic: `wrangler rollback` exiting 0 is no proof."""
+        now, _ = self.previous_version(f"{name} version after rollback", wrangler_env=wrangler_env)
+        if self.execute and now != target:
+            raise StepError(f"{name}: serving {now} after rollback, recorded target {target}")
+
     def rollback(
         self, record: dict[str, Any], skip_serving: bool = False
     ) -> dict[str, Any]:
@@ -2800,6 +2806,10 @@ class Release:
                     f"/pages/projects/{self.ec['pages'][site]}/deployments/{dep}/rollback",
                 )
                 done.append(f"pages:{site}")
+            # after every target was rolled back, so an unreadable answer here never keeps a site on the bad release
+            self.confirm_worker("worker", wv)
+            for xw in self.ec.get("extra_workers") or []:
+                self.confirm_worker(f"worker:{xw['worker']}", extra[xw["worker"]], xw["wrangler_env"])
             for site, dep in sorted(pages.items()):
                 serving = self.serving_pages_deployment(self.ec["pages"][site])
                 if self.execute and serving != dep:  # the domain must now serve exactly the recorded deployment

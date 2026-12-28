@@ -16,6 +16,7 @@ Rules under test:
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -343,15 +344,32 @@ def test_a_skipped_site_that_fails_the_final_check_keeps_the_intent_open(
 
 
 def test_the_emergency_rollback_still_rolls_every_target_back(cfg, tmp_path, no_toml_placeholders):
-    """Opt-in for recover: the rollback command reads nothing first and skips nothing."""
+    """Opt-in for recover: the rollback command reads nothing first and skips nothing; it reads once, afterwards."""
     seed_committed_lkg(tmp_path)
     rel, fake = mk(resolved(cfg), "production", tmp_path)  # every target already serves the LKG
     rec = release.new_record("production", SHA, True)
     rec["previous"] = {"worker_version_id": V_OLD, "first_deploy": False, "pages_deployments": dict(LIVE_PAGES)}
     out = rel.rollback(rec)
     assert len(worker_rollbacks(fake)) == 1 and len(pages_rollbacks(fake)) == 2
-    assert not any("deployments status" in " ".join(c) for c in fake.calls)
+    reads = [i for i, c in enumerate(fake.calls) if "deployments status" in " ".join(c)]
+    assert len(reads) == 1 and reads[0] > fake.calls.index(worker_rollbacks(fake)[0])
     assert out["rollback"]["done"] == ["worker", "pages:ie", "pages:uk"] and "already_serving" not in out["rollback"]
+
+
+@pytest.mark.parametrize("how, message", [("stuck_workers", f"worker: serving {V_NEW} after rollback"),
+                                          ("unreadable_after", "worker version after rollback failed")])
+def test_a_worker_rollback_that_is_not_proven_keeps_the_intent_open(how, message, cfg, tmp_path, no_toml_placeholders):
+    """`wrangler rollback` exiting 0 is no proof. Both sites still go back first, and recover can be run again."""
+    rel, fake = crashed(cfg, tmp_path, "verified")
+    getattr(fake, how).add("production")
+    with pytest.raises(release.StepError, match=re.escape(message)):
+        rel.recover(execute=True)
+    assert len(pages_rollbacks(fake)) == 2, "the sites are rolled back before the Worker is checked"
+    assert intent(tmp_path)["stage"] == "verified"
+    getattr(fake, how).clear()
+    rel2, _ = mk(resolved(cfg), "production", tmp_path, fake=fake)
+    assert rel2.recover(execute=True)["status"] == "recovered"
+    assert fake.versions["production"] == V_OLD
 
 
 # ── F. detection and refusal ────────────────────────────────────────────────────────────────────────────

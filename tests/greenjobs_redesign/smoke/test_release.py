@@ -209,6 +209,8 @@ class LiveCF(FakeCF):
             set()
         )  # wrangler envs / Pages projects whose serving version cannot be read
         self.empty: set[str] = set()  # the same, answered without a usable version id
+        self.stuck_workers: set[str] = set()  # wrangler envs whose rollback exits 0 but switches nothing
+        self.unreadable_after: set[str] = set()  # wrangler envs whose version cannot be read once rolled back
 
     def runner(self, argv, env):
         rc, out = super().runner(argv, env)
@@ -216,14 +218,17 @@ class LiveCF(FakeCF):
         wenv = argv[argv.index("--env") + 1] if "--env" in argv else ""
         if "deployments status" in line:
             if wenv in self.unreadable:
+                self.unreadable.discard(wenv)  # one failed read, as for the Pages projects below
                 return 1, "Authentication error [code: 10000]"
-            return 0, (
-                ""
-                if wenv in self.empty
-                else f"Version(s): (100%) {self.versions.get(wenv, V_OLD)}\n"
-            )
+            if wenv in self.empty:
+                self.empty.discard(wenv)
+                return 0, ""
+            return 0, f"Version(s): (100%) {self.versions.get(wenv, V_OLD)}\n"
         if rc == 0 and argv[4:5] == ["rollback"]:
-            self.versions[wenv] = argv[5]
+            if wenv not in self.stuck_workers:
+                self.versions[wenv] = argv[5]
+            if wenv in self.unreadable_after:
+                self.unreadable.add(wenv)
         elif (
             rc == 0
             and "wrangler" in line
