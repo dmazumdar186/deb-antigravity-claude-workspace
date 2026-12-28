@@ -17,7 +17,7 @@ const MAX_WINDOW_SEC = 86400;
 
 import { within } from './within.js';
 
-export const COUNTER_WAIT_MS = 1000; // slowest recorded answer on 28 Dec: 110 ms
+export const COUNTER_WAIT_MS = 3000; // slowest recorded answer on 28 Dec: 110 ms
 
 export class RateCounter {
   constructor(state) {

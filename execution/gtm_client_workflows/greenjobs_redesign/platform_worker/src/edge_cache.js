@@ -47,7 +47,8 @@ const lastGoodKey = (url, v) => new Request(`${url.origin}/api/_last-good?gjv=${
 
 async function readVersion(env, site, now) {
   const at = nowIso(now);
-  const row = await within(env.DB.prepare(VERSION_SQL).bind(site, at).first(), D1_WAIT_MS, 'job version');
+  const st = env.DB.prepareRaw ? env.DB.prepareRaw(VERSION_SQL) : env.DB.prepare(VERSION_SQL);
+  const row = await within(st.bind(site, at).first(), D1_WAIT_MS, 'job version');
   // The day is included because a date-only closing date ends at midnight UTC.
   return [at.slice(0, 10), row.u || '', row.n, row.x || ''].join('.').replace(/[^0-9A-Za-z.-]/g, '');
 }
