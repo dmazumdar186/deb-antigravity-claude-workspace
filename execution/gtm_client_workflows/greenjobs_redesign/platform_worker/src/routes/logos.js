@@ -35,7 +35,11 @@ export function sniffImage(b) {
   // PNG: signature, then the IHDR chunk first.
   if (b[0] === 0x89 && ascii(b, 1, 3) === 'PNG' && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a) {
     if (ascii(b, 12, 4) !== 'IHDR') return null;
-    return { ext: 'png', w: u32be(b, 16), h: u32be(b, 20) };
+    // H5: a cut-off file has no IEND chunk: walk the chunks (length, type, data, CRC) until it fits
+    for (let i = 8; i + 12 <= b.length; i += 12 + u32be(b, i)) {
+      if (ascii(b, i + 4, 4) === 'IEND') return { ext: 'png', w: u32be(b, 16), h: u32be(b, 20) };
+    }
+    return null;
   }
   // JPEG: SOI, then walk the marker segments to the first SOFn frame header.
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) {

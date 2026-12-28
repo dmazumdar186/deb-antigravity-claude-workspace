@@ -388,7 +388,7 @@ _RAW_TEXT = {
     "plaintext",
     "noscript",
 }
-_TAG_OPEN = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9]*)(?=[\s/>]|<)")
+_TAG_OPEN = re.compile(r"<(/?)((?:(?:[ovwxmOVWXM]|[sS][tT]1):)?[a-zA-Z][a-zA-Z0-9]*)(?=[\s/>]|<)")
 # Unknown INLINE tags are dropped without a space (a browser shows their text inline, in the same word); every other
 # unknown tag is a block or a break and still becomes a space so words never glue across it. Same set as sanitise.js.
 _INLINE_UNKNOWN = {"font", "small", "big", "s", "strike", "del", "ins", "mark", "code", "tt", "abbr", "acronym", "cite",
@@ -464,7 +464,7 @@ def rebuild_allowed(markup: str, base_url: str) -> str:
                 i = n
             out.append(" ")
             continue
-        if tag in _INLINE_UNKNOWN:  # <font>W</font><font>elcome</font> is one word: a space here split it on the page
+        if tag in _INLINE_UNKNOWN or tag.startswith("st1:"):  # <font>W</font><font>elcome</font> is one word: a space here split it on the page
             continue
         if tag not in _KEEP_TAGS:
             out.append(" ")
@@ -1186,6 +1186,8 @@ def normalise(raw: dict[str, Any], ed_key: str, src: Path, logos_dir: Path, toda
             corrected.append({"id": jid, "title": str(j["title"]).strip(), "salary_text": fix["salary_text"]})
         elif ed_key == "ie" and lc == "uk" and j.get("currency") == "EUR" and (isinstance(j.get("salary_min"), (int, float)) or isinstance(j.get("salary_max"), (int, float))):
             currency_source = UNVERIFIED_SOURCE  # never invent sterling: say where the figure came from
+        if no_salary(j.get("salary_min"), j.get("salary_max")):
+            j = {**j, "salary_min": None, "salary_max": None}
         jobs_out.append({
             "id": jid, "slug": slugify(j.get("slug") or j.get("title")), "title": str(j["title"]).strip(),
             "employer": str(j.get("employer") or "Confidential employer").strip(), "location": display_location(str(j.get("location") or ed["none"]).strip()),
@@ -2039,6 +2041,11 @@ def sparkline_svg(vals: list[int], w: int = 120, h: int = 34) -> str:
             f'<path d="{line}" pathLength="1"/><circle cx="{lx:.1f}" cy="{ly:.1f}" r="3"/></svg>')
 
 
+def no_salary(lo: Any, hi: Any) -> bool:
+    """No figure above 0: "0 to 0" is an unfilled form, not a salary. Mirror of lib.js noSalary."""
+    return not any(isinstance(v, (int, float)) and v > 0 for v in (lo, hi))
+
+
 def salary_label(j: dict[str, Any], ed_cur: str = "") -> str:
     """Mirror of lib.js salaryLabel for server-rendered cards. Always in the
     advertised currency; with ed_cur given and different from the job's, the
@@ -2051,7 +2058,7 @@ def salary_label(j: dict[str, Any], ed_cur: str = "") -> str:
             return f"{s}{int(n / 1000)}k" if n % 1000 == 0 else f"{s}{rnd(n / 100) / 10:g}k"
         return f"{s}{n:g}"
     lo, hi = j.get("sal_min"), j.get("sal_max")
-    if lo is None and hi is None:
+    if no_salary(lo, hi):
         return ""
     per = {"year": "", "month": "/mo", "hour": "/hr", "day": "/day", "week": "/wk"}.get(j.get("period") or "year", "")
     prefix = "up to " if (hi is None and lo is not None and re.search(r"up to", j.get("sal_text") or "", re.I)) else ""
@@ -2368,7 +2375,7 @@ def decode_plain_entities(s: str) -> str:
 def d1_description_html(text: str) -> str:
     """D1 description: imported adverts keep the employer's HTML (normalise() sanitises it, as the Worker's job page
     does); console-written ones are plain text -> entity codes decoded once, then escaped paragraphs on blank lines."""
-    if re.search(r"<(p|div|br|ul|ol|li|strong|b|em|i|h[1-6]|a|span|table)\b", str(text or ""), re.I):
+    if re.search(r"<(p|div|br|ul|ol|li|strong|b|em|i|h[1-6]|a|span|table|/?o:p|/?st1:[a-z]+)\b", str(text or ""), re.I):
         return str(text)
     plain = decode_plain_entities(str(text or ""))
     paras = [p.strip() for p in re.split(r"\n\s*\n", plain.replace("\r\n", "\n")) if p.strip()]

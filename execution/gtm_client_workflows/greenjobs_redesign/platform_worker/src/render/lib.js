@@ -126,13 +126,15 @@ function lstrip(text, chars) {
   while (chars && i < text.length && chars.includes(text[i])) i++;
   return text.slice(i);
 }
+/** No figure above 0: "0 to 0" is an unfilled form, not a salary. Same rule in build_site.py no_salary(). */
+export const noSalary = (lo, hi) => !(lo > 0 || hi > 0);
 export function salaryLabel(j, edCur = '') {
   const cur = j.cur || '';
   const sym = CUR_SYM[cur] || '';
   const money = (n, s = sym) => (n >= 1000 ? (n % 1000 === 0 ? `${s}${Math.trunc(n / 1000)}k` : `${s}${fmtG(rnd(n / 100) / 10)}k`) : `${s}${fmtG(n)}`);
   const lo = j.sal_min ?? null;
   const hi = j.sal_max ?? null;
-  if (lo === null && hi === null) return '';
+  if (noSalary(lo, hi)) return '';
   const per = { year: '', month: '/mo', hour: '/hr', day: '/day', week: '/wk' }[j.period || 'year'] ?? '';
   const prefix = hi === null && lo !== null && /up to/i.test(j.sal_text || '') ? 'up to ' : '';
   const fmt = (a, b, s) => {

@@ -196,6 +196,9 @@ def main() -> int:
             "labels": [
                 {"in": x, "out": b.salary_label(x, ed_meta["currency"])}
                 for x in [
+                    {"sal_min": 0, "sal_max": 0, "cur": "EUR", "period": "year", "sal_text": ""},
+                    {"sal_min": 0, "sal_max": None, "cur": "EUR", "period": "year", "sal_text": ""},
+                    {"sal_min": 0, "sal_max": 30000, "cur": "EUR", "period": "year", "sal_text": ""},
                     {
                         "sal_min": 55000,
                         "sal_max": 65000,

@@ -308,9 +308,9 @@ const CONSOLE_JS = `'use strict';
   // unedited Save sends this, never the textarea (53,729 prod rows hold CR; 9 Dec corpus run)
   let storedDesc = null;
   const say = (t) => { msg.textContent = t; };
-  async function api(method, path, body) {
+  async function api(method, path, body, key) {
     const headers = { 'Content-Type': 'application/json' };
-    if (method !== 'GET') headers['Idempotency-Key'] = crypto.randomUUID();
+    if (method !== 'GET') headers['Idempotency-Key'] = key || crypto.randomUUID();
     const res = await fetch(path, { method, headers, credentials: 'same-origin', body: body ? JSON.stringify(body) : undefined });
     let data = {};
     try { data = await res.json(); } catch (e) { data = {}; }
@@ -543,8 +543,22 @@ const CONSOLE_JS = `'use strict';
     syncMode(); syncSites(); showView([]); loadEditor();
     document.getElementById('form-title').textContent = 'Post a job';
   });
+  // H5: one save at a time, and one key per identical save: the server answers a repeat of it with the job it already made.
+  let saving = false; let saveKey = null; let saveOf = '';
+  async function save(method, path, body) {
+    const of = method + path + JSON.stringify(body);
+    if (!saveKey || of !== saveOf) { saveKey = crypto.randomUUID(); saveOf = of; }
+    const go = form.querySelector ? form.querySelector('button[type=submit]') : null;
+    saving = true; if (go) go.disabled = true;
+    try {
+      const r = await api(method, path, body, saveKey);
+      if (r.status < 400) saveKey = null;
+      return r;
+    } catch (e) { return null; } finally { saving = false; if (go) go.disabled = false; }
+  }
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
+    if (saving) return;
     const f = form.elements;
     if (copying && !f.job_id.value && !f.closing.value) { say('Not saved: a copied job needs a new closing date.'); return; }
     // GRE-5: the box is turned into markup only now, and only if it was edited (an unedited job keeps its stored text).
@@ -573,7 +587,7 @@ const CONSOLE_JS = `'use strict';
       body.regions = regionList(site); // always sent on an edit, so unticking a box removes that region
       for (const k of ['summary', 'job_type', 'sal_text', 'period']) if (!(k in body)) body[k] = '';
       body.version = Number(f.version.value);
-      r = await api('PUT', '/api/admin/jobs/' + encodeURIComponent(f.job_id.value), body);
+      r = await save('PUT', '/api/admin/jobs/' + encodeURIComponent(f.job_id.value), body);
     } else {
       body.sites = ['ie', 'uk'].filter((s) => f['site_' + s].checked);
       if (!body.sites.length) { say('Choose at least one site to post to.'); return; }
@@ -582,8 +596,9 @@ const CONSOLE_JS = `'use strict';
       // H21: sent only when a further region is ticked; otherwise the request is the same as before
       const more = body.sites.filter((s) => regionList(s).length > 1);
       if (more.length) { body.regions_by_site = {}; for (const s of more) body.regions_by_site[s] = regionList(s); }
-      r = await api('POST', '/api/admin/jobs', body);
+      r = await save('POST', '/api/admin/jobs', body);
     }
+    if (!r) { say('Not done: the request did not reach the site, so check the jobs list before trying again. If your change is not there, press Save again.'); return; }
     if (r.status >= 400) say(saveErrorText(r.status, r.data, STAFF));
     else {
       say('Saved. It is on the public board within 5 minutes.');

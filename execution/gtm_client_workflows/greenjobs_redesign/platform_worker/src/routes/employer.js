@@ -38,7 +38,7 @@ import { safeParam, validateJob } from '../validate.js';
 import * as Q from '../sql_0003.js';
 import { splitRegions } from '../render/lib.js';
 import { jobRegions } from './public.js';
-import { closeJob, editJob, parseJobId, publicUrl, readJson, SQL_AUDIT, titleQuery, TITLE_MATCH } from './admin.js';
+import { closeJob, companyDisabled, companyDisabledRes, editJob, parseJobId, publicUrl, readJson, SQL_AUDIT, titleQuery, TITLE_MATCH } from './admin.js';
 import { boardOrigin, wantsHtml } from '../formpage.js';
 import { consoleFacets, facetsStmt, validatePicks } from '../facets.js';
 import { consoleAsset, consoleHtml } from './console.js';
@@ -206,6 +206,7 @@ async function createOwn(ctx, who) {
     if (who.staff) {
       emp = await db.prepare('SELECT id AS employer_id, name FROM employers WHERE id = ?1 AND site = ?2').bind(p.value, site).first();
       if (!emp) return json({ error: 'invalid_input', fields: ['employer_id'] }, 400);
+      if (await companyDisabled(db, emp.employer_id)) return companyDisabledRes(emp.employer_id);
     } else {
       emp = who.employers.find((e) => e.employer_id === p.value);
       if (!emp) return err('forbidden', 403); // another employer, or an employer row of another board

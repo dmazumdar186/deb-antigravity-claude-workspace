@@ -111,6 +111,10 @@ const parseArr = (s) => {
 };
 
 /** Public page of a job (for the console's "View live" link). */
+/** 0020: a disabled company has no live job; only Enable on /admin/companies changes that. */
+export const companyDisabled = async (db, id) => Boolean(id && (await db.prepare('SELECT 1 AS x FROM employer_status WHERE employer_id = ?1 AND disabled = 1').bind(id).first()));
+export const companyDisabledRes = (id) => json({ error: 'company_disabled', employer_id: id }, 409);
+
 export const publicPath = (id) => `/${id.split(':')[0]}/jobs/${slugOf(id)}/`;
 /** B3 D4: the link is absolute to the job's OWN board (CANONICAL_ORIGIN_<SITE>), so a UK copy's link works from the
  * IE console (production routes only /ie/jobs* on the IE host). Unset origin (tests, dev) = relative, as before. */
@@ -309,9 +313,7 @@ export async function createJob(ctx) {
     ids.push(id);
     const emp = await employerFor(db, s, job.employer, ts);
     // 0020: a disabled company cannot post (Enable on /admin/companies first); nothing has been written yet
-    if (!emp.stmt && (await db.prepare('SELECT 1 AS x FROM employer_status WHERE employer_id = ?1 AND disabled = 1').bind(emp.id).first())) {
-      return json({ error: 'company_disabled', employer_id: emp.id }, 409);
-    }
+    if (!emp.stmt && (await companyDisabled(db, emp.id))) return companyDisabledRes(emp.id);
     if (emp.stmt) stmts.push(emp.stmt);
     stmts.push(
       db.prepare(SQL_JOB_UPSERT).bind(
@@ -363,7 +365,10 @@ export async function editJob(ctx, rawId, opts = {}) {
   if (!provided.has('regions') && (!base.facets_set || !base.regions.length || (provided.has('region') && !sameRegion))) delete merged.regions;
   const allowStatus = current.status === 'closed' && !provided.has('status') ? ['closed'] : ['draft', 'live'];
   const today = todayUtc(now);
-  const v = validateJob(merged, { site, today, provided, allowStatus });
+  // a wordless description is refused, but one already stored never blocks an edit (the console sends it back every time)
+  const flat = (s) => String(s ?? '').replace(/\r\n?/g, '\n').trim();
+  const storedDescription = flat(merged.description) === flat(base.description);
+  const v = validateJob(merged, { site, today, provided, allowStatus, storedDescription });
   // Taxonomy picks: validated whenever the job has facets or the edit touches one; an imported job with no
   // facets yet keeps its raw labels until staff pick (or the import classifier writes them).
   const touchPicks = base.facets_set || PICKS.some((k) => provided.has(k));
@@ -388,7 +393,7 @@ export async function editJob(ctx, rawId, opts = {}) {
     delete tMerged.version;
     if (!tBase.facets_set || !tBase.regions.length) delete tMerged.regions;
     const tAllow = twinRow.status === 'closed' && !tProvided.has('status') ? ['closed'] : ['draft', 'live'];
-    const tv = validateJob(tMerged, { site: tSite, today, provided: tProvided, allowStatus: tAllow });
+    const tv = validateJob(tMerged, { site: tSite, today, provided: tProvided, allowStatus: tAllow, storedDescription: storedDescription || !tProvided.has('description') });
     const tpk = touchPicks || tBase.facets_set ? validatePicks(tMerged, tSite) : { ok: true, errors: [], value: null };
     for (const e of [...(tv.ok ? [] : tv.errors), ...tpk.errors]) errors.push(`twin.${e}`);
     if (!errors.length) tw = { row: twinRow, site: tSite, base: tBase, provided: tProvided, j: tv.value, picks: tpk.value };
@@ -402,6 +407,8 @@ export async function editJob(ctx, rawId, opts = {}) {
     if (emp.stmt) stmts.push(emp.stmt);
     employerId = emp.id;
   }
+  // H5: the same refusal as a new job when the edit would leave a disabled company's job live; closing and drafting pass
+  if (j.status === 'live' && (await companyDisabled(db, employerId))) return companyDisabledRes(employerId);
   const picks = pk.value;
   const region = picks ? picks.region : j.region;
   const jobType = picks ? picks.job_type : j.job_type;
@@ -433,6 +440,12 @@ export async function editJob(ctx, rawId, opts = {}) {
       if (emp.stmt) stmts.push(emp.stmt);
       tEmp = emp.id;
     }
+    // H5: the twin's own company is disabled: a twin that is off the board stays off, and does not block this edit
+    if (tj.status === 'live' && (await companyDisabled(db, tEmp))) {
+      if (tw.row.status === 'live') return companyDisabledRes(tEmp);
+      tj.status = tw.row.status;
+      tw.held = true;
+    }
     const tp = tw.picks;
     const tSectors = tp ? tp.sectors : tj.sectors;
     twinAt = stmts.length;
@@ -462,7 +475,7 @@ export async function editJob(ctx, rawId, opts = {}) {
   if (tw) {
     if ((res[twinAt].meta?.changes ?? 0) > 0) {
       await auditStmt(db, { now, actor, action: 'job.update', entityId: tw.row.id, requestId: idemKey, detail: { fields: [...tw.provided].sort(), twin_of: p.id } }).run();
-      urls.push(publicUrl(env, tw.row.id));
+      if (!tw.held) urls.push(publicUrl(env, tw.row.id));
     } else console.error('admin: twin_edit_skipped (twin changed concurrently)');
   }
   return json({ id: p.id, version: newVersion, url: urls[0], urls }, 200);

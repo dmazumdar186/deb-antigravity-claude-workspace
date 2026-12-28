@@ -173,8 +173,17 @@ export const JOB_FIELDS = [
 ];
 export const FREE_TEXT_FIELDS = ['title', 'employer', 'location', 'description', 'summary', 'sal_text'];
 
+/** Does the text show a letter or a number once markup, comments and entity codes are gone? */
+function hasWords(s) {
+  const t = s.replace(/<(script|style)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ').replace(/<!--[\s\S]*?(?:-->|$)/g, ' ').replace(/<\/?[a-z][^<>]*>/gi, ' ')
+    .replace(/&#(x[0-9a-f]{1,6}|[0-9]{1,7});?/gi, (m, n) => { const c = Number(/^x/i.test(n) ? `0${n}` : n); return c > 0 && c <= 0x10ffff ? String.fromCodePoint(c) : ' '; })
+    .replace(/&[a-z]+;/gi, ' ');
+  return /[\p{L}\p{N}]/u.test(t);
+}
+
 function intOrNull(v) {
   if (v === undefined || v === null || v === '') return { ok: true, value: null };
+  if (typeof v !== 'number' && (typeof v !== 'string' || !v.trim())) return { ok: false }; // Number(true) = 1, Number('  ') = 0
   const n = typeof v === 'number' ? v : Number(v);
   if (!Number.isInteger(n) || n < 0 || n > SAL_CEILING) return { ok: false };
   return { ok: true, value: n };
@@ -208,6 +217,7 @@ export function validateJob(input, opts) {
   // so it never counts towards the 20 minimum
   if (typeof out.description === 'string' && out.description.startsWith(DESC_EDITOR_MARK)
     && out.description.length - DESC_EDITOR_MARK.length < 20) errors.push('description');
+  else if (typeof out.description === 'string' && !opts.storedDescription && !hasWords(out.description)) errors.push('description');
   text('summary', { max: 300, required: false });
   text('sal_text', { max: 120, required: false });
 
