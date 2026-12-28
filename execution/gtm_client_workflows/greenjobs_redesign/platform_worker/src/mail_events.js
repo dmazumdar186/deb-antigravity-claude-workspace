@@ -14,9 +14,15 @@
 //   anything else                         -> 200, ignored
 // PII: only sha256('gj-list|' + email) is stored (the same hash as every suppression row).
 // rampCap: live list sends per UTC day = LIST_MAIL_RAMP_START (day 1), then 2 x yesterday's list sends while
-// yesterday's hard bounces < LIST_MAIL_RAMP_MAX_BOUNCE_PCT (default 2) % and complaints < LIST_MAIL_RAMP_MAX_COMPLAINT_PCT
-// (default 0.1) % of them; above either the list stream is PAUSED (cap 0, one 'list.ramp_paused' audit row per day)
-// until staff raise the limits or the next clean day. LIST_MAIL_RAMP_START = "0" turns the ramp off (cap = LIST_MAIL_DAILY_CAP).
+// yesterday was clean. Not clean = the list stream is PAUSED (cap 0, one 'list.ramp_paused' audit row per day) until
+// staff raise the limits or the next clean day. Not clean means, with yesterday's live list sends:
+//   >= LIST_MAIL_RAMP_MIN_SAMPLE (default 50): hard bounces >= LIST_MAIL_RAMP_MAX_BOUNCE_PCT (default 2) % of them, or
+//      complaints >= LIST_MAIL_RAMP_MAX_COMPLAINT_PCT (default 0.1) % of them;
+//   fewer: hard bounces >= LIST_MAIL_RAMP_MAX_BOUNCES (default 5) or complaints >= LIST_MAIL_RAMP_MAX_COMPLAINTS (default
+//      2), as counts: one dead address among ten sends is not a reputation problem (28 Dec 2026: five days paused so).
+// A bounced or complaining address is suppressed at once either way (SUPPRESS). A pause holds bulk list mail only:
+// confirmation mails (listmail/core.js REQUESTED) are not under the ramp. LIST_MAIL_RAMP_START = "0" turns the ramp off
+// (cap = LIST_MAIL_DAILY_CAP).
 
 import { err, intVar, json, nowIso, todayUtc } from './util.js';
 import { listHash, bareAddress } from './listmail/suppression.js';
@@ -149,7 +155,7 @@ function numVar(env, name, def) {
   return Number.isFinite(n) && n >= 0 ? n : def;
 }
 
-/** {cap, paused?} for today's LIVE list sends (see the header). Never throws: a failed lookup = paused (fail closed). */
+/** {cap, paused?} for today's LIVE bulk list sends (see the header). Never throws: a failed lookup = paused (fail closed). */
 export async function rampCap(env, db, now) {
   const start = intVar(env, 'LIST_MAIL_RAMP_START', 0);
   if (!(start > 0)) return { cap: Infinity };
@@ -158,17 +164,20 @@ export async function rampCap(env, db, now) {
     const sent = (await db.prepare("SELECT COUNT(*) AS n FROM list_mail_ledger WHERE day = ?1 AND status = 'sent'").bind(y).first())?.n || 0;
     const ev = (await db.prepare("SELECT kind, COUNT(*) AS n FROM mail_events WHERE stream = 'list' AND day = ?1 GROUP BY kind").bind(y).all()).results || [];
     const by = Object.fromEntries(ev.map((r) => [r.kind, r.n]));
-    if (sent > 0) {
-      const bounce = (100 * (by.hard_bounce || 0)) / sent;
-      const complaint = (100 * (by.complaint || 0)) / sent;
-      if (bounce >= numVar(env, 'LIST_MAIL_RAMP_MAX_BOUNCE_PCT', 2) || complaint >= numVar(env, 'LIST_MAIL_RAMP_MAX_COMPLAINT_PCT', 0.1)) {
-        const t = nowIso(now);
-        await db.prepare('INSERT OR IGNORE INTO audit_log (at, actor, action, entity, entity_id, request_id, detail_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
-          .bind(t, 'system', 'list.ramp_paused', 'list', y, `list.ramp_paused:${todayUtc(now)}`, JSON.stringify({ sent, bounce_pct: +bounce.toFixed(2), complaint_pct: +complaint.toFixed(3) }))
-          .run();
-        console.error('listmail: ramp_paused', y);
-        return { cap: 0, paused: true };
-      }
+    const bounces = by.hard_bounce || 0;
+    const complaints = by.complaint || 0;
+    const byPercent = sent >= intVar(env, 'LIST_MAIL_RAMP_MIN_SAMPLE', 50); // always > 0
+    const pct = (n) => (sent > 0 ? (100 * n) / sent : 0);
+    const over = byPercent
+      ? pct(bounces) >= numVar(env, 'LIST_MAIL_RAMP_MAX_BOUNCE_PCT', 2) || pct(complaints) >= numVar(env, 'LIST_MAIL_RAMP_MAX_COMPLAINT_PCT', 0.1)
+      : bounces >= intVar(env, 'LIST_MAIL_RAMP_MAX_BOUNCES', 5) || complaints >= intVar(env, 'LIST_MAIL_RAMP_MAX_COMPLAINTS', 2);
+    if (over) {
+      const detail = { sent, hard_bounces: bounces, complaints, bounce_pct: +pct(bounces).toFixed(2), complaint_pct: +pct(complaints).toFixed(3), rule: byPercent ? 'percent' : 'count' };
+      await db.prepare('INSERT OR IGNORE INTO audit_log (at, actor, action, entity, entity_id, request_id, detail_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
+        .bind(nowIso(now), 'system', 'list.ramp_paused', 'list', y, `list.ramp_paused:${todayUtc(now)}`, JSON.stringify(detail))
+        .run();
+      console.error('listmail: ramp_paused', y);
+      return { cap: 0, paused: true };
     }
     return { cap: Math.max(start, 2 * sent) };
   } catch {

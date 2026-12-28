@@ -7,6 +7,7 @@
 // Cron (runAlerts, every scheduled tick; idempotent, a tick with nothing new is a no-op):
 //   1. expire: pending rows past confirm_expires_at (30 days) are deleted; an expired import also gets a
 //      'reconfirm_expired' suppression so a later import never mails that person again
+//      then the sign-up confirmations held by the daily cap are sent, once each, before any bulk mail (core.js sendHeld)
 //   2. re-confirm: ONE mail per imported person (site + email) for pending imports only. accounts_import.py (migration
 //      0008 alert_import_consent): consent recorded -> imported 'active', never re-confirmed; no consent recorded ->
 //      'pending' + mail_ok 1 (this mail); Consent = 0 exported -> mail_ok 0 (no mail; confirm in the account).
@@ -23,8 +24,8 @@ import { displayLocations, intVar, nowIso, sha256Hex, todayUtc, err, json } from
 import { liveWhere } from '../live.js';
 import { isValidEmail, normEmail } from '../validate.js';
 import {
-  CONFIRM_TTL_DAYS, DAY_MS, DONE_SQL, addDays, board, channelLive, emailHash, esc, isSuppressed, isoWeek, ledgerMark,
-  listEmail, newRun, page, randomNonce, sendListMail, signLink, signingKey, suppress, verifyLink, weekStart,
+  CONFIRM_TTL_DAYS, DAY_MS, DONE_SQL, addDays, board, channelLive, emailHash, esc, heldConfirms, isSuppressed, isoWeek, ledgerMark,
+  listEmail, newRun, page, randomNonce, sendHeld, sendListMail, signLink, signingKey, suppress, verifyLink, weekStart,
 } from './core.js';
 import { runExpiryReminders } from './expiry.js';
 
@@ -254,10 +255,15 @@ export async function signupAlert({ env, db, site, now, transport, secret, b, em
   await db.prepare(`INSERT INTO alert_subscriptions (id, site, email_norm, query_json, query_hash, frequency, status, created_at, updated_at)
     VALUES (?1, ?2, ?3, ?4, ?5, 'daily', 'pending', ?6, ?6) ON CONFLICT (site, email_norm, query_hash) DO NOTHING`)
     .bind(id, site, email, qjson, qhash, t).run();
+  return sendListMail({ env, db, now, run: newRun(env, 1), transport }, confirmMail({ db, now, secret, b, id, period: day, site, email, query }));
+}
+
+/** sendListMail's arguments for a sign-up's confirmation mail (the sign-up itself, or the cron for a held one). */
+function confirmMail({ db, now, secret, b, id, period, site, email, query }) {
+  const t = nowIso(now);
   const expires = addDays(now, CONFIRM_TTL_DAYS);
-  const run = newRun(env, 1);
-  return sendListMail({ env, db, now, run, transport }, {
-    channel: 'alerts', kind: 'confirm', key: id, period: day, site,
+  return {
+    channel: 'alerts', kind: 'confirm', key: id, period, site,
     build: async () => {
       const token = await signLink(secret, ['ac', id, Math.floor(Date.parse(expires) / 1000), randomNonce()]);
       await db.prepare("UPDATE alert_subscriptions SET confirm_token_hash = ?2, updated_at = ?3 WHERE id = ?1 AND status = 'pending'").bind(id, await sha256Hex(token), t).run();
@@ -266,7 +272,7 @@ export async function signupAlert({ env, db, site, now, transport, secret, b, em
         .bind(id, expires, t).run();
       return confirmEmail(secret, b, { to: email, subId: id, token, queries: [query], reconfirm: false });
     },
-  });
+  };
 }
 
 /** 'ok' | 'already' | 'expired' | 'invalid'. 'ac' confirms one alert; 'ar' confirms a person's imported alerts. */
@@ -323,6 +329,14 @@ async function expirePending(db, now) {
     await db.prepare('DELETE FROM alert_meta WHERE sub_id = ?1').bind(r.id).run();
   }
   return rows.length;
+}
+
+/** Sign-ups whose confirmation was held by the daily cap: sent now, before any bulk mail (core.js sendHeld). */
+async function heldAlertConfirms(ctx, secret) {
+  const { env, db, now } = ctx;
+  if (!channelLive(env, 'alerts')) return {};
+  const rows = await heldConfirms(db, 'confirm', 'alert_subscriptions', 's.email_norm AS email, s.query_json', now);
+  return sendHeld(ctx, 'confirm', rows, (r) => confirmMail({ db, now, secret, b: board(env, r.site), id: r.id, period: r.period, site: r.site, email: r.email, query: parseQuery(r.query_json) }));
 }
 
 async function reconfirmImports(ctx, secret, stats) {
@@ -466,6 +480,7 @@ export async function runAlerts(ctx) {
   if (!secret) return { ...out, skipped: 'no_signing_key' };
   try {
     out.expired = await expirePending(ctx.db, ctx.now);
+    out.held = await heldAlertConfirms(ctx, secret);
     await reconfirmImports(ctx, secret, out.reconfirm);
     await digests(ctx, secret, out.digest);
   } catch (e) {

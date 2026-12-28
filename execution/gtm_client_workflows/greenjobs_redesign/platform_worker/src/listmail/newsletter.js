@@ -19,8 +19,8 @@
 import { CONSOLE_CSP, SECURITY_HEADERS, displayLocations, err, intVar, json, nowIso, sha256Hex, todayUtc, uuidFromSeed } from '../util.js';
 import { escapeHtml, isValidEmail, normEmail } from '../validate.js';
 import {
-  CONFIRM_TTL_DAYS, DONE_SQL, addDays, board, channelLive, esc, isSuppressed, ledgerMark, listEmail, newRun, page,
-  randomNonce, sendListMail, signLink, signingKey, suppress, verifyLink,
+  CONFIRM_TTL_DAYS, DONE_SQL, addDays, board, channelLive, esc, heldConfirms, isSuppressed, ledgerMark, listEmail, newRun, page,
+  randomNonce, sendHeld, sendListMail, signLink, signingKey, suppress, verifyLink,
 } from './core.js';
 import { tokenFrom } from './alerts.js';
 
@@ -91,9 +91,15 @@ export async function signupNewsletter({ env, db, site, now, transport, secret, 
   if (existing && existing.status !== 'pending') return { status: existing.status };
   await db.prepare(`INSERT INTO newsletter_subscribers (id, site, email_norm, status, created_at, updated_at) VALUES (?1, ?2, ?3, 'pending', ?4, ?4)
     ON CONFLICT (site, email_norm) DO NOTHING`).bind(id, site, email, t).run();
+  return sendListMail({ env, db, now, run: newRun(env, 1), transport }, confirmMail({ db, now, secret, b, id, period: todayUtc(now), site, email }));
+}
+
+/** sendListMail's arguments for a sign-up's confirmation mail (the sign-up itself, or the cron for a held one). */
+function confirmMail({ db, now, secret, b, id, period, site, email }) {
+  const t = nowIso(now);
   const expires = addDays(now, CONFIRM_TTL_DAYS);
-  return sendListMail({ env, db, now, run: newRun(env, 1), transport }, {
-    channel: 'newsletter', kind: 'nl_confirm', key: id, period: todayUtc(now), site,
+  return {
+    channel: 'newsletter', kind: 'nl_confirm', key: id, period, site,
     build: async () => {
       const token = await signLink(secret, ['nc', id, Math.floor(Date.parse(expires) / 1000), randomNonce()]);
       await db.prepare("UPDATE newsletter_subscribers SET confirm_token_hash = ?2, confirm_expires_at = ?3, updated_at = ?4 WHERE id = ?1 AND status = 'pending'")
@@ -108,7 +114,7 @@ export async function signupNewsletter({ env, db, site, now, transport, secret, 
         unsubUrl: await unsubUrl(secret, b, id),
       });
     },
-  });
+  };
 }
 
 export async function confirmNewsletter(db, secret, token, now) {
@@ -318,6 +324,10 @@ export async function runNewsletter(ctx) {
     const ex = await db.prepare("DELETE FROM newsletter_subscribers WHERE status = 'pending' AND confirm_expires_at IS NOT NULL AND confirm_expires_at < ?1").bind(t).run();
     out.expired = ex.meta?.changes || 0;
     const live = channelLive(env, 'newsletter');
+    if (live) { // confirmations held by the daily cap first; a bulk pause (run.capped) does not stop them
+      const held = await heldConfirms(db, 'nl_confirm', 'newsletter_subscribers', 's.email_norm AS email', now);
+      out.held = await sendHeld(ctx, 'nl_confirm', held, (r) => confirmMail({ db, now, secret, b: board(env, r.site), id: r.id, period: r.period, site: r.site, email: r.email }));
+    }
     const queued = (await db.prepare("SELECT * FROM newsletters WHERE status = 'queued' ORDER BY queued_at, id LIMIT 5").all()).results;
     for (const nl of queued) {
       if (run.capped) break;

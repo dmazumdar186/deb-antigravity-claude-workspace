@@ -29,6 +29,7 @@ import { nowIso } from '../util.js';
 
 const ALERT_KINDS = "('confirm','reconfirm','digest')";
 const NL_KINDS = "('nl_confirm','newsletter')";
+const FAILED = "(status = 'failed' AND COALESCE(reason, '') <> 'held')"; // 'held' = a confirmation waiting for the day's cap, not a failure
 
 async function one(db, sql, ...args) {
   const r = await db.prepare(sql).bind(...args).first();
@@ -50,13 +51,13 @@ export async function listMeasures(env, now = new Date()) {
     out.alerts_pending = await one(db, "SELECT COUNT(*) AS n FROM alert_subscriptions WHERE status = 'pending'");
     out.alerts_unsubscribed = await one(db, "SELECT COUNT(*) AS n FROM alert_subscriptions WHERE status = 'unsubscribed'");
     out.alerts_dry_run_7d = await one(db, `SELECT COUNT(*) AS n FROM list_mail_ledger WHERE kind IN ${ALERT_KINDS} AND status = 'dry_run' AND updated_at >= ?1`, since);
-    const everLive = await one(db, `SELECT COUNT(*) AS n FROM list_mail_ledger WHERE kind IN ${ALERT_KINDS} AND status IN ('sent','failed')`);
+    const everLive = await one(db, `SELECT COUNT(*) AS n FROM list_mail_ledger WHERE kind IN ${ALERT_KINDS} AND (status = 'sent' OR ${FAILED})`);
     if (everLive) {
       out.alerts_sent = await one(db, `SELECT COUNT(*) AS n FROM list_mail_ledger WHERE kind IN ${ALERT_KINDS} AND status = 'sent'`);
       out.alerts_sent_7d = await one(db, `SELECT COUNT(*) AS n FROM list_mail_ledger WHERE kind IN ${ALERT_KINDS} AND status = 'sent' AND updated_at >= ?1`, since);
       out.alerts_reconfirm_sent = await one(db, "SELECT COUNT(*) AS n FROM list_mail_ledger WHERE kind = 'reconfirm' AND status = 'sent'");
       out.alerts_digest_sent_7d = await one(db, "SELECT COUNT(*) AS n FROM list_mail_ledger WHERE kind = 'digest' AND status = 'sent' AND updated_at >= ?1", since);
-      out.alerts_failed_7d = await one(db, `SELECT COUNT(*) AS n FROM list_mail_ledger WHERE kind IN ${ALERT_KINDS} AND status = 'failed' AND updated_at >= ?1`, since);
+      out.alerts_failed_7d = await one(db, `SELECT COUNT(*) AS n FROM list_mail_ledger WHERE kind IN ${ALERT_KINDS} AND ${FAILED} AND updated_at >= ?1`, since);
     }
   }
   if (env.NEWSLETTER_ENABLED === '1') {
@@ -64,11 +65,11 @@ export async function listMeasures(env, now = new Date()) {
     out.newsletter_pending = await one(db, "SELECT COUNT(*) AS n FROM newsletter_subscribers WHERE status = 'pending'");
     out.newsletter_unsubscribed = await one(db, "SELECT COUNT(*) AS n FROM newsletter_subscribers WHERE status = 'unsubscribed'");
     out.newsletter_dry_run_7d = await one(db, `SELECT COUNT(*) AS n FROM list_mail_ledger WHERE kind IN ${NL_KINDS} AND status = 'dry_run' AND updated_at >= ?1`, since);
-    const everLive = await one(db, `SELECT COUNT(*) AS n FROM list_mail_ledger WHERE kind IN ${NL_KINDS} AND status IN ('sent','failed')`);
+    const everLive = await one(db, `SELECT COUNT(*) AS n FROM list_mail_ledger WHERE kind IN ${NL_KINDS} AND (status = 'sent' OR ${FAILED})`);
     if (everLive) {
       out.newsletter_sent = await one(db, "SELECT COUNT(*) AS n FROM list_mail_ledger WHERE kind = 'newsletter' AND status = 'sent'");
       out.newsletter_sent_7d = await one(db, "SELECT COUNT(*) AS n FROM list_mail_ledger WHERE kind = 'newsletter' AND status = 'sent' AND updated_at >= ?1", since);
-      out.newsletter_failed_7d = await one(db, `SELECT COUNT(*) AS n FROM list_mail_ledger WHERE kind IN ${NL_KINDS} AND status = 'failed' AND updated_at >= ?1`, since);
+      out.newsletter_failed_7d = await one(db, `SELECT COUNT(*) AS n FROM list_mail_ledger WHERE kind IN ${NL_KINDS} AND ${FAILED} AND updated_at >= ?1`, since);
     }
   }
   return out;

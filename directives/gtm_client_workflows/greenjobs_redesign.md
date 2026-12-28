@@ -894,8 +894,13 @@ review" block, `platform/panel_2026_11_24.test.mjs`).
   rows live in the UK export).
 - Mail streams: transactional (MAIL_FROM on send.*, key secret named by `MAIL_KEY_NAME`, cap `MAIL_DAILY_CAP` counting
   transactional only) and list (LIST_FROM_* on alerts.*, `LIST_MAIL_PROVIDER`, `LIST_MAIL_KEY_NAME`, `LIST_MAIL_DAILY_CAP`
-  plus ramp `LIST_MAIL_RAMP_START` (production 2000), doubling while yesterday's hard bounces < 2% and complaints < 0.1%,
-  else paused). Signed webhooks `POST /api/mail/events/{transactional|list}` (Svix, secrets named by
+  plus ramp `LIST_MAIL_RAMP_START` (production 2000), doubling after a clean yesterday, else paused). Pause rule
+  (2026-12-28): from 50 sends yesterday (`LIST_MAIL_RAMP_MIN_SAMPLE`) hard bounces >= 2% or complaints >= 0.1%; below 50,
+  >= 5 hard bounces (`LIST_MAIL_RAMP_MAX_BOUNCES`) or >= 2 complaints (`LIST_MAIL_RAMP_MAX_COMPLAINTS`); a failed lookup
+  pauses. A pause holds digests, newsletter issues, re-confirms and staff test sends, never a sign-up's confirmation
+  (`confirm`, `nl_confirm`: daily cap and suppression only). A confirmation over the daily cap answers 503 and is kept as
+  ledger `failed` / reason `held`; the cron sends it once when there is budget (7 days at most). Test:
+  `tests/greenjobs_redesign/platform/list_ramp_min_sample.test.mjs`. Signed webhooks `POST /api/mail/events/{transactional|list}` (Svix, secrets named by
   `MAIL_WEBHOOK_SECRET_NAME` / `LIST_MAIL_WEBHOOK_SECRET_NAME`) write `mail_events` (migration 0012) and
   `mail_suppression` (hard bounce: all mail; complaint: list mail), which every send checks. check-config refuses a
   shared key, webhook secret or sender domain. Vendor and plan stay Keith's call; Resend is the default for both.
