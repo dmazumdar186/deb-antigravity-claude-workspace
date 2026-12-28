@@ -181,6 +181,24 @@ async function countView(request, env, site, jobId, now, ctx) {
   else await p;
 }
 
+// GRE-6: links the client's sites and emails still carry name a sector the taxonomy has since renamed, so the list showed
+// 0 roles. The old name 301s to the current one, before anything renders, so the server and jobs.js see the same filter.
+const RENAMED_SECTORS = { 'conservation, nature recovery & biodiversity': { to: 'Ecology, nature recovery & biodiversity', board: 'conservationjobs' } };
+/** The query string with every renamed sector replaced ("a|b" lists too), or '' when nothing in it is renamed. */
+export function renamedSectorQuery(site, params) {
+  let hit = null;
+  const parts = (params.get('sector') || '').slice(0, 200).split('|').map((x) => {
+    const r = Object.hasOwn(RENAMED_SECTORS, norm(x)) ? RENAMED_SECTORS[norm(x)] : null;
+    if (r) hit = r;
+    return r ? r.to : x;
+  });
+  if (!hit) return '';
+  const out = new URLSearchParams(params);
+  out.set('sector', [...new Set(parts)].join('|'));
+  if (site === 'uk' && parts.length === 1 && !out.has('board')) out.set('board', hit.board); // keeps that board's logo
+  return `?${out}`;
+}
+
 /** Returns a Response for a board path, or null when the path is not a board page. `ctx` (optional): the Worker's
  * ExecutionContext, so the job-view count runs after the response (waitUntil). */
 export async function boardRoute(request, env, hostSite, now, ctx = null) {
@@ -199,6 +217,8 @@ export async function boardRoute(request, env, hostSite, now, ctx = null) {
     const other = String(env[`CANONICAL_ORIGIN_${site.toUpperCase()}`] || '');
     return /^https:\/\//.test(other) ? redirect(`${other.replace(/\/+$/, '')}${path}${url.search}`) : null;
   }
+  const renamed = kind === 'jobs' && !slug ? renamedSectorQuery(site, url.searchParams) : '';
+  if (renamed) return redirect(`${path}${renamed}`);
   const today = todayUtc(now);
   const origin = canonicalOrigin(env, site, url);
   const indexable = env.ROBOTS_INDEX === '1';
