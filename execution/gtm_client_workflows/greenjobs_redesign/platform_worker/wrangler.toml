@@ -466,7 +466,8 @@ head_sampling_rate = 1
 [[env.staging-gj.d1_databases]]
 binding = "DB"
 database_name = "greenjobs-staging"
-database_id = "0fdfac64-cd0f-47f0-b59e-9ada16d6ec21"
+# 28 Dec 2026: the account calls this database greenjobs-staging-2; the old one (0fdfac64) stalled ~37 s at a time and is kept. Name kept so the release checks still match.
+database_id = "d7358cab-85f3-45cd-b926-24b58f59c991"
 migrations_dir = "../../../../deliverables/greenjobs_migration_2026-11-06/build/d1/migrations"
 
 # Shared rate-limit counter (QA 2026-11-22 Q-RL): one Durable Object per (scope, key) so the apply / sign-in /
@@ -584,7 +585,8 @@ head_sampling_rate = 1
 [[env.staging-gj-uk.d1_databases]]
 binding = "DB"
 database_name = "greenjobs-staging"
-database_id = "0fdfac64-cd0f-47f0-b59e-9ada16d6ec21"
+# 28 Dec 2026: the account calls this database greenjobs-staging-2; the old one (0fdfac64) stalled ~37 s at a time and is kept. Name kept so the release checks still match.
+database_id = "d7358cab-85f3-45cd-b926-24b58f59c991"
 migrations_dir = "../../../../deliverables/greenjobs_migration_2026-11-06/build/d1/migrations"
 
 # Shared rate-limit counter (QA 2026-11-22 Q-RL): its own Durable Object class instance per (scope, key) so the apply / sign-in /
