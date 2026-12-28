@@ -1,0 +1,72 @@
+name: greenjobs-metrics
+
+# Daily metrics against their written targets (tracker row C7): ops/metrics_daily.py runs ops/metrics.py on a read-only
+# D1 read, adds uptime, apply, email, sign-in and live-jobs-vs-stats, and compares with ops/metrics_targets.json.
+# READ-ONLY against production: D1 SELECT statements and two public pages. The artifact holds numbers and statuses only.
+# A missed target, a failed read or a required metric that could not be measured fails the job and pushes one Telegram
+# alert. 00:47 UTC on purpose: GitHub starts these daily jobs late (18-27 Dec 2026: nightly and backup ran 5.8 to 7.6 h
+# after their time, on 14-16 Dec 10 to 20 h), and the run should stay clear of 14:00-17:00 UTC.
+#
+# Needs the same repo secrets and variable as greenjobs-monitor (GREENJOBS_PROD_CF_TOKEN, TELEGRAM_BOT_TOKEN,
+# TELEGRAM_CHAT_ID; GREENJOBS_MONITOR_READY = true).
+
+on:
+  schedule:
+    - cron: "47 0 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: greenjobs-metrics
+  cancel-in-progress: false
+
+jobs:
+  metrics:
+    if: vars.GREENJOBS_MONITOR_READY == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30   # every read throttled twice is about 16 minutes
+    env:
+      GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID: "6b0991735e0b119bf486ac8a99291402"   # GreenJobs' account (not a secret)
+      GREENJOBS_CF_TOKEN: ${{ secrets.GREENJOBS_PROD_CF_TOKEN }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      W: execution/gtm_client_workflows/greenjobs_redesign
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install the alert sender's dependency
+        run: python -m pip install --quiet requests==2.32.3
+
+      - name: Secrets present (fail loud)
+        run: |
+          missing=""
+          for v in GREENJOBS_CF_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then echo "::error::metrics cannot run, missing repo secrets:$missing"; exit 1; fi
+
+      - name: Daily metrics against targets (a missed target fails this step)
+        run: python "$W/ops/metrics_daily.py" --out "$RUNNER_TEMP/metrics_daily.json" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the numbers (counts and statuses only, also when a target is missed)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: greenjobs-metrics-${{ github.run_id }}
+          path: ${{ runner.temp }}/metrics_daily.json
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Alert on failure
+        if: failure()
+        run: |
+          python "$W/ops/telegram_alert.py" --send \
+            --message "GreenJobs metrics FAILED (target missed or not measured) $(date -u +%F): see Actions run ${{ github.run_id }}"
