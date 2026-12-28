@@ -102,13 +102,15 @@ async function accountSignInTask(t) {
     const form = page.locator('form[action$="/account/sign-in"]');
     if ((await form.count()) !== 1) return { ok: false, detail: 'no sign-in form' };
     await form.locator('input[name="email"]').fill(t.email);
+    await page.waitForTimeout(2500); // as a person: a form sent under 2 s after it was opened comes back unsent (formguard.js)
     await Promise.all([page.waitForLoadState('load'), form.locator('[type="submit"]').click()]);
     await page.waitForTimeout(500);
     const post = posts[0];
-    const body = short(await page.locator('body').innerText(), 400);
-    const refused = /must be sent from the GreenJobs site/.test(body);
-    const ok = Boolean(post) && post.status !== 403 && post.origin !== 'null' && !refused;
-    return { ok, detail: `Referrer-Policy ${policy || '-'}; POST sign-in ${post ? `-> ${post.status}, Origin ${post.origin || '-'}` : 'none'}${refused ? '; page says csrf refused' : ''}` };
+    const text = await page.locator('body').innerText();
+    const refused = /must be sent from the GreenJobs site/.test(text);
+    const unsent = /has not been sent yet/.test(text); // the form came back: the sign-in request itself was not exercised
+    const ok = Boolean(post) && post.status !== 403 && post.origin !== 'null' && !refused && !unsent;
+    return { ok, detail: `Referrer-Policy ${policy || '-'}; POST sign-in ${post ? `-> ${post.status}, Origin ${post.origin || '-'}` : 'none'}${refused ? '; page says csrf refused' : ''}${unsent ? '; form came back unsent' : ''}` };
   } finally { await ctx.close(); }
 }
 
