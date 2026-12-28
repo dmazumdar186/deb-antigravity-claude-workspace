@@ -2641,7 +2641,7 @@ def bcorp_line(brief: dict[str, Any] | None, root: str, where: str = "footer") -
     w, h = brief["bcorp_size"]
     img = (f'<img class="bcorp" src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" title="{BCORP_NOTE}" '
            f'width="{w}" height="{h}" loading="lazy">')
-    return f'<p class="bcorp-line bcorp-line--{where}">{img}<span>{BCORP_NOTE}</span></p>'
+    return f'<p class="bcorp-line bcorp-line--{where}">{img}<span>B Corp Certification: {BCORP_NOTE}</span></p>'
 
 
 def hero_facts(data: dict[str, Any], n_emp: int) -> str:

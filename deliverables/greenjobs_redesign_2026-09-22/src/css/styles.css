@@ -110,15 +110,18 @@ p{text-wrap:pretty}
 .inside li a .arw{color:var(--fg-3)}
 .tag i{width:8px;height:8px;border-radius:50%;background:var(--accent);display:inline-block;flex:none;align-self:flex-start;margin-top:calc(.6em - 4px)}
 .tag--sal .tag__t{white-space:nowrap}.tag__cur{flex:none;align-self:flex-start;font-style:normal;font-weight:800;line-height:1.2;color:var(--fg)}
-.prose>*+*{margin-top:1em}
-.prose h2,.prose h3,.prose h4{margin-top:1.6em;font-size:1.2rem}
-.prose ul,.prose ol{padding-left:1.3em;list-style:disc}
+/* A3: every block of an advert keeps one gap below it at any depth (some adverts wrap blocks in <b>), so a bold line or bare
+   text after it is spaced too. Neighbouring gaps collapse to one and margins do nothing on inline elements, so bold inside a
+   sentence stays put. Lists and tables keep their own inner spacing. */
+.prose>*+*,.prose *+p,.prose>*+*>p{margin-top:1em}
+.prose :not(ul *,ol *,table *){margin-bottom:var(--body)}
+.prose :is(h2,h3,h4){margin-top:1.6em;font-size:1.2rem}
+.prose :is(ul,ol){padding-left:1.3em;list-style:disc}
 .prose ol{list-style:decimal}
 .prose li+li{margin-top:.35em}
 .prose a{color:var(--accent-ink);text-decoration-thickness:1px;text-underline-offset:3px}
 .prose table{border-collapse:collapse;width:100%;font-size:var(--small)}
-.prose td,.prose th{border:1px solid var(--line-2);padding:8px 10px;text-align:left;vertical-align:top}
-.prose img{max-width:100%;height:auto;border-radius:8px}
+.prose :is(td,th){border:1px solid var(--line-2);padding:8px 10px;text-align:left;vertical-align:top}
 .prose b,.prose strong{font-weight:700}
 /* 4. SHELL */
 .wrap{width:100%;max-width:var(--max);margin-inline:auto;padding-inline:var(--gutter)}
