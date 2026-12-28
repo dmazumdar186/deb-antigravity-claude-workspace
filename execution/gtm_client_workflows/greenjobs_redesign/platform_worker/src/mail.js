@@ -10,7 +10,8 @@
 // Suppression (migration 0008): a recipient with a scope-'all' mail_suppression row (an imported hard bounce) is never
 // sent anything: deliver() fails with reason 'suppressed' (alerted like any failure). listmail/suppression.js.
 // Two sending streams (panel 24 Nov, fix 11): sign-in links, applications and ops alerts are the TRANSACTIONAL stream
-// (MAIL_FROM on send.*, provider key in the secret named by MAIL_KEY_NAME, default RESEND_API_KEY, capped by
+// (MAIL_FROM_IE / MAIL_FROM_UK by board, else MAIL_FROM, on send.*; operator alerts always MAIL_FROM;
+// provider key in the secret named by MAIL_KEY_NAME, default RESEND_API_KEY, capped by
 // MAIL_DAILY_CAP counting transactional sends only); job alerts and the newsletter are the LIST stream
 // (LIST_FROM_* on alerts.*, LIST_MAIL_PROVIDER, key named by LIST_MAIL_KEY_NAME, default RESEND_ALERTS_API_KEY,
 // LIST_MAIL_DAILY_CAP + ramp, listmail/core.js). A bulk send can never use up the quota or the reputation of
@@ -18,6 +19,7 @@
 
 import { intVar, nowIso, todayUtc } from './util.js';
 import { escapeHtml, isValidEmail } from './validate.js';
+import { mailFromFor } from './site.js';
 import { blockedFor } from './listmail/suppression.js';
 
 export const SEND_TIMEOUT_MS = 10000;
@@ -190,7 +192,7 @@ export function buildApplicationEmail(env, { app, job, cv }) {
     `<p style="margin:0;color:#666;font-size:12px;">Application id: ${e(app.id)}</p>`,
   ]);
   const payload = {
-    from: headerSafe(env.MAIL_FROM),
+    from: headerSafe(mailFromFor(env, site)),
     to: [headerSafe(app.routed_to, 254)],
     reply_to: headerSafe(app.applicant_email, 254),
     subject: headerSafe(`Application: ${job.title} - ${app.applicant_name}`),

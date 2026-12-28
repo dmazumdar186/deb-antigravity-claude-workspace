@@ -14,6 +14,7 @@
 import { signLink, verifyLink } from '../listmail/core.js';
 import { intVar, nowIso, sha256Hex } from '../util.js';
 import { headerSafe } from '../mail.js';
+import { mailFromFor } from '../site.js';
 import { boardOrigin } from '../formpage.js';
 
 export const TOKEN_TTL_MIN = 15;
@@ -149,11 +150,11 @@ export async function currentSession(request, env, now) {
   const v = readCookie(request);
   if (!v || !/^[A-Za-z0-9_-]{20,100}$/.test(v)) return null;
   const sh = await sha256Hex(v);
-  const row = await env.DB.prepare(`SELECT s.session_hash, s.expires_at, a.* FROM account_sessions s JOIN accounts a ON a.id = s.account_id
+  const row = await env.DB.prepare(`SELECT s.session_hash, s.expires_at, s.site AS session_site, a.* FROM account_sessions s JOIN accounts a ON a.id = s.account_id
     WHERE s.session_hash = ?1`).bind(sh).first();
   if (!row || row.expires_at < nowIso(now) || row.status !== 'active' || !row.email_norm) return null;
-  const { session_hash: _h, expires_at: _e, ...account } = row;
-  return { account, sessionHash: sh };
+  const { session_hash: _h, expires_at: _e, session_site: site, ...account } = row;
+  return { account, sessionHash: sh, site }; // site = the board the session was opened on
 }
 
 export async function endSession(env, sessionHash) {
@@ -236,14 +237,10 @@ export function keepVersions(env) {
 
 // ---------- mail ----------
 
+export { mailFromFor }; // lives in site.js, so mail.js can use it without an import cycle
+
 export function accountOrigin(env, site, url) {
   return boardOrigin(env, site) || url.origin;
-}
-
-/** The sign-in sender for a board: MAIL_FROM_IE / MAIL_FROM_UK by site, else MAIL_FROM (one sender per board). */
-export function mailFromFor(env, site) {
-  const own = site === 'ie' || site === 'uk' ? String(env[`MAIL_FROM_${site.toUpperCase()}`] || '').trim() : '';
-  return own || env.MAIL_FROM;
 }
 
 export function signInEmail(env, { to, link, recover, site }) {

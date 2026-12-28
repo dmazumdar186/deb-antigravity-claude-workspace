@@ -22,6 +22,7 @@ import {
   endSession, issueToken, keepVersions, noAccountEmail, accountHelpEmail, randomToken, sameOrigin, sessionCookie, signInEmail,
   SIGNIN_HELP, staffAddress,
 } from './core.js';
+import { linkApplication } from './member_apply.js';
 import { candidateFormHtml, ipDayLimit, mailAnswer, registerCandidate, registerCompany, registerPage, registerVerify, registerVerifyPage, registrationsOf } from './register.js';
 import { clientIp, err, intVar, json, nowIso, safeEqual, sha256Hex, SECURITY_HEADERS, todayUtc } from '../util.js';
 import { cvKey, isValidEmail, normEmail, safeParam, sniffCv, validateApplication } from '../validate.js';
@@ -442,7 +443,7 @@ async function home(c) {
   }
   const s = await summary(env, sess.account, site, now);
   const csrf = await csrfFor(env, sess.sessionHash);
-  if (wantsJson(request)) return json({ signed_in: true, csrf, ...s }, 200);
+  if (wantsJson(request)) return json({ signed_in: true, csrf, session_site: sess.site, ...s }, 200);
   return htmlPage(env, site, url, now, 'Your account', dashboardHtml(c, s, csrf, m));
 }
 
@@ -696,6 +697,7 @@ async function applyStored(c) {
     if (appCvKey) await env.CVS.delete(appCvKey);
     return done(c, 'already_applied', { status: 'already_received' });
   }
+  await linkApplication(env, appId, a, v.value.email, now);
   const audits = [env.DB.prepare(SQL_AUDIT).bind(t, 'account', 'application.create', 'application', appId, appId, JSON.stringify({ fields: ['job_id', 'cv'], via: 'account_one_click', cv_version: 'current' }))];
   // Same route_fallback row as POST /api/apply, in the same batch (no extra round trip).
   if (route.fallback) audits.push(env.DB.prepare(SQL_AUDIT).bind(t, 'account', 'application.route_fallback', 'application', appId, appId, JSON.stringify({ reason: route.fallback, via: route.via, routing: env.APPLY_ROUTING || 'inbox' })));
@@ -725,6 +727,8 @@ export async function deleteAccount(env, account, now, actor = 'account', opts =
     db.prepare('DELETE FROM account_saved_jobs WHERE account_id = ?1').bind(aid),
     db.prepare('DELETE FROM account_profile_fields WHERE account_id = ?1').bind(aid),
     db.prepare('DELETE FROM account_sessions WHERE account_id = ?1').bind(aid),
+    // links of on-site applications (G76): a leftover link would make a later account with this address an ambiguous match
+    db.prepare("DELETE FROM application_accounts WHERE account_id = ?1 AND application_id IN (SELECT id FROM applications WHERE source = 'apply')").bind(aid),
     db.prepare('DELETE FROM account_login_tokens WHERE account_id = ?1').bind(aid),
     db.prepare('DELETE FROM account_passwords WHERE account_id = ?1').bind(aid),
     db.prepare('DELETE FROM account_login_names WHERE account_id = ?1').bind(aid),
