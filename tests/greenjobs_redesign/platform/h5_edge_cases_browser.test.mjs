@@ -116,7 +116,7 @@ test('2: the answer to a save is lost: the page says so, and pressing Save again
     net.dropAnswer = true;
     const go = page.locator('#job-form button[type=submit]');
     await go.click();
-    await said(page, /^Not done: the request did not reach the site/);
+    await said(page, /^Not confirmed: no answer came back from the site/);
     net.dropAnswer = false; // (Chromium itself repeats a request whose connection was reset, with the same key)
     assert.equal(jobs(w, 'Wind Engineer'), 1, 'the server had saved it');
     assert.equal(await go.isDisabled(), false);
@@ -153,7 +153,7 @@ test('3: two staff edit one company: the later save is refused with a plain mess
       return p.locator('#result').textContent();
     };
     assert.match(await save(one, 'contact_name', 'Aoife Byrne'), /^Saved/);
-    assert.equal(await save(two, 'phone', '+353217654321'), 'Not done: someone else changed this company after you opened it. Reload the page and make your change again');
+    assert.equal(await save(two, 'phone', '+353217654321'), 'Not done: someone else changed this company after you opened it. Note your changes, reload the page and enter them again');
     assert.equal(await two.locator('#edit-section').isVisible(), true, 'what was typed stays on screen');
     assert.deepEqual({ ...w.db.q("SELECT contact_name, phone FROM employers WHERE name = 'Tidal Power Ltd'")[0] }, { contact_name: 'Aoife Byrne', phone: '+353211234567' });
     await two.reload();

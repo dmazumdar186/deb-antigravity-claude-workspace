@@ -76,6 +76,45 @@ def test_a_cache_race_clears_after_one_wait_and_a_real_fault_does_not(monkeypatc
     assert waits == [330, 330]
 
 
+def test_unreadable_counts_are_read_again_once(monkeypatch):
+    waits, answers = [], [RuntimeError("503"), [("a", True, "", "")]]
+
+    def measure(*a):
+        got = answers.pop(0)
+        if isinstance(got, Exception):
+            raise got
+        return got
+    monkeypatch.setattr(bc, "measure", measure)
+    assert bc.check("ie", settle=330, sleep=waits.append) == [("a", True, "", "")]
+    assert waits == [330]
+    answers += [RuntimeError("503"), RuntimeError("503")]
+    with pytest.raises(RuntimeError):
+        bc.check("ie", settle=330, sleep=waits.append)
+
+
+@pytest.mark.parametrize("codes,want,tries", [
+    ([503, 200], 200, 2), ([429, 0, 200], 200, 3), ([503, 503, 503, 200], 503, 3), ([404, 200], 404, 1), ([0, 0, 0], 0, 3)])
+def test_a_busy_or_silent_answer_is_asked_again_and_a_real_one_is_not(monkeypatch, codes, want, tries):
+    left = list(codes)
+
+    class Answer:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self, *a): return b"ok"
+        def geturl(self): return "https://x/"
+        status, headers = 200, {}
+
+    def urlopen(req, *a, **kw):
+        code = left.pop(0)
+        if code == 200:
+            return Answer()
+        raise bc.urllib.error.HTTPError("https://x/", code, "", {}, None) if code else OSError("no answer")
+    monkeypatch.setattr(bc.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(bc.time, "sleep", lambda s: None)
+    assert bc.http_get("https://x/")[0] == want
+    assert len(codes) - len(left) == tries
+
+
 @pytest.mark.parametrize("body", ["", "<html>", "[]", '{"live_jobs": 1}'])
 def test_unreadable_stats_never_pass(monkeypatch, body, capsys):
     monkeypatch.setattr(bc, "http_get", Site(stats=body or "{}"))

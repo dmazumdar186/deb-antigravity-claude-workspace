@@ -57,6 +57,22 @@ test('stampPage: missing or hostile figures leave the page as it was built', () 
   }
 });
 
+test('stampPage: the region list, the map and its note follow the live counts; bad figures change nothing', () => {
+  const g = (name, n, lvl) => `<g class="gmap__r${n ? '' : ' is-zero'}" data-region="${name}" tabindex="0" data-n="${n}" data-lvl="${lvl}" role="link"><path d="M0"/><text x="1" y="2"${n ? '' : ' class="is-zero"'}>${n}</text></g>`;
+  const page = `<div data-home-map data-counts="{&quot;London&quot;:9,&quot;Wales&quot;:0}"><div data-live-map><svg>${g('London', 9, 3)}${g('Wales', 0, 0)}</svg></div>`
+    + `<div class="maplist" data-live-rows="regions"><a><span>London</span><b class="num">9</b></a></div><span data-live-rows="off_map"> 5 roles are not on the map</span></div>`;
+  const stats = (regions) => ({ salary: { n_jobs: 3 }, regions });
+  for (const bad of [undefined, null, 'x', {}, [], [null], [{ name: 'London', n: '<b>', on_map: true }], [{ name: 7, n: 1, on_map: true }], [{ name: 'London', n: -1, on_map: true }]]) {
+    assert.equal(stampPage(page, stats(bad), 'uk'), page, JSON.stringify(bad));
+  }
+  const out = stampPage(page, stats([{ name: 'Wales', n: 10, on_map: true }, { name: 'London', n: 0, on_map: true }, { name: 'UK-wide <i>"', n: 1, on_map: false }]), 'uk');
+  assert.ok(out.includes(g('London', 0, 0)) && out.includes(g('Wales', 10, 3)), out);
+  assert.deepEqual(JSON.parse(/data-counts="([^"]*)"/.exec(out)[1].replaceAll('&quot;', '"')), { Wales: 10, London: 0 });
+  assert.match(out, /<span>Wales<\/span><b class="num">10<\/b>/);
+  assert.match(out, /1 role is not on the map/);
+  assert.doesNotMatch(out, /<i>/);
+});
+
 // ------------------------------------------------------------------ real pages, real Worker, real guard
 mkdirSync(join(REPO, '.tmp'), { recursive: true });
 const TMP = mkdtempSync(join(REPO, '.tmp/h30-'));
@@ -136,7 +152,7 @@ test('every count on every page equals the live jobs, and follows when jobs are 
 
 test('the guard fires: an empty board while its jobs exist, and a page left as it was built', async () => {
   const empty = await serve({ freeze: (u) => /sector=(conservation|Ecology)/.test(u) && '<main><h1>Jobs</h1><p>0 roles of 12</p></main>' });
-  const stale = await serve({ freeze: (u) => u === '/uk/sectors/' && readFileSync(join(OUT, 'uk/sectors/index.html')) });
+  const stale = await serve({ freeze: (u) => ['/uk/', '/uk/sectors/'].includes(u) && readFileSync(join(OUT, u, 'index.html')) });
   try {
     seed(empty);
     seed(stale);
@@ -146,6 +162,7 @@ test('the guard fires: an empty board while its jobs exist, and a page left as i
     assert.match(a.out, /FAIL uk \| board: Ecology/);
     assert.equal(b.code, 1, b.out);
     assert.match(b.out, /FAIL uk \| sectors: /);
+    for (const part of ['map', 'map list', 'map note']) assert.match(b.out, new RegExp(`FAIL uk \\| home: ${part} \\|`));
     assert.doesNotMatch(b.out, /\| board: /);
   } finally { await empty.close(); await stale.close(); }
 });

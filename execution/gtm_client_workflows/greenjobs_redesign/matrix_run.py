@@ -2185,10 +2185,16 @@ class Runner:
         ]
         # H30: a sector board that lists nothing while its jobs are live, or a page that shows an old count
         with run.sub("counts", dim=False):
+            if self.args.env != "live":  # the staging boards are behind a sign-in this reader does not have
+                raise SkipSub("the counts are compared on the public boards only")
             sys.path.insert(0, str(Path(__file__).resolve().parent / "ops"))
             import board_counts
 
-            for row in board_counts.check(cfg.site, cfg.www, domains=board_counts.DOMAINS if self.args.env == "live" else ()):
+            try:
+                rows = board_counts.check(cfg.site, cfg.www)
+            except RuntimeError as e:
+                rows = [("the live job counts can be read", False, str(e), cfg.www)]
+            for row in rows:
                 run.check(*row)
         with run.sub("legacy-domains", dim=False):
             if self.args.env != "live":

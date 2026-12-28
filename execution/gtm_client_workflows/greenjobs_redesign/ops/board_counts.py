@@ -44,18 +44,19 @@ UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chr
 
 
 def http_get(url: str) -> tuple[int, str, str]:
-    """(status, final url, body); status 0 when no answer came after two tries."""
-    for attempt in (0, 1):
+    """(status, final url, body); status 0 when no answer came. Tried again after no answer, 429 or 5xx."""
+    for wait in (2, 6, 0):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=25) as r:
                 return r.status, r.geturl(), r.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
-            return e.code, url, ""
+            code = e.code
+            if code != 429 and code < 500:
+                return code, url, ""
         except (OSError, ValueError):
-            if attempt:
-                return 0, url, ""
-            time.sleep(2)
-    return 0, url, ""
+            code = 0
+        time.sleep(wait)
+    return code, url, ""
 
 
 def text_of(markup: str) -> str:
@@ -84,6 +85,17 @@ def pay_rows(page: str) -> list[tuple[str, int]]:
     m = re.search(r'<tbody data-live-rows="sector_pay">(.*?)</tbody>', page, re.S)
     rows = re.findall(r'<th scope="row">(.*?)</th><td class="num">(\d+)</td>', m[1], re.S) if m else []
     return [(html.unescape(name), int(n)) for name, n in rows]
+
+
+def region_counts(page: str) -> dict[str, dict[str, int]]:
+    """The home map's figures by place: the list beside it, its numerals and the note on roles it cannot place."""
+    part = page.split("data-live-map", 1)
+    svg = re.findall(r'<g class="gmap__r[^>]*data-region="([^"]*)"[^>]*>.*?<text[^>]*>(\d+)</text>', part[-1], re.S) if len(part) > 1 else []
+    listed_ = re.search(r'data-live-rows="regions">(.*?)</div>', page, re.S)
+    rows = re.findall(r'<span>([^<]*)</span><b class="num">(\d+)</b>', listed_[1]) if listed_ else []
+    note = re.search(r'data-live-rows="off_map">(.*?)</span>', page, re.S)
+    off = re.findall(r'>([^<]*) \((\d+)\)</a>', note[1]) if note else []
+    return {k: {html.unescape(a): int(b) for a, b in v} for k, v in (("map", svg), ("map list", rows), ("map note", off))}
 
 
 def guide_counts(page: str) -> dict[str, int]:
@@ -139,6 +151,15 @@ def measure(site: str, base: str, get=http_get, domains=DOMAINS) -> list[tuple[s
         out.append((f"{key}: sector counts found", code == 200 and bool(rows), f"{len(rows)} counts, HTTP {code}", pages[key]))
         for name, shown in rows:
             add(f"{key}: {name}", shown, want.get(name), pages[key], code)
+    if site == "uk":  # the map is on the UK home only
+        by_place = region_counts(static["home"][2])
+        regions = stats.get("regions") or []
+        on_map = {r["name"]: int(r["n"]) for r in regions if r.get("on_map")}
+        off_map = {r["name"]: int(r["n"]) for r in regions if not r.get("on_map") and r["n"]}
+        for part, expected in (("map", on_map), ("map list", on_map), ("map note", off_map)):
+            shown = by_place[part]
+            diff = [f"{k[:40]} shows {shown.get(k)}, live {expected.get(k)}" for k in {**expected, **shown} if shown.get(k) != expected.get(k)]
+            out.append((f"home: {part}", bool(on_map) and not diff, "; ".join(diff[:4]) or f"{len(shown)} places", pages["home"]))
     shown_guides = guide_counts(static["guides"][2])
     out.append(("guides: every market page has its count", set(shown_guides) == set(landings) and bool(landings),
                 f"{len(shown_guides)} shown, {len(landings)} known", pages["guides"]))
@@ -149,13 +170,17 @@ def measure(site: str, base: str, get=http_get, domains=DOMAINS) -> list[tuple[s
 
 def check(site: str, base: str | None = None, get=http_get, settle: float = SETTLE, sleep=time.sleep,
           domains=DOMAINS) -> list[tuple[str, bool, str, str]]:
-    """measure(), repeated once after the cache time when something differs."""
+    """measure(), repeated once after the cache time when something differs or the live counts could not be read."""
     base = (base or HOSTS[site]).rstrip("/")
-    rows = measure(site, base, get, domains)
-    if settle and not all(r[1] for r in rows):
-        sleep(settle)
+    try:
         rows = measure(site, base, get, domains)
-    return rows
+        if not settle or all(r[1] for r in rows):
+            return rows
+    except RuntimeError:
+        if not settle:
+            raise
+    sleep(settle)
+    return measure(site, base, get, domains)
 
 
 def main(argv=None) -> int:

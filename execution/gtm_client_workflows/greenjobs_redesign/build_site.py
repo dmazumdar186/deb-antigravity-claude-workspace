@@ -2694,7 +2694,7 @@ def hero_facts(data: dict[str, Any], n_emp: int) -> str:
     if n_sites:
         parts.append(f'<span><b class="num">{n_sites}</b> specialist job sites</span>')
     n_sectors = sum(1 for s in data["sectors"] if s["n"])
-    parts.append(f'<span>Roles across <b class="num" data-live="n_sectors">{n_sectors}</b> sectors</span>')
+    parts.append(f'<span data-live-sectors>Roles across <b class="num">{n_sectors}</b> sectors</span>')
     return "".join(parts)
 
 
@@ -3796,8 +3796,8 @@ def build_edition(
         f'<div class="wrap mapband" data-home-map data-counts="{esc(json_embed(map_counts))}" data-jobs="jobs/index.html"><div>'
         '<h2 id="h-map">See where green employers are hiring</h2>'
         '<p class="muted" style="margin:14px 0 24px;max-width:44ch">Explore current vacancies by UK region, including nationwide and remote opportunities. '
-        f'Hover or tab through the map for counts; choose one to open the filtered list.{off_map_note(data, "jobs/index.html")}</p>'
-        f'<div class="maplist">{map_list(data, "jobs/index.html")}</div></div><div class="reveal">{map_svg(src, ed_key, map_counts)}</div></div></section>')
+        f'Hover or tab through the map for counts; choose one to open the filtered list.<span data-live-rows="off_map">{off_map_note(data, "jobs/index.html")}</span></p>'
+        f'<div class="maplist" data-live-rows="regions">{map_list(data, "jobs/index.html")}</div></div><div class="reveal" data-live-map>{map_svg(src, ed_key, map_counts)}</div></div></section>')
 
     def fit_panel(jobs_href: str, fit_id: str) -> str:
         return render(tpl["_fit"], {"jobs_href": jobs_href, "sym": ed["sym"], "fit_id": fit_id, "n_jobs": str(len(jobs)), "fit_map": map_svg(src, ed_key),
