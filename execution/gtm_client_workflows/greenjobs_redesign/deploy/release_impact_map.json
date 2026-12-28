@@ -295,7 +295,8 @@
   "matrix_runner_payload_copy": {
    "comment": "[] because no matrix case runs the payload copy of this file: a release executes the PINNED runner from main (_gate), never the candidate's. Covered by the trusted CI tests/greenjobs_matrix and the tooling integrity check, as deploy_tooling.",
    "globs": [
-    "execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py"
+    "execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py",
+    "execution/gtm_client_workflows/greenjobs_redesign/matrix_signin.py"
    ],
    "cases": []
   }

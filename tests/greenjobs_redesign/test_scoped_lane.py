@@ -642,8 +642,11 @@ def test_the_font_sizes_branch_is_allowlisted_at_its_sha():
 # ---------------------------------------------------------------- Release 2 of 28 Dec 2026
 W2 = P + "platform_worker/src/"
 TIME_LIMIT_CASES = ["J1-PERM-003", "J1-PERM-004", "J1-SIGNIN-013", "J3-PROFILE-002", "J3-SEARCH-001", "J3-SEARCH-003"]
+STAFF_SIGNOUT_CASES = ["J1-SIGNIN-007", "J1-SIGNIN-014"]
 RELEASE_2_FILES = {
-    **{W2 + f: TIME_LIMIT_CASES for f in ("within.js", "rate_counter.js", "ratelimit.js", "auth.js")},
+    **{W2 + f: TIME_LIMIT_CASES for f in ("within.js", "rate_counter.js", "ratelimit.js")},
+    # changed by release 2 (time limits) and release 3 (staff sign-out): it owes the cases of both
+    W2 + "auth.js": sorted([*TIME_LIMIT_CASES, *STAFF_SIGNOUT_CASES]),
     W2 + "live_stamp.js": ["J3-SEARCH-008"],
     W2 + "edge_cache.js": ["J3-SEARCH-008"],
     P + "ops/board_counts.py": ["J3-SEARCH-008"],
@@ -671,7 +674,7 @@ def test_the_release_2_features_are_exact_files_that_need_cases_and_never_post_t
     assert set(RELEASE_2_FILES) <= set(globs) and not any(ch in gl for gl in globs for ch in "*?[")
     pl = plan(globs)
     assert pl["ok"] and pl["unmapped_files"] == []
-    assert pl["required_cases"] == sorted([*RELEASE_2_CI, *TIME_LIMIT_CASES, "J6-UX-001", "J6-UX-002"])
+    assert pl["required_cases"] == sorted([*RELEASE_2_CI, *TIME_LIMIT_CASES, *STAFF_SIGNOUT_CASES, "J6-UX-001", "J6-UX-002"])
     assert not set(pl["required_cases"]) & set(g.apply_posting_cases())
     by_id = {c["id"]: c for c in CASES["cases"]}
     assert all(by_id[i]["needs"] == "ci" and by_id[i]["phase"] == "pre_deploy" for i in RELEASE_2_CI)
@@ -702,17 +705,21 @@ def test_form_guard_page_fallback_and_alert_matcher_need_their_own_tests():
 
 
 def test_each_release_3_file_needs_the_unit_tests_and_a_real_staff_sign_out():
+    owes = {W2 + "auth.js": RELEASE_2_FILES[W2 + "auth.js"], W2 + "staff_signout.js": STAFF_SIGNOUT_CASES}
+    assert sorted(owes) == RELEASE_3_FILES
     for path in RELEASE_3_FILES:
         pl = plan([path])
         assert pl["ok"] and pl["refusals"] == [] and pl["unmapped_files"] == [], path
-        assert pl["required_cases"] == ["J1-SIGNIN-007", "J1-SIGNIN-014"], path
+        assert pl["required_cases"] == owes[path], path
     assert sorted(IMAP["features"]["release_3_staff_signout"]["globs"]) == RELEASE_3_FILES
     imap = json.loads(json.dumps(IMAP))
     imap["features"]["release_3_staff_signout"]["cases"] = []
-    pl = g.plan(RELEASE_3_FILES, imap, CASES)
+    # auth.js alone still owes the time-limit cases; the sign-out module must refuse
+    pl = g.plan([W2 + "staff_signout.js"], imap, CASES)
     assert not pl["ok"] and any(r.startswith("[empty]") for r in pl["refusals"])
 
 
 def test_the_matrix_runner_copy_alone_is_not_a_release():
-    pl = plan([P + "matrix_run.py"])
-    assert not pl["ok"] and any(r.startswith("[empty]") for r in pl["refusals"])
+    for name in ("matrix_run.py", "matrix_signin.py"):
+        pl = plan([P + name])
+        assert not pl["ok"] and pl["unmapped_files"] == [] and any(r.startswith("[empty]") for r in pl["refusals"]), name

@@ -553,7 +553,8 @@
   "release_tooling": {
    "paths": [
     "execution/gtm_client_workflows/greenjobs_redesign/deploy/**",
-    "execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py"
+    "execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py",
+    "execution/gtm_client_workflows/greenjobs_redesign/matrix_signin.py"
    ],
    "cases": [
     "J6-REGR-001",
