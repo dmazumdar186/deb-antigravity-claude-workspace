@@ -1,5 +1,6 @@
 // Bot check on the anonymous account forms that mail a typed address (28 Dec 2026: 929 scripted sign-ups, 1.7% confirmed).
-// src/accounts/formguard.js: signed form token + honeypot. A caught bot gets the answer a person gets; nothing is
+// src/accounts/formguard.js: signed form token + honeypot. Honeypot filled or token forged: the answer a person gets.
+// Too young, missing, reused or expired can happen to a person: the form comes back, never a false "sent". Nothing is
 // mailed or stored except one audit row without the address or the IP. Requests here use w.rawFetch (sent as is).
 
 import { test } from 'node:test';
@@ -37,19 +38,31 @@ async function open(w, c) {
 const rows = (w) => ['account_signups', 'account_login_tokens', 'accounts'].map((t) => w.db.q(`SELECT count(*) AS n FROM ${t}`)[0].n).join();
 const blocked = (w) => w.db.q("SELECT * FROM audit_log WHERE action = 'account.bot_blocked' ORDER BY id");
 
+const formOf = (html, c) => html.split('<form ').find((f) => f.includes(`action="${new URL(c.url).pathname}"`)).split('</form>')[0];
+const auditOf = (c, reason) => ({ site: c.site, form: c.form === 'register-company' ? 'company' : c.form.replace('-', ''), reason });
+/** The form came back: 400, says nothing was sent, all typing kept. Returns the token in it. */
+async function cameBack(r, c, what) {
+  assert.equal(r.status, 400, what);
+  assert.equal(r.headers.get('Cache-Control'), 'no-store');
+  const html = await r.text();
+  assert.match(html, /role="(alert|status)"[^>]*>Your request has not been sent yet\. Your details are still here: please press the button again\.</, what);
+  assert.ok(!/on its way|we have emailed/i.test(html), `${what}: no claim that a mail went`);
+  const form = formOf(html, c);
+  for (const [k, v] of Object.entries(c.body)) {
+    if (v === 'yes') assert.match(form, new RegExp(`name="${k}" value="yes"[^>]* checked`), `${what}: ${k} still ticked`);
+    else if (k === 'sites') assert.match(form, /<option value="both" selected>/);
+    else assert.ok(form.includes(`value="${v.replace('&', '&amp;')}"`) || form.includes(`value="https://${v}`), `${what}: ${k} still filled`);
+  }
+  return formTokenIn(html, new URL(c.url).pathname);
+}
+
 /** The body of each bot, by the reason that must be recorded. The world's clock is moved as the case needs. */
 const BOTS = {
-  missing: async (w, c) => c.body,
   forged: async (w, c) => {
     const { token } = await open(w, c);
     w.advance(10_000);
     const [p, sig] = token.split('.');
     return { ...c.body, form_token: `${p}.${sig[0] === 'A' ? 'B' : 'A'}${sig.slice(1)}` };
-  },
-  too_young: async (w, c) => {
-    const { token } = await open(w, c);
-    w.advance(c.minAge - 1);
-    return { ...c.body, form_token: token };
   },
   honeypot: async (w, c) => {
     const { token } = await open(w, c);
@@ -58,10 +71,38 @@ const BOTS = {
   },
 };
 
+/** What a person can run into: the body they send, by reason. `sent`: mails that went out before that. */
+const PEOPLE = {
+  too_young: { sent: 0, make: async (w, c) => { // autofill or a password manager, then Enter
+    const { token } = await open(w, c);
+    w.advance(300);
+    return { ...c.body, form_token: token, extra_details: '' };
+  } },
+  'too_young, 1 ms short': { sent: 0, make: async (w, c) => {
+    const { token } = await open(w, c);
+    w.advance(c.minAge - 1);
+    return { ...c.body, form_token: token, extra_details: '' };
+  } },
+  missing: { sent: 0, make: async (w, c) => c.body }, // a page opened before the deploy, or the static copy: neither field
+  expired: { sent: 0, make: async (w, c) => {
+    const { token } = await open(w, c);
+    w.advance(4 * HOUR + 1);
+    return { ...c.body, form_token: token, extra_details: '' };
+  } },
+  reused: { sent: 5, make: async (w, c) => { // Back and the button again, on one page, for hours
+    const { token } = await open(w, c);
+    for (let i = 0; i < 5; i++) {
+      w.advance(20 * 60_000);
+      await w.rawFetch(post(c.url, { ...c.body, email: `other${i}@example.com`, form_token: token }));
+    }
+    return { ...c.body, form_token: token, extra_details: '' };
+  } },
+};
+
 for (const c of CASES) {
   const name = `${c.site} ${c.form}`;
 
-  test(`${name}: a person is mailed; every bot gets the identical answer, no mail and no row`, async () => {
+  test(`${name}: a person is mailed; a bot (forged, honeypot) gets the identical answer, no mail and no row`, async () => {
     for (const json of [false, true]) {
       const p = await world();
       const { token } = await open(p, c);
@@ -82,42 +123,55 @@ for (const c of CASES) {
         assert.equal(rows(w), before, `${reason}: nothing stored`);
         const a = blocked(w);
         assert.equal(a.length, 1, `${reason}: counted once`);
-        assert.deepEqual(JSON.parse(a[0].detail_json), { site: c.site, form: c.form === 'register-company' ? 'company' : c.form.replace('-', ''), reason });
+        assert.deepEqual(JSON.parse(a[0].detail_json), auditOf(c, reason));
         const text = JSON.stringify(a[0]);
         for (const secret of [EMAIL, 'nora', IP, KEY]) assert.ok(!text.includes(secret), `${reason}: the audit row does not hold ${secret}`);
       }
     }
   });
 
-  test(`${name}: an expired page comes back with what was typed; pressing the button again works at once`, async () => {
-    const w = await world();
-    const { token } = await open(w, c);
-    w.advance(4 * HOUR + 1);
-    const r = await w.rawFetch(post(c.url, { ...c.body, form_token: token }));
-    assert.equal(r.status, 400);
-    assert.equal(r.headers.get('Cache-Control'), 'no-store');
-    const html = await r.text();
-    assert.match(html, /role="(alert|status)"[^>]*>This page was open for a long time/);
-    const form = html.split('<form ').find((f) => f.includes(`action="${new URL(c.url).pathname}"`)).split('</form>')[0];
-    for (const [k, v] of Object.entries(c.body)) {
-      if (v === 'yes') assert.match(form, new RegExp(`name="${k}" value="yes"[^>]* checked`), `${k} still ticked`);
-      else if (k === 'sites') assert.match(form, /<option value="both" selected>/);
-      else assert.ok(form.includes(`value="${v.replace('&', '&amp;').replace('https://', '')}"`) || form.includes(`value="https://${v}`), `${k} still filled`);
+  test(`${name}: a person (autofill + Enter, page from before the deploy, old page, page used 5 times) gets the form back, then exactly 1 mail`, async () => {
+    for (const [what, { sent, make }] of Object.entries(PEOPLE)) {
+      const reason = what.split(',')[0];
+      for (const json of [false, true]) {
+        const w = await world();
+        const body = await make(w, c);
+        const before = rows(w);
+        assert.equal(w.mail.calls.length, sent, what);
+        const r = await w.rawFetch(post(c.url, body, { json }));
+        let token;
+        if (json) {
+          const j = await r.json();
+          assert.deepEqual([r.status, j.error, Object.keys(j).sort()], [400, 'form_expired', ['error', 'form_token']], what);
+          token = j.form_token;
+        } else token = await cameBack(r, c, what);
+        assert.equal(w.mail.calls.length, sent, `${what}: nothing mailed yet`);
+        assert.equal(rows(w), before, `${what}: nothing stored`);
+        const a = blocked(w);
+        assert.deepEqual(a.map((x) => JSON.parse(x.detail_json)), reason === 'expired' ? [] : [auditOf(c, reason)], `${what}: counted`);
+        for (const secret of [EMAIL, 'nora', IP, KEY]) assert.ok(!JSON.stringify(a).includes(secret), `${what}: the audit row does not hold ${secret}`);
+
+        const again = await w.rawFetch(post(c.url, { ...c.body, form_token: token, extra_details: '' }, { json })); // at once
+        if (json) assert.deepEqual([again.status, await again.json()], [200, { ok: true, message: c.message }], what);
+        else assert.equal(again.headers.get('Location'), `/${c.site}/account/?m=${c.message}`, what);
+        assert.equal(w.mail.calls.length, sent + 1, `${what}: exactly one mail on the second press`);
+        assert.deepEqual(w.mail.calls.at(-1).payload.to, [EMAIL]);
+      }
+    }
+  });
+
+  test(`${name}: 929 scripted posts that never open the page: 0 mails, 0 sign-up rows`, async () => {
+    // no per-IP limit in the way, so it is the form check alone that holds
+    const w = await world({ RATE_REGISTER_PER_10MIN: '100000', RATE_SIGNIN_PER_10MIN: '100000', ACCOUNT_MAIL_PER_IP_DAY: '100000' });
+    const before = rows(w);
+    for (let i = 0; i < 929; i++) {
+      const r = await w.rawFetch(post(c.url, { ...c.body, email: `victim${i % 746}@example.com` }));
+      assert.equal(r.status, 400);
+      w.advance(60_000);
     }
     assert.equal(w.mail.calls.length, 0);
-    assert.equal(blocked(w).length, 0, 'a person with an old page is not counted as a bot');
-    const again = await w.rawFetch(post(c.url, { ...c.body, form_token: formTokenIn(html, new URL(c.url).pathname) }));
-    assert.equal(again.headers.get('Location'), `/${c.site}/account/?m=${c.message}`);
-    assert.equal(w.mail.calls.length, 1, 'mailed on the second press');
-
-    const j = await world();
-    const old = (await open(j, c)).token;
-    j.advance(5 * HOUR);
-    const jr = await j.rawFetch(post(c.url, { ...c.body, form_token: old }, { json: true }));
-    const body = await jr.json();
-    assert.deepEqual([jr.status, body.error], [400, 'form_expired']);
-    await j.rawFetch(post(c.url, { ...c.body, form_token: body.form_token }, { json: true }));
-    assert.equal(j.mail.calls.length, 1);
+    assert.equal(rows(w), before);
+    assert.equal(blocked(w).length, 929, 'every one is counted');
   });
 
   test(`${name}: the page holds the token and an accessible-hidden honeypot, and is never cached`, async () => {
@@ -148,18 +202,18 @@ test('a token is good for its own form and its own site only', async () => {
   }
 });
 
-test('one token cannot feed a list of addresses: 5 sends, then blocked with the same answer', async () => {
+test('one token cannot feed a list of addresses: 5 sends, then the form with a new one', async () => {
   const w = await world();
   const c = CASES[0];
   const { token } = await open(w, c);
   w.advance(10_000);
-  const answers = new Set();
+  const answers = [];
   for (let i = 0; i < 9; i++) {
     const r = await w.rawFetch(post(c.url, { ...c.body, email: `victim${i}@example.com`, form_token: token }));
-    answers.add(`${r.status} ${r.headers.get('Location')}`);
+    answers.push(r.status);
   }
   assert.equal(w.mail.calls.length, 5);
-  assert.equal(answers.size, 1);
+  assert.deepEqual(answers, [303, 303, 303, 303, 303, 400, 400, 400, 400]);
   assert.deepEqual(blocked(w).map((a) => JSON.parse(a.detail_json).reason), Array(4).fill('reused'));
 });
 
@@ -176,7 +230,7 @@ test('hostile token and honeypot values never mail and never fail the request', 
   assert.equal(w.mail.calls.length, 0);
 });
 
-test('typing is escaped when an expired page is shown again', async () => {
+test('typing is escaped when the form is shown again', async () => {
   const w = await world();
   const c = CASES.find((x) => x.form === 'register-company');
   const { token } = await open(w, c);
@@ -207,7 +261,7 @@ test('the block stands when the audit row cannot be written, and nothing private
   } finally {
     console.error = error;
   }
-  assert.equal(r.status, 200);
+  assert.equal(r.status, 400);
   assert.equal(w.mail.calls.length, 0);
   assert.ok(logged.some((l) => l.includes('bot_blocked not recorded')));
   assert.ok(!logged.join().includes(EMAIL) && !logged.join().includes(IP) && !logged.join().includes(KEY));

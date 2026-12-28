@@ -54,7 +54,7 @@ import { esc } from '../render/lib.js';
 import { nameNorm, readJson, SQL_AUDIT } from '../routes/admin.js';
 import { done, fail, htmlPage, readBody, str, wantsJson } from './routes.js';
 import { TICKET_RE } from './admin.js';
-import { checkForm, EXPIRED_NOTE, formToken, guardFields } from './formguard.js';
+import { checkForm, AGAIN_NOTE, formToken, guardFields } from './formguard.js';
 
 const SITES = new Set(['ie', 'uk', 'both']);
 const PHONE_RE = /^[+()0-9 .\-/]{5,40}$/;
@@ -123,9 +123,9 @@ const privacyField = (site, id, on = false) => `<label class="check" for="${id}"
 // search on the board, never from this box.
 export const CONSENT_LABEL = 'Email me the GreenJobs newsletter (optional; you can unsubscribe at any time)';
 
-// typed: the form shown again after its token expired, with what the person typed (null = a new form)
+// typed: the form shown again (formguard.js 'again') with what the person typed (null = a new form)
 const val = (typed, k) => (typed && typed[k] ? ` value="${esc(typed[k])}"` : '');
-const expiredNote = (typed) => (typed ? `<p class="note" role="alert">${esc(EXPIRED_NOTE)}</p>\n` : '');
+const againNote = (typed) => (typed ? `<p class="note" role="alert">${esc(AGAIN_NOTE)}</p>\n` : '');
 
 export async function candidateFormHtml(c, typed = null) {
   const { site } = c;
@@ -141,7 +141,7 @@ ${await guardFields(c, 'register', !!typed)}
 
 async function candidatePage(c, typed = null, status = 200) {
   return htmlPage(c.env, c.site, c.url, c.now, 'Create an account', `<h1>Create an account</h1>
-${expiredNote(typed)}<p class="lede">Save jobs, set up job alerts, store your CV and apply in one click. We email you a link to finish creating your account.</p>
+${againNote(typed)}<p class="lede">Save jobs, set up job alerts, store your CV and apply in one click. We email you a link to finish creating your account.</p>
 ${await candidateFormHtml(c, typed)}
 <p class="note">Already have an account? <a href="/${c.site}/account/">Sign in</a>. Hiring? <a href="/${c.site}/account/register-company">Register your company</a>.</p>
 <h2>Used GreenJobs before?</h2>
@@ -152,7 +152,7 @@ async function companyPage(c, typed = null, status = 200) {
   const s = c.site;
   const board = (v, label) => `<option value="${v}"${v === ((typed && typed.sites) || s) ? ' selected' : ''}>${label}</option>`;
   return htmlPage(c.env, c.site, c.url, c.now, 'Register your company', `<h1>Register your company</h1>
-${expiredNote(typed)}<p class="lede">Post and manage your own jobs on GreenJobs. We email you a link to confirm your address; GreenJobs staff then review every new company and email you when yours is approved.</p>
+${againNote(typed)}<p class="lede">Post and manage your own jobs on GreenJobs. We email you a link to confirm your address; GreenJobs staff then review every new company and email you when yours is approved.</p>
 <p class="note">You can post on the board or boards you choose below. A new company starts with 0 job credits: GreenJobs adds credits with your advertising package (rates from the team).</p>
 <form method="post" action="/${s}/account/register-company" class="account__form">
 <div class="field"><label for="rc-company">Company name</label><input class="in" id="rc-company" name="company_name" type="text" required maxlength="200" autocomplete="organization"${val(typed, 'company_name')}></div>
@@ -193,8 +193,8 @@ async function gate(c) {
   return { b };
 }
 
-/** An old page (formguard.js 'expired'): the form again with what was typed and a token that works at once. */
-export async function formExpired(c, form, page) {
+/** formguard.js 'again': the form again with what was typed and a token that works at once. */
+export async function formAgain(c, form, page) {
   if (wantsJson(c.request)) return json({ error: 'form_expired', form_token: await formToken(c, form, true) }, 400);
   return page();
 }
@@ -252,7 +252,7 @@ export async function registerCandidate(c) {
   if (str(b.get('privacy'), 10) !== 'yes') bad.push('privacy');
   if (bad.length) return badInput(c, bad, 'Please give your name and a valid email address, and tick the box to say you have read the privacy notice.');
   const bot = await checkForm(c, b, 'register');
-  if (bot === 'expired') return formExpired(c, 'register', () => candidatePage(c, { name: name.full, email: raw, consent: consent === 'yes' }, 400));
+  if (bot === 'again') return formAgain(c, 'register', () => candidatePage(c, { name: name.full, email: raw, consent: consent === 'yes' }, 400));
   if (bot) return done(c, 'register_sent', {}, 200);
   const email = normEmail(raw);
   const r = await sendFor(c, { email, kind: 'candidate', payload: { email, first: name.first, last: name.last, consent: consent === 'yes' } });
@@ -280,8 +280,8 @@ export async function registerCompany(c) {
   if (str(b.get('privacy'), 10) !== 'yes') bad.push('privacy');
   if (bad.length) return badInput(c, bad, 'Some details were missing or not valid. Please go back, check the form and tick the privacy notice box.');
   const bot = await checkForm(c, b, 'company');
-  if (bot === 'expired') {
-    return formExpired(c, 'company', () => companyPage(c, { company_name: company.value, contact_name: contact.full, email: raw, phone: phone.value, website: website || '', sites }, 400));
+  if (bot === 'again') {
+    return formAgain(c, 'company', () => companyPage(c, { company_name: company.value, contact_name: contact.full, email: raw, phone: phone.value, website: website || '', sites }, 400));
   }
   if (bot) return done(c, 'company_sent', {}, 200);
   const email = normEmail(raw);
