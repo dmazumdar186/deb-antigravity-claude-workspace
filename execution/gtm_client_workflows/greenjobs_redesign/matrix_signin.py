@@ -2037,7 +2037,7 @@ def ci_accounts_010(rec):
 
 # ---------------------------------------------------------------- Release 2 of 28 Dec 2026 (ci cases)
 LIVE_COUNTS, EDGE_CACHE, OLD_SECTOR = "live_counts_h30.test.mjs", "edge_cache_b12.test.mjs", "renamed_sector_gre6.test.mjs"
-CAND_MAIL, SENDER, LIST_RAMP = "candidate_mail_b8.test.mjs", "mail_sender_f9.test.mjs", "list_ramp_min_sample.test.mjs"
+CAND_MAIL, SENDER, LIST_RAMP = "candidate_mail_b8.test.mjs", "member_ux.test.mjs", "list_ramp_min_sample.test.mjs"
 MEMBER_APPLY, UPTIME = "member_apply_g76.test.mjs", "uptime_cron.test.mjs"
 COMPANY_EDGE, REG_DUP = "h5_edge_cases.test.mjs", "registration_duplicates_b13.test.mjs"
 REGION_SPLIT = "region_split_gre1.test.mjs"
@@ -2056,7 +2056,8 @@ T2_MAIL = (
     "the same registration link five times at once, and two links together: one welcome per address",
     "failed candidate mails raise ONE ops alert a day, not one each, and no delivery.failed row (the alert reserve stays"
     " for uptime and applications)",
-    "F9: the application mail leaves from the sender of the board the job is on",
+    "sign-in mail: the board's own sender, falling back to MAIL_FROM",
+    "signInEmail: site from the caller, else from the link (staff recovery / add-colleague callers)",
     "under 50 sends absolute counts apply: 5 hard bounces or 2 complaints pause, 4 and 1 do not",
     "true pause: alert and newsletter confirmations go out, a digest does not; a re-run sends nothing twice",
     "true pause: suppression still stops a confirmation",

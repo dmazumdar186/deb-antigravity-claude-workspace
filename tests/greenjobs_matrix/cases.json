@@ -3388,7 +3388,7 @@
    "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
    "phase": "pre_deploy",
    "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
-   "use_case": "Mail: one confirmation per application and one welcome per address, sent from the right board, with sending pauses that need a real sample, and uptime alerts on the second failed check",
+   "use_case": "Mail: one confirmation per application and one welcome per address, sign-in mail from the right board's address, with sending pauses that need a real sample, and uptime alerts on the second failed check",
    "pos_neg": "pos",
    "role": "R02",
    "types": [
@@ -3405,9 +3405,9 @@
    "matrix_status": "OPEN",
    "matrix_status_note": null,
    "coverage": "partial",
-   "not_covered": "a mail from a deployed Worker in a real inbox; the unit tests use an in-memory database and a recording transport",
+   "not_covered": "a mail from a deployed Worker in a real inbox; the unit tests use an in-memory database and a recording transport; the sender of application mail to UK advertisers (F9, taken out of release 2 on 28 Dec) is not covered",
    "steps": [
-    "Run tests/greenjobs_redesign/platform/candidate_mail_b8.test.mjs, tests/greenjobs_redesign/platform/mail_sender_f9.test.mjs, tests/greenjobs_redesign/platform/list_ramp_min_sample.test.mjs, tests/greenjobs_redesign/platform/uptime_cron.test.mjs of the release checkout with node --test",
+    "Run tests/greenjobs_redesign/platform/candidate_mail_b8.test.mjs, tests/greenjobs_redesign/platform/member_ux.test.mjs, tests/greenjobs_redesign/platform/list_ramp_min_sample.test.mjs, tests/greenjobs_redesign/platform/uptime_cron.test.mjs of the release checkout with node --test",
     "Require each named test of the changed behaviour"
    ],
    "expected": [

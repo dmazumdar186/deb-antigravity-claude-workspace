@@ -1120,7 +1120,7 @@
    "state": "NEVER_RUN",
    "run": "",
    "tests": [],
-   "note": "Written for release 2 of 28 Dec. Its test files (candidate_mail_b8.test.mjs, mail_sender_f9.test.mjs and list_ramp_min_sample.test.mjs) are only on that release branch, so it cannot run on a main checkout."
+   "note": "Written for release 2 of 28 Dec. Its test files (candidate_mail_b8.test.mjs and list_ramp_min_sample.test.mjs) are only on that release branch, so it cannot run on a main checkout."
   }
  }
 }
