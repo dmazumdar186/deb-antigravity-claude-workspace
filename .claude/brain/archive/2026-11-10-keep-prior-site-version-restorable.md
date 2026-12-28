@@ -3,7 +3,7 @@ id: 2026-11-10-keep-prior-site-version-restorable
 triggers: redesign, new version, deploy, live site, jeevana, client site, alias
 scope: site
 strength: 2
-status: active
+status: archived
 created: 2026-11-10
 confirmed: 2026-11-10
 source: 6f69463

@@ -3,7 +3,7 @@ id: 2026-11-10-dossier-matches-real-documents
 triggers: business plan, dossier, cv, titre de sejour, application, letters of intent
 scope: outward
 strength: 2
-status: active
+status: archived
 created: 2026-11-10
 confirmed: 2026-11-10
 source: 9653aa1

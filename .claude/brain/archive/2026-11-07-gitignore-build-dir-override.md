@@ -3,7 +3,7 @@ id: 2026-11-07-gitignore-build-dir-override
 triggers: gitignore, build folder, deliverable, node test, missing files
 scope: code
 strength: 1
-status: active
+status: archived
 created: 2026-11-07
 confirmed: 2026-11-07
 source: .claude/notes/general.md

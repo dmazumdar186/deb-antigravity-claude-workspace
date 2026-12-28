@@ -3,7 +3,7 @@ id: 2026-11-05-one-number-one-meaning
 triggers: figures, numbers, stats, video, copy, report, metrics
 scope: outward
 strength: 2
-status: active
+status: archived
 created: 2026-11-05
 confirmed: 2026-11-05
 source: .claude/notes/general.md

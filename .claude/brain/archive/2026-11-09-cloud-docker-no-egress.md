@@ -3,7 +3,7 @@ id: 2026-11-09-cloud-docker-no-egress
 triggers: docker, container, dockerd, image pull, cloud session, compose
 scope: infra
 strength: 1
-status: active
+status: archived
 created: 2026-11-09
 confirmed: 2026-11-09
 source: .claude/notes/general.md
