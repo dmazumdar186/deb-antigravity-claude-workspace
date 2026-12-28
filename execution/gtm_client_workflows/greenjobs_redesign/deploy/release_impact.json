@@ -98,6 +98,7 @@
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/**",
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/auth.js",
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/staff_idp.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/staff_signout.js",
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/formpage.js"
    ],
    "cases": [
@@ -113,6 +114,7 @@
     "J1-SIGNIN-010",
     "J1-SIGNIN-011",
     "J1-SIGNIN-012",
+    "J1-SIGNIN-014",
     "J2-SIGNIN-002",
     "J2-SIGNIN-003",
     "J2-SIGNIN-004",
@@ -126,6 +128,7 @@
     "tests/greenjobs_redesign/platform/accounts.test.mjs",
     "tests/greenjobs_redesign/platform/auth.test.mjs",
     "tests/greenjobs_redesign/platform/staff_idp.test.mjs",
+    "tests/greenjobs_redesign/platform/staff_signout_h31.test.mjs",
     "tests/greenjobs_redesign/platform/legacy_auth_mail.test.mjs",
     "tests/greenjobs_redesign/platform/member_ux.test.mjs",
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/auth.test.mjs",

@@ -23,6 +23,8 @@ FILES = {
     "J2-APPS-003": ((ms.MEMBER_APPLY,), ms.T2_APPLY),
     "J1-COMPANY-009": ((ms.COMPANY_EDGE, ms.REG_DUP), ms.T2_COMPANY),
     "J1-ACCOUNTS-011": ((ms.REGION_SPLIT,), ms.T2_REGIONS),
+    # Release 3 of the same day: staff sign-out and the uptime check, run by the same rules.
+    "J1-SIGNIN-014": ((ms.STAFF_SIGNOUT, ms.UPTIME), ms.T3_STAFF),
 }
 BROWSER = ms.T2_REGIONS_BROWSER
 node = pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")

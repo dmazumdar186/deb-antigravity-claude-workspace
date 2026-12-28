@@ -682,6 +682,22 @@ def test_a_release_2_feature_stripped_of_its_cases_refuses():
         assert not pl["ok"] and any(r.startswith("[empty]") for r in pl["refusals"]), name
 
 
+# ---------------------------------------------------------------- Release 3: staff sign-out (H31)
+RELEASE_3_FILES = [W2 + "auth.js", W2 + "staff_signout.js"]
+
+
+def test_each_release_3_file_needs_the_unit_tests_and_a_real_staff_sign_out():
+    for path in RELEASE_3_FILES:
+        pl = plan([path])
+        assert pl["ok"] and pl["refusals"] == [] and pl["unmapped_files"] == [], path
+        assert pl["required_cases"] == ["J1-SIGNIN-007", "J1-SIGNIN-014"], path
+    assert sorted(IMAP["features"]["release_3_staff_signout"]["globs"]) == RELEASE_3_FILES
+    imap = json.loads(json.dumps(IMAP))
+    imap["features"]["release_3_staff_signout"]["cases"] = []
+    pl = g.plan(RELEASE_3_FILES, imap, CASES)
+    assert not pl["ok"] and any(r.startswith("[empty]") for r in pl["refusals"])
+
+
 def test_the_matrix_runner_copy_alone_is_not_a_release():
     pl = plan([P + "matrix_run.py"])
     assert not pl["ok"] and any(r.startswith("[empty]") for r in pl["refusals"])

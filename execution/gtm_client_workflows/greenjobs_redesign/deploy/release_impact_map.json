@@ -244,6 +244,17 @@
     "J6-UX-002"
    ]
   },
+  "release_3_staff_signout": {
+   "comment": "auth.js and staff_signout.js (a staff token issued before that person's sign-out is refused on both boards; closed when the database cannot answer). J1-SIGNIN-014 requires the release's own unit tests; J1-SIGNIN-007 signs a real staff session out on the deployed Worker.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/auth.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/staff_signout.js"
+   ],
+   "cases": [
+    "J1-SIGNIN-007",
+    "J1-SIGNIN-014"
+   ]
+  },
   "matrix_runner_payload_copy": {
    "comment": "[] because no matrix case runs the payload copy of this file: a release executes the PINNED runner from main (_gate), never the candidate's. Covered by the trusted CI tests/greenjobs_matrix and the tooling integrity check, as deploy_tooling.",
    "globs": [

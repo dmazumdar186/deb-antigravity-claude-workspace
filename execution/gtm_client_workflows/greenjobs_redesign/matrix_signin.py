@@ -2160,8 +2160,29 @@ def ci_accounts_011(rec):
         )
 
 
+# Release 3 (28 Dec 2026): staff sign-out (H31) and the uptime check that asks the Worker itself (H32).
+STAFF_SIGNOUT = "staff_signout_h31.test.mjs"
+T3_STAFF = (
+    "a token issued before sign-out is refused on both boards, a later one works",
+    "signing out ends only that person's sessions",
+    "a console page opened with a signed-out session goes to the Access logout, and the answer page does too",
+    "every staff console page carries one Sign out button; assets and data do not",
+    "another site cannot sign staff out; a browser form post without a referrer can",
+    "when the database cannot answer, staff access is refused, never granted",
+    "H32: healthy boards are up, answered by this Worker itself and never by a plain fetch",
+    "H32: the job boards failing in this Worker is down and alerts on the second check, although the static site is fine",
+    "H32: a healthy page stored in the edge cache does not hide failing job boards",
+    "H32: the static site failing is down too; a host that is not a board is fetched as before",
+)
+
+
+def ci_signin_014(rec):
+    payload_node_tests(rec, (STAFF_SIGNOUT, UPTIME), T3_STAFF)
+
+
 CI = {
     "J1-SIGNIN-013": ci_signin_013,
+    "J1-SIGNIN-014": ci_signin_014,
     "J6-SMOKE-002": ci_smoke_002,
     "J6-SANITY-002": ci_sanity_002,
     "J6-REGR-001": ci_regr_001,
