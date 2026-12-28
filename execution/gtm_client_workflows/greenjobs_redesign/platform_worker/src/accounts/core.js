@@ -14,7 +14,6 @@
 import { signLink, verifyLink } from '../listmail/core.js';
 import { intVar, nowIso, sha256Hex } from '../util.js';
 import { headerSafe } from '../mail.js';
-import { mailFromFor } from '../site.js';
 import { boardOrigin } from '../formpage.js';
 
 export const TOKEN_TTL_MIN = 15;
@@ -237,10 +236,14 @@ export function keepVersions(env) {
 
 // ---------- mail ----------
 
-export { mailFromFor }; // lives in site.js, so mail.js can use it without an import cycle
-
 export function accountOrigin(env, site, url) {
   return boardOrigin(env, site) || url.origin;
+}
+
+/** The sign-in sender for a board: MAIL_FROM_IE / MAIL_FROM_UK by site, else MAIL_FROM (one sender per board). */
+export function mailFromFor(env, site) {
+  const own = site === 'ie' || site === 'uk' ? String(env[`MAIL_FROM_${site.toUpperCase()}`] || '').trim() : '';
+  return own || env.MAIL_FROM;
 }
 
 export function signInEmail(env, { to, link, recover, site }) {
