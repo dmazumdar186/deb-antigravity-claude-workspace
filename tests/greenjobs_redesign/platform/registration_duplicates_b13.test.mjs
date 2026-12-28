@@ -68,6 +68,30 @@ test('double form submit: two links, pressed one after the other or at the same 
   }
 });
 
+test('the account appears between the two account reads of a second press: that person is signed in, not sent to staff', async () => {
+  const w = await world();
+  const [l1, l2] = [await link(w), await link(w)];
+  const real = w.env.DB.prepare.bind(w.env.DB);
+  let first = null;
+  w.env.DB.prepare = (sql) => {
+    const st = real(sql);
+    if (first || !/SELECT id, status FROM accounts WHERE email_norm/.test(sql)) return st;
+    return { bind: (...b) => ({ first: async () => {
+      const row = await st.bind(...b).first(); // read: no account yet
+      if (!first) { w.env.DB.prepare = real; first = await press(w, l1.token); } // then the other press finishes
+      return row;
+    } }) };
+  };
+  const second = await press(w, l2.token);
+  assert.equal(first.status, 200);
+  assert.equal((await first.json()).message, 'company_registered');
+  assert.equal(second.status, 200, await second.clone().text());
+  assert.ok(session(second));
+  assert.equal((await second.json()).message, 'company_exists');
+  for (const t of ['accounts', 'employers', 'employer_registrations']) assert.equal(n(w, `SELECT COUNT(*) AS n FROM ${t}`), 1, t);
+  assert.equal(staffMails(w).length, 1);
+});
+
 test('the same link pressed twice, or five times at once: one company, one staff mail; the page does not send the person to register again', async () => {
   const w = await world();
   const { token } = await link(w);

@@ -345,7 +345,9 @@ async function accountFor(env, p, kind, site, now, consent) {
   const existing = await db.prepare('SELECT id, status FROM accounts WHERE email_norm = ?1').bind(p.email).first();
   if (existing) return existing.status === 'active' ? { ok: true, id: existing.id, created: false, stmts: [] } : { ok: false };
   const id = await acctIdFor(p.email);
-  const clash = await db.prepare('SELECT status FROM accounts WHERE id = ?1').bind(id).first();
+  const clash = await db.prepare('SELECT status, email_norm FROM accounts WHERE id = ?1').bind(id).first();
+  // Created between the two reads by the same person's other press: that is their account, not a case for staff (B13).
+  if (clash && clash.status === 'active' && clash.email_norm === p.email) return { ok: true, id, created: false, stmts: [] };
   if (clash && clash.status !== 'deleted') return { ok: false };
   const t = nowIso(now);
   const stmts = [
