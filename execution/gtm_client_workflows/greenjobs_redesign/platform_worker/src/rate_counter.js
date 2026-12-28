@@ -15,6 +15,10 @@
 const MAX_LIMIT = 100000;
 const MAX_WINDOW_SEC = 86400;
 
+import { within } from './within.js';
+
+export const COUNTER_WAIT_MS = 1000; // slowest recorded answer on 28 Dec: 110 ms
+
 export class RateCounter {
   constructor(state) {
     this.state = state;
@@ -63,12 +67,15 @@ export class RateCounter {
 export async function sharedHit(ns, { scope, key, bucket, limit, windowSec }) {
   if (!ns || typeof ns.idFromName !== 'function' || typeof ns.get !== 'function') return null;
   const stub = ns.get(ns.idFromName(`${scope}:${key}`));
-  const res = await stub.fetch('https://rate-counter/hit', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ bucket, limit, windowSec }),
-  });
-  if (!res.ok) throw new Error(`rate_counter_${res.status}`);
-  const j = await res.json();
-  return Boolean(j && j.allowed);
+  // Limited (within.js): a counter that never answers must not hold the page; the caller then counts per isolate.
+  return within((async () => {
+    const res = await stub.fetch('https://rate-counter/hit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bucket, limit, windowSec }),
+    });
+    if (!res.ok) throw new Error(`rate_counter_${res.status}`);
+    const j = await res.json();
+    return Boolean(j && j.allowed);
+  })(), COUNTER_WAIT_MS, 'rate counter');
 }

@@ -9,6 +9,7 @@
 // The JWKS fetcher is injectable so tests sign tokens with a locally generated key pair.
 
 import { csvList } from './util.js';
+import { askTwice } from './within.js';
 
 const LEEWAY_S = 60;
 const JWKS_TTL_MS = 10 * 60 * 1000;
@@ -20,11 +21,11 @@ export function teamHost(env) {
 }
 
 export function defaultJwksFetcher(host) {
-  return async () => {
+  return () => askTwice(async () => {
     const res = await fetch(`https://${host}/cdn-cgi/access/certs`);
     if (!res.ok) throw new Error('jwks_http');
     return res.json();
-  };
+  }, 'Access keys');
 }
 
 function b64urlToBytes(s) {

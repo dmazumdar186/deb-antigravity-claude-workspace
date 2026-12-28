@@ -10,6 +10,7 @@ import { authenticateAccess, createJwksCache, defaultJwksFetcher } from './auth.
 import { createMailer } from './mail.js';
 import { runUptime } from './uptime.js';
 import { runOpsChecks } from './opscheck.js';
+import { guardReads } from './within.js';
 import { cached, purgeAfterWrite } from './edge_cache.js';
 import { createRateLimiter } from './ratelimit.js';
 import { withSecurityHeaders } from './security_headers.js';
@@ -502,7 +503,7 @@ export function createHandler(deps = {}) {
   return {
     async fetch(request, env, ctx) {
       try {
-        return await withSecurityHeaders(await route(request, env, ctx));
+        return await withSecurityHeaders(await route(request, guardReads(env), ctx));
       } catch (e) {
         // P0 6 Dec: the name alone ("Error") hid a D1 failure; D1's own message carries no bound values, so it is logged.
         const msg = e && typeof e.message === 'string' && e.message.startsWith('D1_') ? e.message.slice(0, 200) : '';
@@ -516,7 +517,8 @@ export function createHandler(deps = {}) {
     // uptime runs first, and each retry row is claimed with a compare-and-set on updated_at plus a lease of
     // RETRY_LEASE_MS, so two overlapping ticks (every-minute cron) never send the same application twice (M-overlap).
     // The retry query is bounded (48 h window, LIMIT 25) and served by applications_delivery (migration 0013, M-scan).
-    async scheduled(event, env) {
+    async scheduled(event, rawEnv) {
+      const env = guardReads(rawEnv);
       const now = clock();
       const out = {};
       const errors = [];
