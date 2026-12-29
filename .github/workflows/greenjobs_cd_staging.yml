@@ -296,11 +296,12 @@ jobs:
           exec > >(tee -a "$OUT/raw/journeys.log") 2>&1
           set +e
           set -o pipefail
-          node --no-warnings --test --test-concurrency=1 --test-reporter=tap \
+          # --test-timeout: a hung journey fails after 2 minutes instead of holding the job until its 45 minute limit
+          node --no-warnings --test --test-concurrency=1 --test-timeout=120000 --test-reporter=tap \
             tests/greenjobs_redesign/journeys/journey_*.test.mjs | tee "$OUT/journeys.tap"
           rc=$?
           python3 "$TCI" record --job journeys \
-            --command "node --no-warnings --test --test-concurrency=1 --test-reporter=tap tests/greenjobs_redesign/journeys/journey_*.test.mjs" \
+            --command "node --no-warnings --test --test-concurrency=1 --test-timeout=120000 --test-reporter=tap tests/greenjobs_redesign/journeys/journey_*.test.mjs" \
             --exit-code "$rc" --root "$P" --tap "$OUT/journeys.tap" \
             --files tests/greenjobs_redesign/journeys/journey_*.test.mjs --out "$OUT/jobs/journeys.json"
           exit 0
