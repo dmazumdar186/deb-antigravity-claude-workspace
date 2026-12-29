@@ -3,7 +3,7 @@ id: 2026-11-10-audit-leads-across-all-campaigns
 triggers: instantly, top-up, upload leads, move leads, campaign, launch, recruiter
 scope: gtm
 strength: 2
-status: active
+status: archived
 created: 2026-11-10
 confirmed: 2026-11-11
 source: d2f142a

@@ -100,12 +100,13 @@
    ]
   },
   "release_c_alerts_regions": {
-   "comment": "listmail/alerts.js matches an alert on any region of a job (regionsOf, jobMatches, liveJobs join). J3-ALERTS-004 runs the release's alert-run unit tests by title (ci, in-memory database, recording transport). Not read from a deployed Worker: the alert run is a scheduled job that sends mail.",
+   "comment": "listmail/alerts.js matches an alert on any region of a job (regionsOf, jobMatches, liveJobs join). J3-ALERTS-004 runs the release's alert-run unit tests by title (ci, in-memory database, recording transport). Not read from a deployed Worker: the alert run is a scheduled job that sends mail. J3-ALERTS-005 (release 3): imported lists, old topics and salary units.",
    "globs": [
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/listmail/alerts.js"
    ],
    "cases": [
-    "J3-ALERTS-004"
+    "J3-ALERTS-004",
+    "J3-ALERTS-005"
    ]
   },
   "release_c_staff_multi_region": {
@@ -271,10 +272,41 @@
     "J6-UX-002"
    ]
   },
+  "release_3_staff_signout": {
+   "comment": "auth.js and staff_signout.js (a staff token issued before that person's sign-out is refused on both boards; closed when the database cannot answer). J1-SIGNIN-014 requires the release's own unit tests; J1-SIGNIN-007 signs a real staff session out on the deployed Worker.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/auth.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/staff_signout.js"
+   ],
+   "cases": [
+    "J1-SIGNIN-007",
+    "J1-SIGNIN-014"
+   ]
+  },
+  "release_3_form_guard": {
+   "comment": "accounts/formguard.js (page token and honeypot on the register, company and sign-in forms of both boards). J1-SIGNIN-015 requires the release's own unit tests.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/formguard.js"
+   ],
+   "cases": [
+    "J1-SIGNIN-015"
+   ]
+  },
+  "release_3_page_fallback": {
+   "comment": "page_fallback.js (retry, last good public copy, 503 page when a database read fails). J3-SEARCH-009 requires the release's own unit tests; J3-SEARCH-001 reads the deployed boards.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/page_fallback.js"
+   ],
+   "cases": [
+    "J3-SEARCH-001",
+    "J3-SEARCH-009"
+   ]
+  },
   "matrix_runner_payload_copy": {
    "comment": "[] because no matrix case runs the payload copy of this file: a release executes the PINNED runner from main (_gate), never the candidate's. Covered by the trusted CI tests/greenjobs_matrix and the tooling integrity check, as deploy_tooling.",
    "globs": [
-    "execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py"
+    "execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py",
+    "execution/gtm_client_workflows/greenjobs_redesign/matrix_signin.py"
    ],
    "cases": []
   }

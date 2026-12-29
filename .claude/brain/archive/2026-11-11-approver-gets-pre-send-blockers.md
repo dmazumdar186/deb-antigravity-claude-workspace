@@ -3,7 +3,7 @@ id: 2026-11-11-approver-gets-pre-send-blockers
 triggers: intro, partner, approval, referral, outreach, agency partner, referral partner
 scope: outward
 strength: 2
-status: active
+status: archived
 created: 2026-11-11
 confirmed: 2026-11-11
 source: 4ec9d0d89eec Alfa decision record: addressee conflict + simulated 30-min/Poway view for Les to confirm

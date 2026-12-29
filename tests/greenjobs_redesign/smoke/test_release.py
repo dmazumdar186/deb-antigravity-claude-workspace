@@ -907,7 +907,8 @@ def test_production_builds_boards_from_live_www_stats_and_deploys_no_extra_worke
     assert "GET https://www.greenjobs.ie/api/jobs?site=ie&limit=8" in rel.log  # rule A: never the snapshot's roles
     assert "GET https://www.greenjobs.co.uk/api/jobs?site=uk&limit=8" in rel.log
     assert fake.gets == []  # dry run: nothing fetched
-    builds = [c for c in fake.calls if "build_site.py" in " ".join(c)]
+    builds = [l.split() for l in rel.log if "build_site.py" in l and "--site-base" in l]  # dry run: only logged
+    assert len(builds) == 2
     assert all([b[i + 1].split("=")[0] for i, a in enumerate(b) if a == "--stats-json"] == ["ie", "uk"] for b in builds)
     assert not any("staging-uk" in l for l in rel.log)
 
@@ -1162,6 +1163,20 @@ def test_r3_board_builds_pass_each_editions_own_board_origin(cfg, tmp_path, no_t
     for b in builds:
         pairs = [b[i + 1] for i, a in enumerate(b) if a == "--edition-origin"]
         assert pairs == ["ie=https://greenjobs-stg-ie.pages.dev", "uk=https://greenjobs-stg-uk.pages.dev"]
+
+
+def test_f28_production_boards_name_the_www_address_that_answers(cfg, tmp_path, no_toml_placeholders):
+    # canonical, sitemap and robots.txt all come from --site-base; the bare domain only answers with a 301 to www
+    rel, _ = mk(resolved(cfg), "production", tmp_path, execute=False)
+    rel.deploy_worker()
+    rel.deploy_boards()
+    builds = [l.split() for l in rel.log if "build_site.py" in l and "--site-base" in l]  # dry run: only logged
+    assert len(builds) == 2
+    bases = [b[b.index("--site-base") + 1] for b in builds]
+    assert sorted(bases) == ["https://www.greenjobs.co.uk/", "https://www.greenjobs.ie/"]
+    for b in builds:
+        pairs = [b[i + 1] for i, x in enumerate(b) if x == "--edition-origin"]
+        assert pairs == ["ie=https://www.greenjobs.ie", "uk=https://www.greenjobs.co.uk"]
 
 
 def test_recipient_guard_production_must_be_empty_and_staging_live_must_set_it():

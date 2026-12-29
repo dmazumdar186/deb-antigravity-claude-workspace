@@ -3,7 +3,7 @@ id: 2026-09-06-mark-state-after-confirmed-send
 triggers: cron, seen, state, ledger, email send, digest, notifier, scheduled
 scope: code
 strength: 2
-status: active
+status: archived
 created: 2026-09-06
 confirmed: 2026-09-06
 source: .claude/notes/log.md

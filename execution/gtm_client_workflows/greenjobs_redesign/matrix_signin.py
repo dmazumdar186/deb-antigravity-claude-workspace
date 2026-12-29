@@ -107,6 +107,7 @@ class SessionInput:
     def __init__(self, role: str, var: str, value: str | None, error: str | None, path: str | None = None):
         self.role, self.var, self._value, self.error, self.ended = role, var, value, error, False
         self.path = path  # the file run_cases removes when the invocation ends
+        self.before_signout: dict[str, tuple[int, int]] = {}  # board -> HTTP of (/admin/, staff API) before the sign-out
 
     def claims_error(self, site: str | None = None) -> str | None:
         return session_claims_error(self._value, site)
@@ -371,6 +372,7 @@ class Ctx:
     ident: dict = field(default_factory=dict)  # role -> SessionInput (opt-in session files); {} = today's behaviour
     _idp: dict = field(default_factory=dict)  # role -> None (probed ok) or the Blocked reason, per site
     signout_deferred: str = ""  # set by run_cases: why the staff sign-out may not run in this row
+    signout_boards: tuple = ()  # set by run_cases: every board of this case, all of which one sign-out must close
 
     def identity(self, role: str, fresh: bool = False) -> "SessionInput":
         """The session of `role` ('staff' | 'nonstaff') once the Worker has confirmed who it is. Raises Blocked.
@@ -665,24 +667,58 @@ def c_signin_007(ctx, rec):
     )
 
 
+ACCESS_LOGOUT = "/cdn-cgi/access/logout"
+
+
 def _asks_sign_in(r: Resp) -> bool:
     return is_access_wall(r) or r.status == 401
 
 
 def s_signin_007(ctx, rec):
-    """Staff session: /admin/ opens, sign-out (the Access logout of the board host), the same cookie is then refused.
-    Runs last (STAFF_SESSION_ENDERS): the session file is spent afterwards."""
-    inp = ctx.identity("staff", fresh=True)
-    a = ctx._ident_send(inp, "GET", f"{ctx.board}/admin/", {"Accept": "text/html"}, None)
-    rec.check("signed-in staff opens /admin/", a.status == 200 and "<html" in a.text[:400].lower(), f"HTTP {a.status}")
-    out = ctx._ident_send(inp, "GET", f"{ctx.board}/cdn-cgi/access/logout", {"Accept": "text/html"}, None)
-    inp.ended = True
-    rec.check("sign-out answers", out.status in (200, 302, 303), f"HTTP {out.status}")
-    b = ctx._ident_send(inp, "GET", f"{ctx.board}/admin/", {"Accept": "text/html"}, None)
+    """Staff session: /admin/ opens, the console's own sign-out button ends it, the same cookie is then refused by both
+    the console page and the staff API (H31: the Access logout alone leaves a copied cookie valid until it expires).
+    Runs last (STAFF_SESSION_ENDERS): the session file is spent afterwards.
+
+    IE and UK share one Access app and session, so there is ONE sign-out for both boards: the first row shows that the
+    session opens every board, then signs out; the row of the other board asserts that board's own refusals."""
+    inp = ctx.ident["staff"]
+    page, js = {"Accept": "text/html"}, {"Accept": "application/json"}
+    api = f"{ctx.board}/api/admin/list-measures"
+    ended_elsewhere = inp.ended and ctx.board in inp.before_signout
+    if not ended_elsewhere:
+        inp = ctx.identity("staff", fresh=True)
+        for board in dict.fromkeys((ctx.board, *ctx.signout_boards)):
+            a = ctx._ident_send(inp, "GET", f"{board}/admin/", page, None)
+            opens = a.status if a.status != 200 or "<html" in a.text[:400].lower() else 0
+            inp.before_signout[board] = (opens, ctx._ident_send(inp, "GET", f"{board}/api/admin/list-measures", js, None).status)
+    was = inp.before_signout[ctx.board]
+    rec.check("signed-in staff opens /admin/ and the staff API", was == (200, 200), f"HTTP {was[0]}, API HTTP {was[1]}")
+    if ended_elsewhere:
+        rec.notes.append("signed out on the other board earlier in this run: that one sign-out must close this board too")
+    else:
+        out = ctx._ident_send(
+            inp, "POST", f"{ctx.board}/api/admin/sign-out",
+            {**page, "Origin": ctx.board, "Content-Type": "application/x-www-form-urlencoded"}, b"",
+        )
+        inp.ended = True
+        # The answer is a page that moves on to the Access logout, not a redirect (form-action 'self' covers redirect hops).
+        onward = re.search(r'http-equiv="refresh" content="0;url=([^"]*)"', out.text)
+        to = onward.group(1) if onward else ""
+        rec.check(
+            "sign-out answers and continues to the Access logout",
+            out.status == 200 and to == ACCESS_LOGOUT, f"HTTP {out.status} -> {to}",
+        )
+    b = ctx._ident_send(inp, "GET", f"{ctx.board}/admin/", page, None)
+    b_to = urlsplit(b.headers.get("location", "")).path
     rec.check(
         "after sign-out the same session no longer opens /admin/ (asks for sign-in)",
-        _asks_sign_in(b),
-        f"HTTP {b.status} -> {urlsplit(b.headers.get('location', '')).hostname}",
+        _asks_sign_in(b) or (b.status == 303 and b_to == ACCESS_LOGOUT),
+        f"HTTP {b.status} -> {b_to}",
+    )
+    d = ctx._ident_send(inp, "GET", api, js, None)
+    rec.check(
+        "after sign-out the same session is refused by the staff API",
+        _asks_sign_in(d), f"HTTP {d.status} {mr.short(d.text, 60)}",
     )
 
 
@@ -2139,8 +2175,96 @@ def ci_accounts_011(rec):
         )
 
 
+# Release 3 (28 Dec 2026): staff sign-out (H31) and the uptime check that asks the Worker itself (H32).
+STAFF_SIGNOUT = "staff_signout_h31.test.mjs"
+T3_STAFF = (
+    "a token issued before sign-out is refused on both boards, a later one works",
+    "signing out ends only that person's sessions",
+    "a console page opened with a signed-out session goes to the Access logout, and the answer page does too",
+    "every staff console page carries one Sign out button; assets and data do not",
+    "another site cannot sign staff out; a browser form post without a referrer can",
+    "when the database cannot answer, staff access is refused, never granted",
+    "H32: healthy boards are up, answered by this Worker itself and never by a plain fetch",
+    "H32: the job boards failing in this Worker is down and alerts on the second check, although the static site is fine",
+    "H32: a healthy page stored in the edge cache does not hide failing job boards",
+    "H32: the static site failing is down too; a host that is not a board is fetched as before",
+)
+
+
+def ci_signin_014(rec):
+    payload_node_tests(rec, (STAFF_SIGNOUT, UPTIME), T3_STAFF)
+
+
+# Release 3: the bot check on the account forms (H33), a failed database read (H28), the alert matcher (H34).
+FORM_GUARD, PAGE_FALLBACK = "signup_form_guard.test.mjs", "transient_read_h28.test.mjs"
+ALERT_LISTS, ALERT_UNITS = "alert_lists_import.test.mjs", "alert_salary_units.test.mjs"
+T3_GUARD = (
+    *(
+        f"{site} {form}: {what}"
+        for site in ("ie", "uk")
+        for form in ("register", "register-company", "sign-in")
+        for what in (
+            "a person is mailed; a bot (forged, honeypot) gets the identical answer, no mail and no row",
+            "a person (autofill + Enter, page from before the deploy, old page, page used 5 times) gets the form back, "
+            "then exactly 1 mail",
+            "929 scripted posts that never open the page: 0 mails, 0 sign-up rows",
+        )
+    ),
+    "a token is good for its own form and its own site only",
+    "one token cannot feed a list of addresses: 5 sends, then the form with a new one",
+    "hostile token and honeypot values never mail and never fail the request",
+    "typing is escaped when the form is shown again",
+    "no signing key: 503 as for the rest of the account code, never an unchecked send",
+    "the block stands when the audit row cannot be written, and nothing private is logged",
+)
+T3_FALLBACK = (
+    *(
+        f"{site}: {what}"
+        for site in ("ie", "uk")
+        for what in (
+            "one or two failed reads, then an answer: the visitor gets the live page, the failure is logged",
+            "D1 down, a stored copy: same page, marked, short cache, one log line, back to live after",
+            "D1 down, no stored copy: a 503 page with Retry-After, at most three reads, nothing stored",
+            "a job closed while D1 fails is never shown open from the copy: at once here, within 5 minutes elsewhere",
+            "a signed-in visitor gets and leaves only the public page",
+        )
+    ),
+    "a page with Set-Cookie, private or no-store is never kept as a copy; a cache that throws on the copy gives the 503",
+    "the uptime check counts a board on stored or as-built pages as failed: logged at once, one alert from the second check",
+    "no copy to serve: a feed or sitemap address under a board gets plain text, a page address gets the page",
+)
+T3_ALERTS = (
+    "job_type: a comma list passes on any overlap, whatever the hyphen or case",
+    "region: a comma list passes on any overlap, old region names included",
+    "sectors: an old topic resolves to today's sector, else its phrase must be in the title or summary",
+    "keywords: commas and OR mean any of the phrases, AND joins groups, a plain list still needs every word",
+    "an alert saved on this site keeps its exact meaning",
+    "odd input never throws, is never read as a pattern, and long text stays fast",
+    "an imported floor in pence is compared in pounds: above and equal match, below does not",
+    "a search saved on this site is read as it is, whatever its size",
+    "an hourly or daily rate is never compared with a yearly floor",
+    "digest: an imported and a signed-up alert each mail the jobs above their own floor",
+)
+
+
+def ci_signin_015(rec):
+    payload_node_tests(rec, (FORM_GUARD,), T3_GUARD)
+
+
+def ci_search_009(rec):
+    payload_node_tests(rec, (PAGE_FALLBACK,), T3_FALLBACK)
+
+
+def ci_alerts_005(rec):
+    payload_node_tests(rec, (ALERT_LISTS, ALERT_UNITS), T3_ALERTS)
+
+
 CI = {
     "J1-SIGNIN-013": ci_signin_013,
+    "J1-SIGNIN-014": ci_signin_014,
+    "J1-SIGNIN-015": ci_signin_015,
+    "J3-SEARCH-009": ci_search_009,
+    "J3-ALERTS-005": ci_alerts_005,
     "J6-SMOKE-002": ci_smoke_002,
     "J6-SANITY-002": ci_sanity_002,
     "J6-REGR-001": ci_regr_001,
@@ -3235,10 +3359,10 @@ def run_one(case, site, env, ctx: Ctx | None) -> dict:
         )
 
 
-def signout_deferral(case_id: str, site: str, sites: list[str], idents: dict, final: bool) -> str:
-    """Why the staff sign-out may not run in this row ('' = it may). IE and UK are behind ONE Access app (same AUD,
-    wrangler.toml env.staging-gj / env.staging-gj-uk; environments.json _access_note), so one sign-out spends the
-    session for both boards and for every later invocation."""
+def signout_deferral(case_id: str, idents: dict, final: bool) -> str:
+    """Why the staff sign-out may not run in this invocation ('' = it may). IE and UK are behind ONE Access app (same
+    AUD, wrangler.toml env.staging-gj / env.staging-gj-uk; environments.json _access_note), so one sign-out spends the
+    session for both boards (s_signin_007 judges both on it) and for every later invocation."""
     if case_id not in STAFF_SESSION_ENDERS or "staff" not in idents:
         return ""
     if not final:
@@ -3246,11 +3370,6 @@ def signout_deferral(case_id: str, site: str, sites: list[str], idents: dict, fi
             "sign-out deferred: this invocation is not marked as the last use of the staff session "
             f"(--session-final / {SESSION_FINAL_VAR}=1); signing out here would end the session the identity cases "
             "of the other runs need"
-        )
-    if site != sites[-1]:
-        return (
-            f"sign-out deferred to the last site ({sites[-1]}): IE and UK share one Access app and session, so "
-            f"signing out on {site} would end it for {sites[-1]}; the sign-out itself is proven by the {sites[-1]} row"
         )
     return ""
 
@@ -3315,7 +3434,10 @@ def _run_cases(cases, env, gap, out_dir, envs, rows, ctxs, idents, final) -> lis
                     elif idents:
                         ctx.ident = {}
                     if idents:
-                        ctx.signout_deferred = signout_deferral(c["id"], site, sites, idents, final)
+                        ctx.signout_deferred = signout_deferral(c["id"], idents, final)
+                        if c["id"] in STAFF_SESSION_ENDERS:
+                            urls = envs["envs"][env if env in envs["envs"] else RELEASE_TARGET]["board_urls"]
+                            ctx.signout_boards = tuple(urls[s].rstrip("/") for s in sites)
                 row = run_one(c, site, env, ctx)
             except Exception as e:  # one broken case costs one row, never the run
                 row = finish(

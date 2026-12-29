@@ -99,10 +99,12 @@ async function linkTask(t) {
 const SIGNIN_SENT = /your sign-in link if it has a GreenJobs account/;
 const SIGNIN_CAPPED = /That address already asked for/;
 const SIGNIN_REFUSED = /must be sent from the GreenJobs site/;
+const SIGNIN_UNSENT = /has not been sent yet/; // the form came back (accounts/formguard.js): no sign-in was asked for
 function signInVerdict(post, note) {
   if (!post) return { ok: false, why: 'FAILED: no answer to the form' };
   if (post.origin === 'null' || post.status === 403 || SIGNIN_REFUSED.test(note)) return { ok: false, why: 'FAILED: the Worker refused the form (csrf)' };
   if (post.status === 429 || (post.status < 400 && SIGNIN_CAPPED.test(note))) return { ok: false, why: 'RATE LIMITED: address or connection over its mail cap, no link sent; reset the synthetic address and run again' };
+  if (SIGNIN_UNSENT.test(note)) return { ok: false, why: 'FAILED: the form came back unsent' };
   if (post.status >= 400) return { ok: false, why: `FAILED: HTTP ${post.status}` };
   if (!SIGNIN_SENT.test(note)) return { ok: false, why: 'FAILED: no "link sent" screen' };
   return { ok: true, why: 'link sent' };
@@ -119,10 +121,11 @@ async function accountSignInTask(t) {
     const form = page.locator('form[action$="/account/sign-in"]');
     if ((await form.count()) !== 1) return { ok: false, detail: 'no sign-in form' };
     await form.locator('input[name="email"]').fill(t.email);
+    await page.waitForTimeout(2500); // as a person: a form sent under 2 s after it was opened comes back unsent (formguard.js)
     await Promise.all([page.waitForLoadState('load'), form.locator('[type="submit"]').click()]);
     // the answer page (after a 303 or an error) carries the outcome in a status / alert note; a slow one is waited for
     await page.waitForFunction((re) => [...document.querySelectorAll('[role="status"], [role="alert"]')]
-      .some((n) => new RegExp(re).test(n.textContent)), `${SIGNIN_SENT.source}|${SIGNIN_CAPPED.source}|${SIGNIN_REFUSED.source}`, { timeout: 15000 })
+      .some((n) => new RegExp(re).test(n.textContent)), `${SIGNIN_SENT.source}|${SIGNIN_CAPPED.source}|${SIGNIN_REFUSED.source}|${SIGNIN_UNSENT.source}`, { timeout: 15000 })
       .catch(() => {}); // no known note: the verdict below fails it with what the page does say
     const note = (await page.locator('[role="status"], [role="alert"]').allInnerTexts()).join(' ').replace(/\s+/g, ' ').trim();
     const post = posts[0];

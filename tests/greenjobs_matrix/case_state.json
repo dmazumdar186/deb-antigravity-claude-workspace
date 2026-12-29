@@ -1121,6 +1121,30 @@
    "run": "",
    "tests": [],
    "note": "Written for release 2 of 28 Dec. Its test files (candidate_mail_b8.test.mjs and list_ramp_min_sample.test.mjs) are only on that release branch, so it cannot run on a main checkout."
+  },
+  "J1-SIGNIN-014": {
+   "state": "NEVER_RUN",
+   "run": "",
+   "tests": [],
+   "note": "Written for release 3 of 28 Dec. Its test file staff_signout_h31.test.mjs is only on that release branch, so it cannot run on a main checkout."
+  },
+  "J1-SIGNIN-015": {
+   "state": "NEVER_RUN",
+   "run": "",
+   "tests": [],
+   "note": "Written for release 3 of 28 Dec. Its test file signup_form_guard.test.mjs is only on that release branch, so it cannot run on a main checkout."
+  },
+  "J3-SEARCH-009": {
+   "state": "NEVER_RUN",
+   "run": "",
+   "tests": [],
+   "note": "Written for release 3 of 28 Dec. Its test file transient_read_h28.test.mjs is only on that release branch, so it cannot run on a main checkout."
+  },
+  "J3-ALERTS-005": {
+   "state": "NEVER_RUN",
+   "run": "",
+   "tests": [],
+   "note": "Written for release 3 of 28 Dec. Its test files alert_lists_import.test.mjs and alert_salary_units.test.mjs are only on that release branch, so it cannot run on a main checkout."
   }
  }
 }

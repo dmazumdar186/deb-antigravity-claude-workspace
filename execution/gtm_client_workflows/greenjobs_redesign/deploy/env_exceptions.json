@@ -415,9 +415,8 @@
       "envs": [
         "staging"
       ],
-      "reason": "UNEXPLAINED",
-      "source": "deliverables/greenjobs_migration_2026-11-06/qa/STAFF_SIGNIN_FALLBACK.md:22-24",
-      "note": "The staff list rule covers production, staging-gj and staging-gj-uk; nothing says why the legacy staging has a different list."
+      "reason": "Legacy staging only: it sits in another Access team with its own sign-ins, and no workflow deploys it, so its list was left as it was.",
+      "source": "deliverables/greenjobs_migration_2026-11-06/qa/STAFF_SIGNIN_FALLBACK.md:22-24"
     },
     {
       "name": "STAFF_EMAILS",
@@ -602,34 +601,11 @@
       "name": "triggers",
       "kind": "setting",
       "envs": [
-        "staging"
-      ],
-      "reason": "UNEXPLAINED",
-      "source": "deliverables/greenjobs_migration_2026-11-06/qa/CI_PARITY_2026-12-06.md:32",
-      "note": "Runs less often than production. The source asks to confirm or realign; the 6 Dec parity change (platform_worker/wrangler.toml:371) covered staging-gj only."
-    },
-    {
-      "name": "triggers",
-      "kind": "setting",
-      "envs": [
         "staging-uk",
         "staging-gj-uk"
       ],
       "reason": "No cron on the second Worker: the first one already drains the shared database, two would race.",
       "source": "deploy/ENVIRONMENTS.md:27, platform_worker/wrangler.toml:251, platform_worker/wrangler.toml:476"
-    },
-    {
-      "name": "observability",
-      "kind": "setting",
-      "envs": [
-        "staging",
-        "staging-uk",
-        "staging-gj",
-        "staging-gj-uk"
-      ],
-      "reason": "UNEXPLAINED",
-      "source": "commit f85ecad5",
-      "note": "Added to production only (guardrail gap 7, platform_worker/wrangler.toml:787); nothing says why staging lacks it."
     }
   ]
 }

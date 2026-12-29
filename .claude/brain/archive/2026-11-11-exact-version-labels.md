@@ -3,7 +3,7 @@ id: 2026-11-11-exact-version-labels
 triggers: version, release, date label, changelog, cms version, evidence, citation
 scope: outward
 strength: 1
-status: active
+status: archived
 created: 2026-11-11
 confirmed: 2026-11-11
 source: 32af3af

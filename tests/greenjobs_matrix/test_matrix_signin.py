@@ -641,14 +641,22 @@ STAFF_V, OTHER_V, DEAD_V = jwt("staffSESSION"), jwt("otherSESSION", email="debol
 STRANGER_V = jwt("strangerSESSION", email="someone.else@gmail.com")  # valid non-staff, not the test identity
 
 
+# What staff_signout.js really answers: a page that moves on, because form-action 'self' would block a redirect hop.
+SIGN_OUT_PAGE = ms.Resp(200, {"content-type": "text/html; charset=utf-8", "cache-control": "no-store"},
+    '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">'
+    '<meta http-equiv="refresh" content="0;url=/cdn-cgi/access/logout"><title>Signing you out</title></head>\n'
+    '<body><main><p>Signing you out. <a href="/cdn-cgi/access/logout">Continue</a></p></main></body></html>')
+
+
 class FakeIdent:
     """Staging board behind Access: the cookie decides who you are; sign-out kills the staff cookie."""
 
-    def __init__(self, refuse=409, logout_kills=True, err="no_job_credits", creates=False, charges=False):
+    def __init__(self, refuse=409, logout_kills=True, err="no_job_credits", creates=False, charges=False, api_ends=True):
         self.calls, self.cookies, self.out = [], [], False
+        self.sign_out_answer = SIGN_OUT_PAGE
         self.refuse, self.logout_kills = refuse, logout_kills
         self.err, self.creates, self.charges = err, creates, charges
-        self.ent, self.jobs = None, []
+        self.ent, self.jobs, self.api_ends = None, [], api_ends
 
     def __call__(self, m, u, h, b):
         from urllib.parse import urlsplit
@@ -660,9 +668,16 @@ class FakeIdent:
         J = lambda st, o: ms.Resp(st, {}, json.dumps(o))  # noqa: E731
         wall = ms.Resp(302, {"location": "https://t.cloudflareaccess.com/cdn-cgi/access/login"}, "")
         who = "staff" if STAFF_V in ck and not self.out else "other" if (OTHER_V in ck or STRANGER_V in ck) else None
-        if path == "/cdn-cgi/access/logout":
+        if (m, path) == ("POST", "/api/admin/sign-out"):  # H31: the Worker ends the session, then the Access logout
+            assert h.get("Origin") == f"https://{urlsplit(u).hostname}"
             self.out = self.logout_kills
-            return ms.Resp(200, {}, "<html>signed out</html>")
+            return self.sign_out_answer
+        if STAFF_V in ck and self.out and path.startswith("/admin"):
+            return ms.Resp(303, {"location": "/cdn-cgi/access/logout"}, "")
+        if STAFF_V in ck and self.out and path.startswith("/api/admin") and self.api_ends:
+            return J(401, {"error": "signed_out"})
+        if STAFF_V in ck and self.out and path.startswith("/api/admin"):
+            return J(200, {"measures": []})
         if path.startswith("/admin") or (path.startswith("/api/admin") and "CF-Access-Client-Id" not in h):
             if who is None:
                 return wall
@@ -815,6 +830,23 @@ def test_sign_out_that_does_not_end_the_session_fails(tmp_path):
     assert row["status"] == "BLOCKED" and "ended by the sign-out case" in row["reason"]
 
 
+def test_sign_out_that_leaves_the_staff_api_open_fails(tmp_path):
+    row = ms.run_one(case("J1-SIGNIN-007"), "ie", "staging-gj", ictx(FakeIdent(api_ends=False), sess(tmp_path, staff=STAFF_V)))
+    assert row["status"] == "FAIL" and "refused by the staff API" in row["reason"]
+
+
+@pytest.mark.parametrize("answer", [
+    ms.Resp(303, {"location": "/cdn-cgi/access/logout"}, ""),
+    ms.Resp(200, {}, "<html><body>Signed out</body></html>"),
+    ms.Resp(200, {}, SIGN_OUT_PAGE.text.replace("0;url=/cdn-cgi/access/logout", "0;url=https://example.com/")),
+])
+def test_sign_out_must_answer_the_page_that_continues_to_the_access_logout(tmp_path, answer):
+    fake = FakeIdent()
+    fake.sign_out_answer = answer
+    row = ms.run_one(case("J1-SIGNIN-007"), "ie", "staging-gj", ictx(fake, sess(tmp_path, staff=STAFF_V)))
+    assert row["status"] == "FAIL" and "continues to the Access logout" in row["reason"]
+
+
 def test_sign_out_case_order_is_unchanged_without_a_staff_session(monkeypatch, tmp_path):
     for v in ms.SESSION_VARS.values():
         monkeypatch.delenv(v, raising=False)
@@ -908,18 +940,55 @@ def test_a_session_case_scheduled_after_sign_out_stops_the_run_before_any_reques
     assert not fake.calls and not (tmp_path / "staff.txt").exists()
 
 
-def test_sign_out_runs_once_on_the_last_site_and_is_blocked_on_the_earlier_one(monkeypatch, tmp_path):
+def test_one_sign_out_is_judged_on_both_boards(monkeypatch, tmp_path):
     fake = FakeIdent()
     rows = _both_sites(monkeypatch, tmp_path, fake, True, staff=STAFF_V)
     by = {(r["case_id"], r["site"]): r for r in rows}
     assert [(r["case_id"], r["site"]) for r in rows][-2:] == [("J1-SIGNIN-007", "ie"), ("J1-SIGNIN-007", "uk")]
     assert by[("J1-PERM-001", "ie")]["status"] == by[("J1-PERM-001", "uk")]["status"] == "PASS"
-    assert by[("J1-SIGNIN-007", "ie")]["status"] == "BLOCKED" and "deferred to the last site (uk)" in by[("J1-SIGNIN-007", "ie")]["reason"]
-    assert by[("J1-SIGNIN-007", "uk")]["status"] == "PASS", by[("J1-SIGNIN-007", "uk")]["reason"]
-    outs = [i for i, (m, p) in enumerate(fake.calls) if p == "/cdn-cgi/access/logout"]
-    assert len(outs) == 1 and fake.cookies[outs[0]][0] == "greenjobs-gj-stg-uk.pages.dev"
-    # nothing that needs the staff session was sent after the sign-out except the sign-out's own re-check
-    assert [p for _m, p in fake.calls[outs[0] + 1 :]] == ["/admin/"]
+    ie, uk = "greenjobs-gj-stg-ie.pages.dev", "greenjobs-gj-stg-uk.pages.dev"
+    for site in ("ie", "uk"):
+        row = by[("J1-SIGNIN-007", site)]
+        assert row["status"] == "PASS", (site, row["reason"])
+        names = [c["name"] for c in row["evidence"]["checks"]]
+        assert any("opens /admin/" in n for n in names) and sum("after sign-out" in n for n in names) == 2, (site, names)
+    sent = [(host, m, p) for (m, p), (host, ck) in zip(fake.calls, fake.cookies) if "CF_Authorization" in ck]
+    outs = [i for i, (_h, _m, p) in enumerate(sent) if p == "/api/admin/sign-out"]
+    assert len(outs) == 1 and sent[outs[0]][0] == ie
+    # both boards were open to the session before the sign-out, and nothing but each board's own re-check followed it
+    assert (uk, "GET", "/admin/") in sent[: outs[0]] and (uk, "GET", "/api/admin/list-measures") in sent[: outs[0]]
+    assert sent[outs[0] + 1 :] == [(h, "GET", p) for h in (ie, uk) for p in ("/admin/", "/api/admin/list-measures")]
+
+
+@pytest.mark.parametrize("board,path,answer,want", [
+    ("uk", "/admin/", ms.Resp(200, {}, "<html><body>console</body></html>"), "no longer opens /admin/"),
+    ("uk", "/api/admin/list-measures", ms.Resp(200, {}, '{"measures": []}'), "refused by the staff API"),
+    ("ie", "/admin/", ms.Resp(200, {}, "<html><body>console</body></html>"), "no longer opens /admin/"),
+])
+def test_a_board_that_stays_open_after_the_one_sign_out_fails_its_own_row(monkeypatch, tmp_path, board, path, answer, want):
+    class OneOpen(FakeIdent):
+        def __call__(self, m, u, h, b):
+            r = super().__call__(m, u, h, b)
+            return answer if self.out and STAFF_V in h.get("Cookie", "") and u.endswith(f"-{board}.pages.dev{path}") else r
+
+    rows = _both_sites(monkeypatch, tmp_path, OneOpen(), True, staff=STAFF_V)
+    by = {r["site"]: r for r in rows if r["case_id"] == "J1-SIGNIN-007"}
+    other = "ie" if board == "uk" else "uk"
+    assert by[board]["status"] == "FAIL" and want in by[board]["reason"]
+    assert by[other]["status"] == "PASS", by[other]["reason"]
+
+
+def test_a_board_that_was_shut_before_the_sign_out_does_not_pass(monkeypatch, tmp_path):
+    """A refusal proves nothing on a board the session never opened."""
+    class UkShut(FakeIdent):
+        def __call__(self, m, u, h, b):
+            r = super().__call__(m, u, h, b)
+            return ms.Resp(503, {}, "") if u.endswith("-uk.pages.dev/admin/") and not self.out and "CF_Auth" in h.get("Cookie", "") else r
+
+    rows = _both_sites(monkeypatch, tmp_path, UkShut(), True, staff=STAFF_V)
+    by = {r["site"]: r for r in rows if r["case_id"] == "J1-SIGNIN-007"}
+    assert by["uk"]["status"] == "FAIL" and "HTTP 503" in by["uk"]["reason"]
+    assert by["ie"]["status"] == "PASS", by["ie"]["reason"]
 
 
 def test_sign_out_is_blocked_unless_the_invocation_is_the_last_use_of_the_session(monkeypatch, tmp_path):
@@ -927,7 +996,7 @@ def test_sign_out_is_blocked_unless_the_invocation_is_the_last_use_of_the_sessio
     rows = _both_sites(monkeypatch, tmp_path, fake, None, staff=STAFF_V)  # no flag, no variable: not final
     so = [r for r in rows if r["case_id"] == "J1-SIGNIN-007"]
     assert [r["status"] for r in so] == ["BLOCKED", "BLOCKED"] and all("not marked as the last use" in r["reason"] for r in so)
-    assert not fake.out and ("GET", "/cdn-cgi/access/logout") not in fake.calls
+    assert not fake.out and ("POST", "/api/admin/sign-out") not in fake.calls
     assert all(r["status"] == "PASS" for r in rows if r["case_id"] == "J1-PERM-001")
     assert mr.parse_args(["--needs", "live_signin", "--session-final"]).session_final is True
     assert mr.parse_args([]).session_final is False

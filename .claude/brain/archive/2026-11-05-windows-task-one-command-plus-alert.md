@@ -3,7 +3,7 @@ id: 2026-11-05-windows-task-one-command-plus-alert
 triggers: windows, laptop, task scheduler, chrome, linkedin connect, local, cowork
 scope: infra
 strength: 2
-status: active
+status: archived
 created: 2026-11-05
 confirmed: 2026-11-05
 source: .claude/notes/general.md

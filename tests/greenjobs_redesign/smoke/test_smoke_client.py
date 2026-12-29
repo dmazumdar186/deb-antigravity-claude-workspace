@@ -1084,6 +1084,7 @@ def sign_in_results():
         "s503": (503, ERROR.format("Sign-in is not available right now. Please try again later.")),
         "s500_sent": (500, NOTE.format(SENT)),
         "s403": (403, ERROR.format("This form must be sent from the GreenJobs site.")),
+        "unsent": (400, ERROR.format("Your request has not been sent yet. Your details are still here: please press the button again.")),
     }
     nav = "<nav>" + "GreenJobs navigation and search. " * 30 + "</nav>"  # the note is far beyond the first 400 characters
 
@@ -1159,3 +1160,8 @@ def test_the_sign_in_texts_the_browser_check_reads_are_the_workers():
     js = smoke.BROWSER_SCRIPT.read_text(encoding="utf-8")
     for phrase in ("your sign-in link if it has a GreenJobs account", "That address already asked for"):
         assert phrase in src and phrase in js, phrase
+
+
+def test_browser_sign_in_names_a_form_that_came_back_unsent(sign_in_results):
+    c = sign_in_results["unsent"]
+    assert c["ok"] is False and "came back unsent" in c["detail"] and "400" in c["detail"], c

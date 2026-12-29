@@ -261,6 +261,106 @@ def test_trace_marks_anon():
     assert http.trace("https://w.example/admin/", {"w.example"})["anon"] is False
 
 
+# ---------------------------------------------------------------- stored copies (B-5): a copy is not evidence
+
+
+class _Page:
+    """A page whose navigation answers with `render`; `late` = the marker of a fetch made after the last settle."""
+
+    url = "https://w.example/ie/jobs/"
+
+    def __init__(self, on_response, render, late=None):
+        self.on_response, self.render, self.late = on_response, render, late
+
+    def _answer(self, mark):
+        r = type("R", (), {"status": 200, "url": self.url, "headers": {"x-gj-render": mark} if mark else {}})()
+        self.on_response(r)
+        return r
+
+    def goto(self, url, **kw):
+        return self._answer(self.render)
+
+    def click_then_fetch(self):
+        self._answer(self.late)
+
+    def wait_for_load_state(self, *a, **kw):
+        pass
+
+    wait_for_timeout = wait_for_load_state
+
+
+def _row_for(render, how):
+    """One live_ro row whose only read is answered with x-gj-render: `render`, over HTTP or in the browser."""
+    r = mr.Runner.__new__(mr.Runner)
+    r.args, r.cfgs, r.br = type("A", (), {"env": "live"})(), {"ie": None}, None
+    if how == "http":
+        r.http = mr.Http(mr.Pacer(1.0))
+        r.http.pacer.gap = 0
+        headers = {"X-GJ-Render": render} if render else {}
+        r.http.s.request = lambda *a, **kw: type("R", (), {"status_code": 200, "headers": headers, "content": b""})()
+
+        def read(run):
+            run.check("answers 200", r.http.get(_Page.url).status_code == 200)
+    else:
+        br = r.br = mr.Browser.__new__(mr.Browser)
+        br.stored, br.PWTimeout, br.meta = ["left by the case before"], TimeoutError, {"navigations": 0, "idle_timeouts": 0}
+        br.pacer = type("P", (), {"wait": lambda self: None})()
+        pg = _Page(br._note_stored, render if how == "page" else "worker", render)
+        br.pages = {"laptop": (None, pg, [])}
+
+        def read(run):
+            page, status = r.nav(run, "laptop", _Page.url)
+            if how == "click":
+                page.click_then_fetch()
+
+    def case_fn(run, cfg):
+        with run.sub("www"):
+            read(run)
+
+    r.c_X_1 = case_fn
+    c = {**mr.load_cases()[0], "id": "X-1", "sites": ["ie"]}
+    return r.run_case(c, "ie")
+
+
+@pytest.mark.parametrize("how", ["http", "page", "click"])
+@pytest.mark.parametrize("render", mr.STORED_RENDERS)
+def test_a_stored_copy_blocks_the_row(render, how):
+    row = _row_for(render, how)
+    assert row["status"] == "BLOCKED" and "stored copy" in row["reason"] and render in row["reason"], row["reason"]
+
+
+@pytest.mark.parametrize("how", ["http", "page", "click"])
+@pytest.mark.parametrize("render", ["worker", "static-stamped", ""])
+def test_a_fresh_answer_still_passes(render, how):
+    row = _row_for(render, how)
+    assert row["status"] == "PASS", row["reason"]
+
+
+def test_the_job_list_read_from_a_stored_copy_is_never_kept():
+    r = mr.Runner.__new__(mr.Runner)
+    r.meta, r._data, r.http = {"data": {}}, {}, mr.Http(mr.Pacer(1.0))
+    r.http.pacer.gap = 0
+    r.http.s.request = lambda *a, **kw: type("R", (), {"status_code": 200, "headers": {"x-gj-render": "stale-copy"}, "content": b""})()
+    with pytest.raises(mr.StoredCopy):
+        r.data(mr.SiteCfg("ie", "https://b.example", None, "https://b.example", {"b.example"}))
+    assert r._data == {}
+
+
+def test_every_page_the_browser_opens_reports_its_answers():
+    """The listener is what sees a click's own page load; without it only a goto is checked."""
+    heard = {}
+    pg = type("Pg", (), {"set_default_timeout": lambda s, t: None, "on": lambda s, ev, fn: heard.update({ev: fn}),
+                         "evaluate": lambda s, js: "blocked"})()
+    ctx = type("Cx", (), {"route": lambda s, *a: None, "new_page": lambda s: pg})()
+    br = mr.Browser.__new__(mr.Browser)
+    br.b, br.pages, br.stored = type("B", (), {"new_context": lambda s, **kw: ctx})(), {}, []
+    br._guard_selftest = lambda *a: None
+    br.page("laptop")
+    heard["response"](type("R", (), {"headers": {"x-gj-render": "stale-copy"}, "url": "https://w.example/"})())
+    with pytest.raises(mr.StoredCopy):
+        br.assert_fresh()
+
+
 def test_browser_anon_device_resolves():
     assert mr.ANON_SUFFIX == "-anon" and mr.MAX_CONTEXTS == 3 and "laptop" in mr.DEVICES
 
