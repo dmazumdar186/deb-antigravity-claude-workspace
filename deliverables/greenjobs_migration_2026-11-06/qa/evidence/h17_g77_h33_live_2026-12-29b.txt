@@ -1,0 +1,14 @@
+Live check of the account page and of UK sign-in mail, 29 Dec 2026, release dd5415d19 (own test account only)
+
+1. 15:01:50 UTC: sign-in mail asked for on www.greenjobs.ie. Arrived 15:01:51 (Gmail 1a2c25276a6c43a9). Link used once, answer 200.
+2. 15:04 UTC: account page opened signed in, 1366 px and 390 px wide. Section "CV" lists two CVs:
+   "PDF, 1 KB, uploaded 2026-12-29 (Ireland site)" and "PDF, 1 KB, uploaded 2026-12-29 (UK site) (used for one-click apply)", each with a Download link.
+   No sideways scrolling at either width.
+3. Database rows of the same account: version 3 current, version 2 previous, version 1 deleted. This is the rule in accounts/routes.js:609-612
+   (the current upload and one earlier upload are kept; imported CVs are never removed by an upload). Page and database agree.
+4. Limit: the test account holds uploads only. The display of an imported CV was not looked at on live, because that needs a candidate's own
+   sign-in. The same query lists both kinds (accounts/routes.js:367); the tests cover the imported kind.
+5. Look: the page has no spacing rules for its own classes, "Save CV" and "Delete my CV" touch each other. Logged as H43.
+6. 15:01:59 UTC: sign-in mail asked for on www.greenjobs.co.uk (token row written). A mail from send.greenjobs.co.uk reached the connected
+   mailbox (a forwarded copy of the test inbox) before 15:03 UTC and Gmail filed it as spam there. The content was not opened.
+   The mail from send.greenjobs.ie of the same minute went to the inbox of the same mailbox.
