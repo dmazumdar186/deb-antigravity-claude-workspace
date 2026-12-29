@@ -1094,6 +1094,28 @@ lists the cases and sends nothing.
   6. A new case is one row in `CASES` (or in a table above it) plus the line that records its answer; a declared case
      that nothing records is NOT RUN. Change an expected answer only when the site was changed on purpose.
 
+## Removing our own test data from production (A13, H16; 2026-12-29)
+
+`ops/test_data_cleanup.py` (shared parts in `ops/cleanup_common.py`) removes the closed test jobs of the four internal
+test companies, the applications made to them and their test CV files. Companies are matched by exact id, never by name.
+
+  1. Dry run (default, about 5 minutes): `python3 execution/gtm_client_workflows/greenjobs_redesign/ops/test_data_cleanup.py`.
+     It prints ids and counts, and writes `list.json` plus an undo export (full rows and test files, owner-only) to
+     `.tmp/greenjobs_ops/test_data_cleanup/`. The export holds personal data of the test account: delete it when no
+     longer needed, never commit it.
+  2. An application from anyone but our test account goes on the ASK list and holds its whole job. When the owner says it
+     is a test, repeat both steps with `--include-application <id>`.
+  3. Also held: a job that is not closed, changed in the last 2 hours, saved by another account or linked to an import,
+     or whose CV file is used elsewhere.
+  4. Rows tied by a foreign key go with the job. Rows that only name the job (counters, saves of the test account, the
+     list of jobs closed with a company) stay unless `--include-orphans` is given to the delete.
+  5. Always kept: the companies, the test account and its CVs, `audit_log`, the credit and mail ledgers. Release checks
+     use those companies and that account. `--show-kept` counts what hangs on them; there is no delete for them.
+  6. Delete: `--execute --expect-count JOBS/APPLICATIONS/FILES` from the dry run. Each job is one all-or-nothing batch that
+     does nothing if the job changed. It refuses while a backup or release runs. After a stop, run the same command again.
+  7. A new table that refers to jobs or applications stops the script: add it to `JOB_REFS` or `APP_REFS` first.
+  8. Tests: `tests/greenjobs_redesign/ops/test_test_data_cleanup.py`, `test_cv_duplicate_cleanup.py`.
+
 ## Maintenance release gate (2026-12-15)
 
 `release_count_gate.py` has two gate modes. `strict` (default) needs all 97 cases PASS. `maintenance` (staging CD, promote, post-deploy) still reports all 97 cases and makes them non-blocking only through the reviewable policy `deploy/release_impact.json`.
