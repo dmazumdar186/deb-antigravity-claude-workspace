@@ -106,7 +106,8 @@ for (const site of ['ie', 'uk']) {
     const live = {};
     for (const url of [j.url, j.list]) live[url] = await e.get(url);
     e.w.advance(3 * 3600 * 1000); // long after the 5-minute entry has ended
-    await e.get(`${HOST[site]}/${site}/jobs/?q=other`); // any visit: D1 confirms that no job changed
+    // D1 confirms that no job changed; the Origin header leaves no shared job rows, which would answer first
+    await e.get(`${HOST[site]}/api/jobs?limit=7`, { headers: { Origin: HOST[site] } });
     e.w.advance(120 * 1000);
     e.d1.fail = isDown;
     for (const url of [j.url, j.list]) {

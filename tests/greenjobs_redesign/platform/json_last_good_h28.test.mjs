@@ -61,11 +61,13 @@ async function edge(site) {
   const id = `${site}:gj:${UUID}`;
   seedJob(w, { id, site, source: 'console', title: TITLE });
   const paths = ['/api/jobs', '/api/jobs?view=board', `/api/jobs/${encodeURIComponent(id)}`, '/api/home', '/api/stats'];
-  /** Long after every ordinary entry has ended, D1 confirms that no job changed; two minutes later it fails. */
+  /** Long after every ordinary entry has ended, D1 confirms that no job changed; two minutes later it fails. The visits
+   *  carry an Origin header, so they leave no shared job rows (jobRows): what is served is the last good copy. */
   const outage = async (read, { bothEditions = false } = {}) => {
     w.advance(3 * 3600 * 1000);
-    await get('/api/jobs?limit=7');
-    if (bothEditions) await get('/api/jobs?view=board&limit=7&site=uk'); // each edition has its own job version
+    const cross = { Origin: 'https://one.example' };
+    await get('/api/jobs?limit=7', cross);
+    if (bothEditions) await get('/api/jobs?view=board&limit=7&site=uk', cross); // each edition has its own job version
     w.advance(120 * 1000);
     d1.read = read;
     logs.length = 0;
@@ -167,6 +169,29 @@ for (const site of ['ie', 'uk']) {
     // D1 confirmed the close here: the open copies are retired although they are still in the cache
     await e.outage(d1Error);
     for (const p of e.paths) assert.ok(!(await e.get(p, { dc: 'b' })).text.includes(TITLE), `${p} in the next outage`);
+  });
+
+  test(`${site}: in an outage the shared job rows answer for 5 minutes after D1 last confirmed them, and store no page`, async () => {
+    const e = await edge(site);
+    await e.get('/api/jobs?view=board&limit=7');
+    e.d1.read = d1Error;
+    const last = {};
+    const lists = ['/api/jobs?view=board&limit=6', '/api/stats', `/${site}/jobs/?q=Zebrafish`]; // never asked before the outage
+    for (let s = 20; s <= 700; s += 20) {
+      e.w.advance(20 * 1000);
+      for (const p of lists) {
+        const r = await e.get(p);
+        if (r.status !== 200) { assert.equal(r.status, 503, `${p} ${s} s`); continue; }
+        if (p !== '/api/stats') assert.ok(r.text.includes(TITLE), p);
+        last[p] = s;
+      }
+    }
+    for (const p of lists) assert.equal(last[p], 300, `${p}: shown until ${last[p]} s`);
+    assert.ok(![...e.dcs.a.map.keys()].some((k) => /limit=6&gjv|stats\?gjv|q=Zebrafish&gjv/.test(k)), 'no page stored under an unconfirmed version');
+    e.d1.read = null;
+    e.w.advance(16 * 1000);
+    for (const p of lists) assert.equal((await e.get(p)).status, 200, `${p} after the outage`);
+    assert.ok([...e.dcs.a.map.keys()].some((k) => /limit=6&gjv/.test(k)), 'stored again once D1 confirms');
   });
 
   test(`${site}: a signed-in visitor leaves nothing of the session behind, and signed-in routes get no copy`, async () => {

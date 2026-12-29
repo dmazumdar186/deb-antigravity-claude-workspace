@@ -18,6 +18,8 @@
 // page made from rows older than ROWS_FRESH_SECONDS has them read again after the answer. A page's own 300 s start
 // when it is stored, which is after its rows were looked at: ROWS_SECONDS leaves 15 s for that, so the rows outlive
 // every page made from them (when that read succeeds).
+// While D1 does not confirm the version, the rows are used for at most CONFIRMED_SECONDS after it last did, and a page
+// made from them is not stored: a job closed elsewhere shows no longer than from the last good copy below.
 //
 // Last good copy (H28, `lastGood`): a rendered page is also kept for LAST_GOOD_SECONDS, filed under the same job version,
 // and served only when the live read fails. It is the current page as long as no job of the board changed, so it is
@@ -144,6 +146,7 @@ function jobRows(cache, ctx, origin, site, v, now) {
   };
   return {
     site,
+    used: false, // true once an answer was made from the stored rows
     async read(fromD1) {
       try {
         const d = await within((async () => {
@@ -153,6 +156,7 @@ function jobRows(cache, ctx, origin, site, v, now) {
         const age = d && Number.isFinite(d.t) ? t - d.t : -1;
         if (age >= 0 && age < ROWS_SECONDS * 1000 && Array.isArray(d.rows) && d.rows.every((r) => r && typeof r.id === 'string' && r.site === site)) {
           if (age >= ROWS_FRESH_SECONDS * 1000) ctx.waitUntil(quiet(() => refresh(fromD1), 'shared job rows not read again, old ones kept'));
+          this.used = true;
           return d.rows;
         }
       } catch (e) {
@@ -202,7 +206,9 @@ export async function cached(request, ctx, { env, site, now, lastGood = false, c
   }
   if (hit) return hit;
   // A request with an Origin header gets no shared rows: the uptime check sends one to see the database itself.
-  const renderEnv = { ...env, jobRows: useEntry && canStore && v !== NO_VERSION ? jobRows(cache, ctx, url.origin, site, v, now) : null };
+  const sinceConfirmed = v !== NO_VERSION && Number.isFinite(c) ? now.getTime() - c : Infinity;
+  const rows = useEntry && canStore && sinceConfirmed <= CONFIRMED_SECONDS * 1000 ? jobRows(cache, ctx, url.origin, site, v, now) : null;
+  const renderEnv = { ...env, jobRows: rows };
   let res;
   try {
     res = await produce(renderEnv);
@@ -215,7 +221,8 @@ export async function cached(request, ctx, { env, site, now, lastGood = false, c
     return copy;
   }
   if (res && [200, 404, 410].includes(res.status) && canStore) {
-    if (useEntry) ctx.waitUntil(quiet(() => cache.put(key, res.clone())));
+    const unconfirmed = rows && rows.used && sinceConfirmed >= VERSION_SECONDS * 1000;
+    if (useEntry && !unconfirmed) ctx.waitUntil(quiet(() => cache.put(key, res.clone())));
     if (lastGood && v !== NO_VERSION && isShared(res)) {
       const copy = new Response(res.clone().body, res);
       if (cors) for (const h of CORS_HEADERS) copy.headers.delete(h);
