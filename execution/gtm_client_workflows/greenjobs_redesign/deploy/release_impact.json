@@ -206,7 +206,8 @@
     "J4-ONBOARD-002",
     "J4-NEG-004",
     "J1-POST-006",
-    "J2-JOBS-007"
+    "J2-JOBS-007",
+    "J2-JOBS-008"
    ],
    "tests": [
     "tests/greenjobs_redesign/platform/console_desc_toolbar.test.mjs",

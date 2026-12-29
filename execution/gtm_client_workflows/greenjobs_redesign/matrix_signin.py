@@ -2171,6 +2171,29 @@ def ci_company_010(rec):
     payload_node_tests(rec, (COMPANIES,), T4_ACCENTS)
 
 
+# Release 5 (29 Dec 2026): a description file on a job (F5).
+JOB_FILES = "job_file_f5.test.mjs"
+T5_JOB_FILES = (
+    "ie: add, replace and remove by the employer; the public page and download follow",
+    "uk: add, replace and remove by the employer; the public page and download follow",
+    "refused: another company, signed out, the other board, unknown job, wrong origin, type or key; nothing is stored",
+    "refused files: empty, wrong type, disguised, too large (declared or streamed); exactly 5 MB passes",
+    "a closed, draft or expired job: not public, still there for the company and staff; back when reopened",
+    "the download can never reach a CV, a logo or any key outside its own prefix",
+    "a repeated request changes nothing; an old upload repeated after a removal does not bring the file back",
+    "staff: a file on a cross-posted job goes to both boards; an employer changes only their own copy; service tokens refused",
+    "storage down: the page still shows, without the link; the upload and download say so and a retry works",
+    "the database fails: before the file is stored nothing changes; after it the attempt is on record and a retry completes",
+    "through the edge cache: a file added or removed in another data centre shows within 30 seconds",
+    "the job list looks up no files, and the saved name is always plain",
+)
+T5_JOB_FILES_BROWSER = "employer form in Chromium: post with a file, see it on Edit, replace, remove, copy without it, true errors"
+
+
+def ci_jobs_008(rec):
+    payload_node_tests(rec, (JOB_FILES,), T5_JOB_FILES, may_skip=(T5_JOB_FILES_BROWSER,))
+
+
 def ci_accounts_011(rec):
     """GRE-1 region split: the release's Worker tests, then its Python classifier: a job for the whole country and a
     remote job get two different regions, and both names agree with the Worker's taxonomy."""
@@ -2296,6 +2319,7 @@ CI = {
     "J3-ALERTS-004": ci_alerts_004,
     "J1-POST-006": ci_post_006,
     "J2-JOBS-007": ci_jobs_007,
+    "J2-JOBS-008": ci_jobs_008,
     "J1-ACCOUNTS-009": ci_accounts_009,
     "J1-ACCOUNTS-010": ci_accounts_010,
     "J3-SEARCH-008": ci_search_008,

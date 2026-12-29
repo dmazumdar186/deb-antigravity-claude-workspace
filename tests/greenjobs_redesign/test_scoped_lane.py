@@ -766,6 +766,8 @@ def test_a_release_2_feature_stripped_of_its_cases_refuses():
 # ---------------------------------------------------------------- Release 3: staff sign-out (H31)
 RELEASE_3_FILES = [W2 + "auth.js", W2 + "staff_signout.js"]
 # Release 4 (H40): the accent-aware filter; util.js is shared by the whole Worker.
+# Release 5 (F5): the job description file.
+F5_CASES = ["J1-PERM-003", "J1-PERM-004", "J1-POST-006", "J2-JOBS-007", "J2-JOBS-008"]
 H40_CASES = ["J1-COMPANY-010", "J1-PERM-003", "J1-PERM-004", "J1-SIGNIN-013", "J3-SEARCH-001", "J3-SEARCH-003"]
 RELEASE_3_CI = {
     W2 + "accounts/formguard.js": ["J1-SIGNIN-015"],
@@ -774,6 +776,8 @@ RELEASE_3_CI = {
     W2 + "listmail/expiry.js": ["J3-ALERTS-006"],
     W2 + "accounts/entitlements.js": H40_CASES,
     W2 + "util.js": H40_CASES,
+    W2 + "job_file.js": F5_CASES,
+    W2 + "routes/jobfile.js": F5_CASES,
 }
 
 

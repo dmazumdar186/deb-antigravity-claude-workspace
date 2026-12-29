@@ -2225,6 +2225,41 @@
    ]
   },
   {
+   "id": "J2-JOBS-008",
+   "journey": "J2",
+   "spec": "2.3",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "Employer adds, replaces and removes a job description file on their own job; the public page offers the download; another company and a wrong file are refused",
+   "pos_neg": "pos",
+   "role": "R08",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts; the named tests reported ok",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "a real R2 bucket and the deployed edge cache, Safari and Firefox, the staff form in a browser; files are not scanned for viruses",
+   "steps": [
+    "Run tests/greenjobs_redesign/platform/job_file_f5.test.mjs of the release checkout with node --test",
+    "Require each named test; the Chromium form test may skip where no browser is installed"
+   ],
+   "expected": [
+    "node --test exits 0 with at least one test per file, none failed, none skipped except the Chromium form test, and each named test is reported ok"
+   ]
+  },
+  {
    "id": "J2-ISOLATION-001",
    "journey": "J2",
    "spec": "2.4",
