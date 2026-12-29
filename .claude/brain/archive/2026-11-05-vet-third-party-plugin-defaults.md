@@ -3,7 +3,7 @@ id: 2026-11-05-vet-third-party-plugin-defaults
 triggers: plugin, skill, marketplace, mcp, install, vendor, claude-mem
 scope: infra
 strength: 2
-status: active
+status: archived
 created: 2026-11-05
 confirmed: 2026-11-12
 source: .claude/notes/general.md

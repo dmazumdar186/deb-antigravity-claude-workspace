@@ -3,7 +3,7 @@ id: 2026-11-14-redesign-inventory-signature-motion-features-reveals
 triggers: redesign, revamp, animation, motion, parallax, reveal, jeevana, logo, wordmark, header, brand, pitch page, colours, hero, photo, signature image, og:image, client photo
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-14
 confirmed: 2026-11-14
 source: 616e40d896a3 jeevana: motion restored in revamp
