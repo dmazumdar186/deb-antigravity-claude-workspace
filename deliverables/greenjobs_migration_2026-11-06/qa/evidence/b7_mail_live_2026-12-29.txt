@@ -1,0 +1,19 @@
+B7 mail checks on live, 29 December 2026, release b1d344a5 (counts and message ids only)
+
+05:54 UTC  Test inbox signed up for a job alert and the newsletter on both boards: 4 x HTTP 202, 4 confirmation mails received.
+05:55 UTC  All four links opened and confirmed (HTTP 200); all four rows are active in production.
+05:59 UTC  Newsletter: one internal draft made on the IE board (ie:nl:b2e4bfcc-31fb-4626-84ee-f41f5c5f40cf, subject
+           "Internal release check, please do not send"). Preview 200 (19 recipients). Staff test mail 200, received as
+           1a2c06200844358f from alerts@alerts.greenjobs.ie. Not sent to subscribers; status is still draft.
+           There is no delete route, so the draft stays in the staff list.
+
+Expiry reminders (production, read only):
+  sent per day: 27 Dec 4, 28 Dec 50 (09:17 to 14:22 UTC), 29 Dec 50 (all at 00:00 UTC). 50 is the daily cap.
+  live jobs closing 29 Dec: 4 of 4 reminded; 30 Dec: 4 of 4; 31 Dec: 100 of 101, the last one closes at 23:59 and is
+  next in line after 00:00 UTC on 30 Dec. So the cap delayed reminders by up to a day; no employer has missed one so far.
+  Not proven: an expiry reminder arriving in our own test inbox. Today's cap is used up.
+
+Job alerts: digests sent on 3, 4, 5, 8 to 11, 15, 17 and 22 Dec. Empty since then because no new job was posted after 21 Dec.
+
+Side finding: closing dates by 31 Dec take GreenJobs.ie from 163 to 114 jobs and GreenJobs.co.uk from 169 to 109 if nothing
+new is posted (public lists, 05:59 UTC). Added to the draft release notes as point 4 of "Still open".

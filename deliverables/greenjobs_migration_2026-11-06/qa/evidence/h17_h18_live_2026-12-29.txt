@@ -1,0 +1,20 @@
+H17 and H18, checked on live (production, release b1d344a5), 29 Dec 2026. No personal data.
+
+H17 (b) company actions
+1. Audit log since 14 Dec, actions by the clients' staff: company created 1 (14 Dec), logo set 7 (1 on 14 Dec, 6 on 17 Dec). No edit, disable or enable by them.
+2. 06:11:03-06:11:22 UTC, one internal test company per board, 14 steps each, 28 of 28 pass: list 200; edit 200 and read back; old copy refused 409 stale_version;
+   logo stored 200 and served 200 image/png; job live 201, page 200; disable 200 closes 1 job, page 410; posting refused 409 company_disabled; enable 200 reopens 1 job, page 200; job closed 200.
+3. Not exercised by us: create company (it always mails people and makes a permanent login); the clients' staff used it on 14 Dec.
+4. The two internal test companies keep test contact values and a test logo (these fields are mandatory and cannot be emptied again).
+
+H17 (a) / G77 imported CVs
+1. Live rows: imported current 83,910; imported previous 6,987 on 6,214 accounts; imported deleted 4 on 4 accounts; uploaded current 23, previous 3, deleted 11.
+2. Each of the 4 deleted imports carries the exact second of the candidate's own cv.delete action (11, 14, 15, 17 Dec). None was removed by an upload.
+3. Not seen yet: the signed-in account page with an imported CV on it.
+
+H18 (06:13-06:18 UTC, real Chromium, IE and UK, 1366 and 390 px)
+1. Footer links to linkedin.com/company/365837 on both boards.
+2. Employers page: copy buttons 7 at each width, 14 of 14 put the right address on the clipboard. When the browser blocks copying, a visible message shows the address.
+   Gmail links 7 of 7 visible, right recipient, new tab. No sideways overflow.
+3. B Corp mark in the header at the right edge on home, jobs and employers pages (12 of 12 views), linked to https://www.bcorporation.net/en-us/.
+4. Items 3, 4, 5, 6, 8: see rows H19, H21, A6, H22.
