@@ -11,7 +11,10 @@ name: greenjobs-backup
 
 on:
   schedule:
-    - cron: "23 2 * * *"
+    # The export blocks every live query while it runs, so it belongs in the night. GitHub starts this job late:
+    # 13 of the 14 runs from 16 to 29 Dec 2026 came 5.8 to 7.6 h after the set time, i.e. 08:10-10:00 UTC for the
+    # old 02:23. On 29 Dec that hit a production promotion (H41). 19:23 lands at about 01:00-03:00 UTC.
+    - cron: "23 19 * * *"
   workflow_dispatch: {}
 
 permissions:
