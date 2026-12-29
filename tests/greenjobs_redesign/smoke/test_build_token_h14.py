@@ -140,7 +140,7 @@ def by_id(i):
     return next(s for s in steps() if s.get("id") == i)
 
 
-def run_token_step(tmp_path, stored):
+def run_token_step(tmp_path, stored, gj=Path(release.__file__).parent):
     out = tmp_path / "out"
     out.write_text("", encoding="utf-8")
     r = subprocess.run(
@@ -150,7 +150,12 @@ def run_token_step(tmp_path, stored):
         encoding="utf-8",
         errors="replace",
         timeout=30,
-        env={"PATH": os.environ["PATH"], "STORED": stored, "GITHUB_OUTPUT": str(out)},
+        env={
+            "PATH": os.environ["PATH"],
+            "STORED": stored,
+            "GITHUB_OUTPUT": str(out),
+            "GJ": str(gj),
+        },
     )
     assert r.returncode == 0, r.stderr
     return r.stdout, out.read_text(encoding="utf-8")
@@ -171,6 +176,13 @@ def test_token_step_masks_a_fresh_value_that_release_accepts(tmp_path):
 def test_token_step_replaces_nothing_when_the_secret_is_stored(tmp_path):
     log, out = run_token_step(tmp_path, MADE_UP)
     assert out == "" and MADE_UP not in log
+
+
+def test_older_pinned_tooling_gets_no_token_so_the_smoke_skips(tmp_path):
+    """The workflow is main's, release.py is tooling_sha's: a value that is never shipped would fail a good release."""
+    (tmp_path / "release.py").write_text("# before H14\n", encoding="utf-8")
+    log, out = run_token_step(tmp_path, "", gj=tmp_path)
+    assert out == "" and "::warning::" in log and "SKIP" in log
 
 
 def test_promote_and_its_smoke_share_the_value_and_the_restore_smokes_do_not():

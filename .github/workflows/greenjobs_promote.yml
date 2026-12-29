@@ -509,6 +509,8 @@ jobs:
           STORED: ${{ secrets.GREENJOBS_PROD_BUILD_TOKEN }}
         run: |
           [ -z "$STORED" ] || { echo "GREENJOBS_PROD_BUILD_TOKEN is set: the Worker keeps its token"; exit 0; }
+          # the pinned tooling may predate H14: it would not ship the value, and the smoke would fail a good release
+          grep -q GREENJOBS_NEW_BUILD_TOKEN "$GJ/release.py" || { echo "::warning::tooling_sha predates H14: export_auth will SKIP"; exit 0; }
           t="$(openssl rand -hex 32)"
           [ "${#t}" = 64 ] || { echo "::error::could not make a build token"; exit 1; }
           echo "::add-mask::$t"
