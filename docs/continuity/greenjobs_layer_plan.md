@@ -32,11 +32,16 @@ Record each drill in the register with its real date and an evidence file.
 3. `python3 GJ/ops/mirror_deploy.py --sqlite "$GJ_RUN_DIR/d1.sqlite"` (dry run). Pass: exit 0, job counts match the live boards.
 4. The same with `--live`. Pass: both boards open in a browser, banner shown, one job per board has the email link.
 
+29 Dec: steps 1 to 3 passed on the export of that day (`data_store.fallbacks[0]`). Step 1 needs `d1_backup.fetch_backup()`: since 18 Dec
+a backup is a manifest plus 3 parts, so the single `wrangler r2 object get` finds nothing. Step 4 is open.
+
 **B. Staff lists from the export** (`staff_console.fallbacks[1]`): after A2,
 `python3 GJ/ops/staff_exports.py --sqlite "$GJ_RUN_DIR/d1.sqlite" --out "$GJ_RUN_DIR/staff"`. Pass: `jobs_live.csv` matches the console's live count.
+29 Dec: not passed, 332 listed against 330 live (jobs that closed at a time earlier that day). Corrected; run it again on a real export.
 
 **C. Failed delivery retried** (`applications.backups[0]`), staging with a test inbox: make the mail key invalid, apply once,
 confirm the delivery row is `failed`, restore the key, wait 2 minutes. Pass: the row is `sent` and one mail arrives, not two.
+29 Dec: passed on a local copy of the Worker with a stand-in provider (`ops/drill_application_retry.mjs`). Staging is still worth one run.
 
 **D. Token rotation** (`credentials.fallbacks[1]`): `greenjobs_token_rotation_runbook.md`, steps 1 to 7.
 

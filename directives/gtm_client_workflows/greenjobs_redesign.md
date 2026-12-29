@@ -1018,6 +1018,8 @@ daily export turned into SQLite by `ops/d1_dump_to_sqlite.py`, inside `$GJ_RUN_D
     after any `build_site.py` change.
 - `ops/staff_exports.py --sqlite DB --out DIR [--days 30]`: `jobs_live.csv` and `applications.csv` for staff. Personal data:
   written only inside the run folder.
+- `ops/drill_application_retry.mjs --wrangler PATH [--evidence FILE]`: local drill, about 13 minutes: mail provider down, Worker restarted,
+  cron delivers the stored application once. Synthetic data, no credentials, no real mail.
 - `ops/maintenance_page.py --out DIR`: one self-contained page (`index.html`, `404.html`) for any static host.
 - A layer is `ready` only after a real drill; `shared_domain` marks one that works but stops with the primary or a sibling layer.
 - Tests: `tests/greenjobs_redesign/ops/test_continuity_layers.py`, `test_mirror_live_api.py` (API source and refusals).

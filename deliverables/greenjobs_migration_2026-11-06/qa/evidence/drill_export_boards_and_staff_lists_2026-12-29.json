@@ -1,0 +1,131 @@
+{
+ "layers": {
+  "data_store.fallbacks[0]": "PASS",
+  "staff_console.fallbacks[1]": "NOT DRILLED: ran on the real export, but listed 332 live jobs where the boards have 330"
+ },
+ "date": "2026-12-29",
+ "mode": "real production export, read-only: 5 R2 GET requests; no restore into any database; personal data only in the guarded run folder, deleted and logged; the built site (public job data) deleted too; spend 0.00",
+ "commands": [
+  "python3 execution/gtm_client_workflows/greenjobs_redesign/dpa_guard.py run -- <the steps below, in one run>",
+  "ops/d1_backup.py fetch_backup() for d1/2026-12-29.sql.gz (manifest and 3 parts, checksums), then gunzip",
+  "execution/gtm_client_workflows/greenjobs_redesign/ops/d1_dump_to_sqlite.py $GJ_RUN_DIR/d1.sql $GJ_RUN_DIR/d1.sqlite",
+  "execution/gtm_client_workflows/greenjobs_redesign/ops/mirror_deploy.py --sqlite $GJ_RUN_DIR/d1.sqlite (dry run)",
+  "execution/gtm_client_workflows/greenjobs_redesign/ops/staff_exports.py --sqlite $GJ_RUN_DIR/d1.sqlite --out $GJ_RUN_DIR/staff",
+  "job ids compared with the public board API of both boards; every built page fetched from a server on 127.0.0.1"
+ ],
+ "proven": [
+  "the last export (29 Dec 09:49 UTC, split in 3 parts) downloads, passes its checksums and rebuilds with all 59 table counts equal to the manifest",
+  "the read-only boards build from it and hold exactly the jobs live on both boards at 16:10 UTC (IE 162, UK 168)",
+  "both boards and all 330 job pages answer over HTTP with the banner and without an application form"
+ ],
+ "not_proven": [
+  "a public deployment of these boards (data_store.fallbacks[1], public_boards.backups[1])",
+  "how the pages look and filter in a browser; the first list page links 50 jobs per board in its HTML, the rest are drawn by its script, which was not run",
+  "use while Cloudflare is down: the export itself was read from R2"
+ ],
+ "found": "staff_exports.py compared closing dates by day only, so 1 job per board that closed at a time earlier the same day was still listed as live. Corrected the same day with a test (test_staff_exports_closing_time_earlier_today_is_closed_as_on_the_boards); the corrected list has not been run on the real export.",
+ "run": {
+  "at": "2026-12-29T16:09:24Z",
+  "object": "greenjobs-backups/d1/2026-12-29.sql.gz",
+  "steps": {
+   "fetch": {
+    "exit": 0,
+    "seconds": 16,
+    "r2_get_requests": 5,
+    "why": "",
+    "source": "parts",
+    "bytes": 288510807,
+    "sha256": "713adc9cd72bbbcc7ec2497c790aa54a07e13fb4daaeab47f3e7d8369e6c24dc",
+    "parts": 3,
+    "manifest_sha256": "1f03fcf7efb11fee1f2985136569ae69f398c97dfe11435e708ec16f9449238b"
+   },
+   "d1_dump_to_sqlite.py": {
+    "exit": 0,
+    "seconds": 56,
+    "output": "d1 snapshot: 5099545 statements in 56s"
+   },
+   "restored": {
+    "dump_bytes": 2034610048,
+    "tables_compared_with_manifest": 59,
+    "tables_with_other_count": []
+   },
+   "mirror_deploy.py": {
+    "exit": 0,
+    "seconds": 7,
+    "output": "live jobs at 2026-12-29T16:10:42Z: ie 162, uk 168; email apply link on 268 pages\nbuilt 634 files, banner on 406 pages (dry run)"
+   },
+   "staff_exports.py": {
+    "exit": 0,
+    "seconds": 0,
+    "output": "staff exports: 332 live jobs, 119 applications since 2026-11-29"
+   },
+   "compare_with_live_boards": {
+    "ie": {
+     "export_job_pages": 162,
+     "live_board_now": 162,
+     "in_both": 162,
+     "only_in_export": 0,
+     "only_on_live_board": 0
+    },
+    "uk": {
+     "export_job_pages": 168,
+     "live_board_now": 168,
+     "in_both": 168,
+     "only_in_export": 0,
+     "only_on_live_board": 0
+    }
+   },
+   "served_locally": {
+    "ie": {
+     "board_pages_200_with_banner": 2,
+     "job_pages": 162,
+     "job_pages_200_with_banner": 162,
+     "job_pages_with_email_link": 153,
+     "job_pages_with_apply_form": 0,
+     "jobs_linked_from_list": 50
+    },
+    "uk": {
+     "board_pages_200_with_banner": 2,
+     "job_pages": 168,
+     "job_pages_200_with_banner": 168,
+     "job_pages_with_email_link": 115,
+     "job_pages_with_apply_form": 0,
+     "jobs_linked_from_list": 50
+    }
+   },
+   "tree": {
+    "files": 634,
+    "content_sha256": "50627c37112c7d65047b716988aae8e8731669c56fd93f3821303e3329c58631"
+   },
+   "staff_lists": {
+    "jobs_rows": {
+     "ie": 163,
+     "uk": 169
+    },
+    "jobs_in_board_not_csv": {
+     "ie": 0,
+     "uk": 0
+    },
+    "jobs_in_csv_not_board": {
+     "ie": 1,
+     "uk": 1
+    },
+    "applications_rows": 119,
+    "applications_same_ids_as_direct_query": true,
+    "by_delivery_status": {
+     "sent": 119
+    },
+    "file_modes": [
+     "0o600",
+     "0o600"
+    ],
+    "sha256": {
+     "jobs_live.csv": "c2dd5ed71c86658a3365818cfed1d95e7b0ad0f8abedf80b3b2ff15c6ef59c20",
+     "applications.csv": "9b377f6f1d4f37d518f6fde839be697317badb0b25ce70fce5347c19f7143063"
+    }
+   }
+  },
+  "built_site_removed": true,
+  "completed": true
+ }
+}

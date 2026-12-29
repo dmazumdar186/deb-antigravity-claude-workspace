@@ -55,9 +55,9 @@
     {
      "how": "Read-only boards built from the last export (ops/mirror_deploy.py --sqlite, dry run writes the tree)",
      "failure_domain": "static-build",
-     "status": "not_drilled",
-     "last_drill": null,
-     "evidence": "tests/greenjobs_redesign/ops/test_continuity_layers.py (offline, synthetic export); never run on a real export"
+     "status": "ready",
+     "last_drill": "2026-12-29",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/drill_export_boards_and_staff_lists_2026-12-29.json (real export of 29 Dec: built boards equal the live ones, IE 162, UK 168; not deployed)"
     },
     {
      "how": "The same read-only boards served by a second host (Vercel project greenjobs-mirror, ops/mirror_deploy.py --sqlite --live)",
@@ -137,9 +137,9 @@
     {
      "how": "Every application stored in D1 before sending; cron retries failed deliveries every minute",
      "failure_domain": "cloudflare-d1",
-     "status": "not_drilled",
-     "last_drill": null,
-     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence_live_apply_cv_2026-12-09.md (storing proven live); the retry itself only in tests/greenjobs_redesign/platform/worker.test.mjs 'scheduled retry'"
+     "status": "ready",
+     "last_drill": "2026-12-29",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/drill_application_retry_2026-12-29.json (local copy of the Worker: mail outage, restart, one delivery by the cron; not the production cron); storing proven live in deliverables/greenjobs_migration_2026-11-06/qa/evidence_live_apply_cv_2026-12-09.md"
     },
     {
      "how": "Daily D1 export holds the application rows (R2)",
@@ -293,7 +293,7 @@
      "failure_domain": "exports",
      "status": "not_drilled",
      "last_drill": null,
-     "evidence": "tests/greenjobs_redesign/ops/test_continuity_layers.py test_staff_exports (offline, synthetic export); never run on a real export"
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/drill_export_boards_and_staff_lists_2026-12-29.json (ran on the real export; 332 live jobs listed, boards had 330; corrected, not yet re-run on a real export)"
     }
    ]
   },
