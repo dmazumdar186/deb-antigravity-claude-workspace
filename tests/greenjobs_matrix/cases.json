@@ -242,7 +242,7 @@
    "method": "Playwright",
    "evidence_to_store": "page text after sign-out; HTTP 302/401",
    "matrix_status": "OPEN",
-   "matrix_status_note": null,
+   "matrix_status_note": "29 Dec: needs the console sign-out button of release 3 (H31, /api/admin/sign-out). On a site still running release 2 (b1d344a53) this row FAILS, which is correct: there a copied session cookie outlives sign-out.",
    "coverage": null,
    "not_covered": null,
    "steps": [
