@@ -408,7 +408,8 @@
     "J1-POST-006",
     "J1-ACCOUNTS-009",
     "J1-ACCOUNTS-010",
-    "J1-COMPANY-009"
+    "J1-COMPANY-009",
+    "J1-COMPANY-010"
    ],
    "tests": [
     "tests/greenjobs_redesign/platform/admin_jobs_prod_p0.test.mjs",

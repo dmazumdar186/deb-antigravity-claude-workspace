@@ -1188,6 +1188,41 @@
    ]
   },
   {
+   "id": "J1-COMPANY-010",
+   "journey": "J1",
+   "spec": "1.company",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "A staff name filter finds a company or job whose name has accented letters, typed in capital or small letters",
+   "pos_neg": "pos",
+   "role": "R01",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts; the named tests reported ok",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "accented letters outside the listed set, and a plain letter typed for an accented one; the unit test uses an in-memory database",
+   "steps": [
+    "Run tests/greenjobs_redesign/platform/companies.test.mjs of the release checkout with node --test",
+    "Require each named test of the changed behaviour"
+   ],
+   "expected": [
+    "node --test exits 0 with at least one test per file, every test passed, none failed or skipped, and each named test is reported ok"
+   ]
+  },
+  {
    "id": "J1-ACCOUNTS-001",
    "journey": "J1",
    "spec": "1.5",

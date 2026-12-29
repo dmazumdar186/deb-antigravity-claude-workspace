@@ -311,6 +311,21 @@
     "J3-SEARCH-009"
    ]
   },
+  "h40_accent_search": {
+   "comment": "H40: lowerSql() in util.js is the accent-aware lower() used by every staff name filter. J1-COMPANY-010 runs companies.test.mjs at the release sha (ci); its H40 tests cover the seven filters, the entitlements page included. util.js is imported by most of the Worker, so the cases that show the deployed Worker still serves lists and still refuses non-staff are required too.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/util.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/entitlements.js"
+   ],
+   "cases": [
+    "J1-COMPANY-010",
+    "J1-PERM-003",
+    "J1-PERM-004",
+    "J1-SIGNIN-013",
+    "J3-SEARCH-001",
+    "J3-SEARCH-003"
+   ]
+  },
   "matrix_runner_payload_copy": {
    "comment": "[] because no matrix case runs the payload copy of this file: a release executes the PINNED runner from main (_gate), never the candidate's. Covered by the trusted CI tests/greenjobs_matrix and the tooling integrity check, as deploy_tooling.",
    "globs": [

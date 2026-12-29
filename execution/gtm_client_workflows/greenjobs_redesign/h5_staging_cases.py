@@ -567,7 +567,8 @@ class Runner:
             raw = len(re.findall(rf"<script[^>]*>{mark}|<img[^>]+onerror", text, re.I))
             self.put("job.html_text", s, f"{got}; raw markup on page={raw}")
             got, text, _ = self.post_page(s, emp, title=self.name("zero pay"), sal_min=0, sal_max=0)
-            self.put("defect6.salary_zero", s, f"{got}; zero amount on page={len(re.findall(r'(?:€|£|&euro;|&pound;|EUR |GBP )0(?![\d.,])', text))}")
+            zeros = len(re.findall(r'(?:€|£|&euro;|&pound;|EUR |GBP )0(?![\d.,])', text))
+            self.put("defect6.salary_zero", s, f"{got}; zero amount on page={zeros}")
         emp = self.co[("ie", "main")]["company_name"]
         got, text, _ = self.post_page("ie", emp, title=self.name("word"),
                                       description='<p class="MsoNormal">Pasted from Word, long enough.<o:p></o:p></p><w:sdt>More text here.</w:sdt>')
