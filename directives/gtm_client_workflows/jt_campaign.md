@@ -1,4 +1,55 @@
-# JT referral campaign ("DM_Jacob Tyler")
+# JT referral campaigns
+
+## Weekly campaigns (current since 2026-12-29)
+The operator replaced the Monday batch of 10 with normal campaigns that run every weekday: no per-lead first line,
+spintax on every line. Script: `python3 execution/gtm_client_workflows/jt_weekly.py`. Everything under "Batch of 10"
+below is the retired routine; run it only if the operator asks for it.
+
+### Goal
+Keep two Instantly campaigns, `JT - Medtech - 131126` and `JT - Construction - 131126`, filled and running.
+
+### Inputs
+- `check` (offline), `load --held FILE [--apply]`, `start --confirm-go "<partner's words>" [--apply]`.
+- `--held`: one address per line. Hold any domain we have already emailed, blocklist hits, the partner's clients and
+  pipeline, and companies from earlier partner lists. The file holds prospect data: keep it in `.tmp/` or Drive,
+  never in this public repo.
+- Env: `INSTANTLY_API_KEY`.
+
+### Outputs
+- `load --apply`: a backup of both campaigns and their leads in `.tmp/jt_weekly/`, held leads moved (never deleted) to
+  the draft `JT - Held - do not send`, then copy, inboxes, schedule and limits, all read back. It never starts anything.
+- `start --apply`: a row in `.tmp/jt_weekly/go_log.jsonl`, then both campaigns activated.
+
+### Settings
+| | Medtech | Construction |
+|---|---|---|
+| New people a day | 20 | 30 |
+| Emails a day | 60 | 90 |
+
+Three emails, 3 then 4 days apart. Mon-Fri 09:00-13:00 America/Chicago, not before 2027-01-04. Inboxes: tag
+`Deb_Oct 6 26` (12). New people are NOT put first, because that starved the follow-ups in the August campaign.
+
+### Steps
+1. `check`, then `load` without `--apply`, then `load --apply`.
+2. Send the partner the company list and every wording (`/redteam` first). They have a week to name pipeline companies.
+3. Add those names to the held file and run `load --apply` again.
+4. `start --confirm-go "..." --apply` once they have answered or the week is up.
+   Same rule as the December 7 list. Only clients and pipeline companies with a first-contact date come off; never
+   offer to remove the partner's "own list", which would hand back commission.
+5. Weekly: read replies and bounces; when under two weeks of new people are left, add a new list (steps 1-4 again).
+6. Over the partner's holidays, pause by hand in Instantly (`jt_campaign.py holiday` covers only the old campaign).
+
+### Edge cases
+- `load --apply` refuses a running campaign, a missing held file, or a lead without a first name or `company`.
+- `start` refuses if the live copy or settings differ from the script, or without the partner's words.
+- A copy change is made in the script, then loaded; an edit made by hand in Instantly blocks `start`.
+- Proof sources: jacobtyler.com case studies for NuVasive, SeaSpine, Dempsey and Howell, and iacaward.org winner 16122.
+  Dempsey's site won a **Bronze** at the 2024 AMA San Diego Sandie Awards; it was not "Best Website".
+- Never mention the referral terms, and never call ourselves Jacob Tyler staff. The partner dislikes a closing question.
+
+---
+
+# Batch of 10 (retired 2026-12-29): "DM_Jacob Tyler"
 
 ## Goal
 Load each partner-approved weekly batch of referral cold emails for the Jacob Tyler partnership into one
