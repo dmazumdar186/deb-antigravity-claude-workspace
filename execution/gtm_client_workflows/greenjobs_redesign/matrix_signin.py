@@ -3485,7 +3485,8 @@ def main(argv=None) -> int:
                 seed_sql(s), encoding="utf-8"
             )
         print(
-            f"wrote seed SQL to {a.emit_seed_sql} (apply with wrangler d1 execute greenjobs-staging --remote --file; staging only)"
+            f"wrote seed SQL to {a.emit_seed_sql} (apply with wrangler d1 execute greenjobs-staging --remote --file <file> --env {RELEASE_TARGET} "
+            f"--config execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler.toml; staging only)"
         )
         return 0
     ids = {x for x in a.ids.split(",") if x}

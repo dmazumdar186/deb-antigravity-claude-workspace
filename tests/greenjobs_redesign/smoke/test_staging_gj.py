@@ -10,6 +10,7 @@ admin fail-closed probes required; an admin host that answers 2xx fails), and pr
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -25,7 +26,7 @@ sys.path.insert(0, str(HERE))
 import release  # noqa: E402
 import smoke  # noqa: E402
 import test_smoke_client as tsc  # noqa: E402  (the in-process platform mock)
-from test_release import FakeCF, mk  # noqa: E402
+from test_release import V_OLD, FakeCF, deployed_record, mk  # noqa: E402
 
 SHA = tsc.SHA
 GJ = "staging-gj"
@@ -480,3 +481,113 @@ def test_prodcraft_staging_write_flow_stays_on_the_worker_host(cfg):
     assert s.admin_base("ie", "https://w.example") == "https://w.example"
     g = smoke.Smoke(cfg, GJ, "full", SHA, transport=lambda *a: smoke.Resp(404, {}))
     assert g.admin_base("ie", "https://w.example") == cfg["envs"][GJ]["board_urls"]["ie"]
+
+
+# ── D1 id pin (28 Dec, RCA D-4: two staging databases carry the same name) ───────────────────────────────────
+
+OLD_STAGING_D1 = "0fdfac64-cd0f-47f0-b59e-9ada16d6ec21"
+STAGING_GJ_D1 = "d7358cab-85f3-45cd-b926-24b58f59c991"
+PRODUCTION_D1 = "80afd052-3b92-419e-8ad9-b5b3d8fc445b"
+RELEASE_2 = "9fc2da8a546f58f17b5a969cbafaab455b6d0965"
+RELEASE_OLD_STAGING_ID = "b8b27b5665041ccfe5d5f012af822d70d31b17c9"
+
+
+def d1_id_problems(cfg, env, p=None):
+    return [x for x in release.check_wrangler_toml(cfg, env, p) if "database_id" in x or "d1_id" in x]
+
+
+def d1_id_edit(tmp_path, sections, new_id):
+    """The committed toml with the D1 id of each [[env.<section>.d1_databases]] replaced."""
+    src = TOML.read_text(encoding="utf-8")
+    for s in sections:
+        start = src.index(f"[[env.{s}.d1_databases]]")
+        a = src.index('database_id = "', start) + len('database_id = "')
+        src = src[:a] + new_id + src[src.index('"', a):]
+    p = tmp_path / "wrangler.toml"
+    p.write_text(src, encoding="utf-8")
+    return p
+
+
+def test_every_environment_pins_the_d1_id_its_toml_binds(cfg):
+    assert cfg["envs"][GJ]["d1_id"] == STAGING_GJ_D1 and cfg["envs"]["production"]["d1_id"] == PRODUCTION_D1
+    for env in cfg["envs"]:
+        assert d1_id_problems(cfg, env) == [], env
+
+
+@pytest.mark.parametrize("sections, named", [
+    ([GJ, "staging-gj-uk"], [GJ, "staging-gj-uk"]),  # both Workers on the old database: "equal to the primary" is not enough
+    ([GJ], [GJ]),
+    (["staging-gj-uk"], ["staging-gj-uk"]),
+])
+def test_a_toml_bound_to_the_old_staging_database_of_the_same_name_is_refused(cfg, tmp_path, sections, named):
+    p = d1_id_edit(tmp_path, sections, OLD_STAGING_D1)
+    probs = d1_id_problems(cfg, GJ, p)
+    assert len(probs) == len(named) and all(OLD_STAGING_D1 in x and STAGING_GJ_D1 in x for x in probs), probs
+    for n in named:
+        assert any(f"env.{n}.d1_databases" in x for x in probs), (n, probs)
+    assert d1_id_problems(cfg, "production", p) == []  # the other environments are not affected
+
+
+def test_production_bound_to_another_database_is_refused(cfg, tmp_path):
+    probs = d1_id_problems(cfg, "production", d1_id_edit(tmp_path, ["production"], STAGING_GJ_D1))
+    assert len(probs) == 1 and PRODUCTION_D1 in probs[0]
+
+
+def test_an_environment_without_a_pinned_d1_id_is_refused(cfg):
+    c = json.loads(json.dumps(cfg))
+    del c["envs"][GJ]["d1_id"]
+    probs = d1_id_problems(c, GJ)
+    assert probs and all("d1_id" in x for x in probs)
+
+
+@pytest.mark.parametrize("sha, env, refused", [
+    (RELEASE_2, GJ, False),
+    (RELEASE_2, "production", False),
+    (RELEASE_OLD_STAGING_ID, GJ, True),
+    (RELEASE_OLD_STAGING_ID, "production", False),  # a production rollback to this sha is never refused by the pin
+])
+def test_the_pin_on_the_two_shipped_release_tomls(cfg, tmp_path, sha, env, refused):
+    r = subprocess.run(["git", "show", f"{sha}:{TOML.relative_to(ROOT).as_posix()}"], cwd=ROOT, capture_output=True,
+                       text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        pytest.skip(f"{sha[:12]} is not in this clone (shallow checkout)")
+    p = tmp_path / "wrangler.toml"
+    p.write_text(r.stdout, encoding="utf-8")
+    probs = d1_id_problems(cfg, env, p)
+    assert bool(probs) is refused, probs
+    if refused:
+        assert len(probs) == 2 and all(OLD_STAGING_D1 in x for x in probs)  # both Workers
+
+
+def test_a_production_rollback_runs_on_a_payload_with_the_old_staging_id(
+    cfg, monkeypatch, tmp_path
+):
+    """The real rollback() and its preflight, on a payload whose staging Workers bind the old database: production
+    rolls back, staging-gj is refused before any call."""
+    payload = tmp_path / "payload"
+    d = payload / cfg["worker_dir"]
+    d.mkdir(parents=True)
+    d1_id_edit(d, [GJ, "staging-gj-uk"], OLD_STAGING_D1)
+    monkeypatch.setenv(release.PAYLOAD_ENV, str(payload))
+
+    def rel_for(env):
+        rel, fake = mk(cfg, env, tmp_path)
+        ec = cfg["envs"][env]
+        if ec.get("account_id"):
+            rel.environ[ec["account_id_env"]] = ec["account_id"]
+        return rel, fake
+
+    rel, fake = rel_for("production")
+    rec = rel.rollback(deployed_record())
+    assert rec["rolled_back"] is True and any(
+        c[4:6] == ["rollback", V_OLD] for c in fake.calls
+    )
+
+    rel, fake = rel_for(GJ)
+    rec = deployed_record()
+    rec["previous"]["extra_worker_versions"] = {
+        xw["worker"]: V_OLD for xw in cfg["envs"][GJ]["extra_workers"]
+    }
+    with pytest.raises(release.GateError, match=OLD_STAGING_D1):
+        rel.rollback(rec)
+    assert fake.calls == []

@@ -9,6 +9,9 @@
 //            message. DRY_RUN on the Worker: nothing is mailed; the fixed address converges on one application row.
 //     link   {name, url, expect}: every Apply button on a link-apply job page points at the employer's URL (expect),
 //            on another host, and the page carries no on-site form.
+//     account_signin {name, url, email}: submit the sign-in form (staging only, smoke.py). Passes only on an answer below
+//            400 AND the "link sent" screen. Over the mail cap (429, or 303 to the "already asked for" screen) it fails
+//            with RATE LIMITED in the detail; every other answer or screen fails as an error.
 //     layout {name, urls, widths}: no horizontal overflow at each phone width (isMobile, as on an iPhone).
 // inputs: stdin JSON; PLAYWRIGHT_BROWSERS_PATH as the host provides it
 // outputs: stdout one JSON line; exit 0 when the spec ran (check outcomes are in the JSON), 2 when Chromium or the
@@ -91,6 +94,22 @@ async function linkTask(t) {
 
 // UX audit 1 Dec B1: the account sign-in form submitted by a REAL browser. The HTTP smoke sets Origin itself and so
 // never saw Chrome send `Origin: null` under a no-referrer page policy (every sign-in answered 403 csrf).
+// RCA C-4 (28 Dec): 429, 500 and the "already asked" screen used to pass. The phrases are the Worker's own
+// (platform_worker/src/accounts/routes.js); an address over its cap gets 303 to its own screen, not a 429.
+const SIGNIN_SENT = /your sign-in link if it has a GreenJobs account/;
+const SIGNIN_CAPPED = /That address already asked for/;
+const SIGNIN_REFUSED = /must be sent from the GreenJobs site/;
+const SIGNIN_UNSENT = /has not been sent yet/; // the form came back (accounts/formguard.js): no sign-in was asked for
+function signInVerdict(post, note) {
+  if (!post) return { ok: false, why: 'FAILED: no answer to the form' };
+  if (post.origin === 'null' || post.status === 403 || SIGNIN_REFUSED.test(note)) return { ok: false, why: 'FAILED: the Worker refused the form (csrf)' };
+  if (post.status === 429 || (post.status < 400 && SIGNIN_CAPPED.test(note))) return { ok: false, why: 'RATE LIMITED: address or connection over its mail cap, no link sent; reset the synthetic address and run again' };
+  if (SIGNIN_UNSENT.test(note)) return { ok: false, why: 'FAILED: the form came back unsent' };
+  if (post.status >= 400) return { ok: false, why: `FAILED: HTTP ${post.status}` };
+  if (!SIGNIN_SENT.test(note)) return { ok: false, why: 'FAILED: no "link sent" screen' };
+  return { ok: true, why: 'link sent' };
+}
+
 async function accountSignInTask(t) {
   const { ctx, page } = await newPage({ viewport: { width: 1280, height: 900 } });
   try {
@@ -104,13 +123,14 @@ async function accountSignInTask(t) {
     await form.locator('input[name="email"]').fill(t.email);
     await page.waitForTimeout(2500); // as a person: a form sent under 2 s after it was opened comes back unsent (formguard.js)
     await Promise.all([page.waitForLoadState('load'), form.locator('[type="submit"]').click()]);
-    await page.waitForTimeout(500);
+    // the answer page (after a 303 or an error) carries the outcome in a status / alert note; a slow one is waited for
+    await page.waitForFunction((re) => [...document.querySelectorAll('[role="status"], [role="alert"]')]
+      .some((n) => new RegExp(re).test(n.textContent)), `${SIGNIN_SENT.source}|${SIGNIN_CAPPED.source}|${SIGNIN_REFUSED.source}|${SIGNIN_UNSENT.source}`, { timeout: 15000 })
+      .catch(() => {}); // no known note: the verdict below fails it with what the page does say
+    const note = (await page.locator('[role="status"], [role="alert"]').allInnerTexts()).join(' ').replace(/\s+/g, ' ').trim();
     const post = posts[0];
-    const text = await page.locator('body').innerText();
-    const refused = /must be sent from the GreenJobs site/.test(text);
-    const unsent = /has not been sent yet/.test(text); // the form came back: the sign-in request itself was not exercised
-    const ok = Boolean(post) && post.status !== 403 && post.origin !== 'null' && !refused && !unsent;
-    return { ok, detail: `Referrer-Policy ${policy || '-'}; POST sign-in ${post ? `-> ${post.status}, Origin ${post.origin || '-'}` : 'none'}${refused ? '; page says csrf refused' : ''}${unsent ? '; form came back unsent' : ''}` };
+    const v = signInVerdict(post, note);
+    return { ok: v.ok, detail: `${v.why}; Referrer-Policy ${policy || '-'}; POST sign-in ${post ? `-> ${post.status}, Origin ${post.origin || '-'}` : 'none'}; page says "${short(note, 90)}"` };
   } finally { await ctx.close(); }
 }
 

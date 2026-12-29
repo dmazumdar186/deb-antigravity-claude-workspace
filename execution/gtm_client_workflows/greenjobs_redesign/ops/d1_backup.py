@@ -17,6 +17,9 @@ description: Exports the live D1 database (`wrangler d1 export --remote`),
   .sql) is skipped. Dry-run prints the commands and writes nothing remote. Backup age
   is graded by metrics.py (B1); the quarterly restore drill is
   d1_restore_drill.py (B2). Sold as part of the maintenance service (P8).
+  Production is addressed through [env.production] of platform_worker/wrangler.toml, and a live run first
+  requires that `wrangler d1 list` gives the database exactly the id pinned in deploy/environments.json (d1_id);
+  a missing, doubled or different id fails before anything is read. Live runs back up production only.
 inputs: [--live] [--db greenjobs] [--bucket env GJ_BACKUP_BUCKET|greenjobs-backups] [--state-dir DIR] [--date YYYY-MM-DD]
   env (optional): GJ_BACKUP_PART_BYTES (default 104857600), GJ_BACKUP_LIMIT_MARGIN (default 0.15: split, and alert,
     within 15% of a hard limit)
@@ -57,6 +60,8 @@ except ImportError:  # cloud sessions carry env vars only
 
 SCHEMA = C.MIGRATION / "d1" / "schema.sql"
 WRANGLER = ["npx", "--no-install", "--prefix=execution/gtm_client_workflows/greenjobs_redesign/platform_worker", "wrangler"]  # pinned (package-lock.json)
+WORKER_DIR = Path(__file__).resolve().parent.parent / "platform_worker"
+ENVIRONMENTS = Path(__file__).resolve().parent.parent / "deploy" / "environments.json"  # d1_id: the pinned database ids
 Runner = Callable[[list[str]], tuple[int, str]]
 
 
@@ -437,6 +442,39 @@ def offsite_copy(dump: Path, key: str, digest: str, size: int, client: Any = Non
     return {"offsite": "ok", "offsite_bucket": bucket}
 
 
+def production_env() -> dict[str, Any]:
+    """The production entry of environments.json ({} when it cannot be read: the identity check then fails)."""
+    try:
+        env = json.loads(ENVIRONMENTS.read_text(encoding="utf-8"))["envs"]["production"]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"environments.json: production entry unreadable ({type(e).__name__})", file=sys.stderr)
+        return {}
+    return env if isinstance(env, dict) else {}
+
+
+def identity_problem(db: str, env: dict[str, Any], runner: Runner) -> str | None:
+    """None when wrangler reports exactly one database named `db` and its id is production's pinned d1_id, else the
+    reason. A name alone is not an identity: on 28 Dec a step that used only the name wrote to the wrong staging database."""
+    head = "production database id"
+    if not env.get("d1_id") or db != env.get("d1"):
+        return f"{head}: {db!r} is not the pinned production database of environments.json (d1 / d1_id); not backed up"
+    code, out = runner(WRANGLER + ["d1", "list", "--json"])
+    if code != 0:
+        return f"{head}: wrangler d1 list failed: {out[-300:]}"
+    try:
+        rows = json.loads(out[max(out.find("["), 0):])
+    except ValueError:
+        rows = None
+    if not isinstance(rows, list):
+        return f"{head}: wrangler d1 list output is unreadable"
+    ids = [r.get("uuid") for r in rows if isinstance(r, dict) and r.get("name") == db]
+    if len(ids) != 1:
+        return f"{head}: wrangler reports {len(ids)} databases named {db!r}, expected exactly 1"
+    if ids[0] != env["d1_id"]:
+        return f"{head}: {db!r} is {ids[0]}, pinned {env['d1_id']}"
+    return None
+
+
 def already_done(log: Path, key: str) -> bool:
     """A good live row for this key, or for the same day's legacy uncompressed key (d1/<date>.sql)."""
     keys = {key, key.removesuffix(".gz")}
@@ -455,13 +493,17 @@ def backup(
     with dpa_guard.RunDir() as td:  # DPA 8.2: gj_run_ folder, deleted on every exit, logged
         dump = Path(td) / f"{date}.sql"
         gz = Path(td) / f"{date}.sql.gz"
-        execute = WRANGLER + ["d1", "execute", db, "--remote", "--json", "--command"]
+        env = production_env()
+        # through the production section, wrangler takes the id from the config, not from a lookup by name
+        target = (["--env", env["wrangler_env"], "--config", str(WORKER_DIR / "wrangler.toml")]
+                  if env.get("wrangler_env") and db == env.get("d1") else [])
+        execute = WRANGLER + ["d1", "execute", db, "--remote", *target, "--json", "--command"]
         cmds = {
             "tables": execute + [LIST_TABLES_SQL],
             # dry-run shows the schema tables; live counts the tables the "tables" step finds
             "counts": execute + [count_sql(schema_names)],
             "export": WRANGLER
-            + ["d1", "export", db, "--remote", "--output", str(dump)],
+            + ["d1", "export", db, "--remote", *target, "--output", str(dump)],
             "upload": WRANGLER
             + [
                 "r2",
@@ -507,7 +549,8 @@ def backup(
             C.append_jsonl(log, row)
             return {"status": "failed", **row}
         # Counts first, export second: rows written between the two make the dump >= counts, which the drill accepts.
-        code, out = runner(cmds["tables"])
+        wrong_db = identity_problem(db, env, runner)
+        code, out = (1, wrong_db) if wrong_db else runner(cmds["tables"])
         counts: dict[str, int] = {}
         absent: list[str] = []
         if code == 0:

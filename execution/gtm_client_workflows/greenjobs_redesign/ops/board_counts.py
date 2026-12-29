@@ -6,25 +6,30 @@ description: H30 / GRE-6 guard. On 28 Dec 2026 a ConservationJobs link listed 0 
   this reads /api/stats and then, as plain HTML without scripts: the board of every sector, every short or old
   sector name a link may carry, every sector domain, the home tiles, the Sectors page, the salary guide and the
   market pages with their Guides index. Read-only GETs, no login, prints no personal data.
-inputs: --site ie|uk|both, --base URL (default: the public www host), --settle SECONDS
+inputs: --site ie|uk|both, --base URL (default: the public www host), --settle SECONDS; --access-from-env with a staging
+  --base: env GREENJOBS_SMOKE_ACCESS_CLIENT_ID and GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET (Cloudflare Access service token)
 outputs: one line per failed check and a summary; exit 0 all equal, 1 a mismatch, 2 the site could not be read
 A mismatch is measured a second time after --settle seconds (pages are cached for up to 5 minutes, so a job that is
 published in between shows late); only what is still wrong then is reported.
 
 CLI:
   python3 execution/gtm_client_workflows/greenjobs_redesign/ops/board_counts.py --site both
+  python3 execution/gtm_client_workflows/greenjobs_redesign/ops/board_counts.py --site ie --settle 0 \\
+    --base https://greenjobs-gj-stg-ie.pages.dev --access-from-env
 """
 from __future__ import annotations
 
 import argparse
 import html
 import json
+import os
 import re
 import sys
 import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 HOSTS = {"ie": "https://www.greenjobs.ie", "uk": "https://www.greenjobs.co.uk"}
@@ -41,13 +46,17 @@ DOMAINS = ("ecologyjobsuk.com", "conservationjobsuk.com", "windjobsuk.com", "wat
            "solarjobsuk.com", "renewableenergyjobsuk.com", "environmentaljobsuk.com")
 SETTLE = 330
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
+ENVIRONMENTS = Path(__file__).resolve().parents[1] / "deploy" / "environments.json"
+# env var -> header, as deploy/smoke.py sends them
+ACCESS = {"GREENJOBS_SMOKE_ACCESS_CLIENT_ID": "CF-Access-Client-Id",
+          "GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET": "CF-Access-Client-Secret"}
 
 
-def http_get(url: str) -> tuple[int, str, str]:
+def http_get(url: str, urlopen=None) -> tuple[int, str, str]:
     """(status, final url, body); status 0 when no answer came. Tried again after no answer, 429 or 5xx."""
     for wait in (2, 6, 0):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=25) as r:
+            with (urlopen or urllib.request.urlopen)(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=25) as r:
                 return r.status, r.geturl(), r.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
             code = e.code
@@ -57,6 +66,50 @@ def http_get(url: str) -> tuple[int, str, str]:
             code = 0
         time.sleep(wait)
     return code, url, ""
+
+
+def staging_hosts(base: str) -> set[str]:
+    """The hosts of the staging environment in environments.json that owns `base`; empty for any other address."""
+    envs = json.loads(ENVIRONMENTS.read_text(encoding="utf-8"))["envs"].values()
+
+    def hosts(env):
+        urls = [u for v in env.values() if isinstance(v, dict) for u in v.values() if isinstance(u, str)]
+        return {urlsplit(u).hostname for u in urls if u.startswith("https://")}
+    public = set().union(*(hosts(e) for e in envs if e.get("kind") != "staging"), (urlsplit(u).hostname for u in HOSTS.values()))
+    for env in envs:
+        mine = hosts(env) - public
+        if env.get("kind") == "staging" and is_https_on(base, mine):
+            return mine
+    return set()
+
+
+def is_https_on(url: str, hosts: set[str]) -> bool:
+    try:
+        u = urlsplit(url)
+        return u.scheme == "https" and u.hostname in hosts and u.port in (None, 443)
+    except ValueError:  # not an address (e.g. a port that is no number)
+        return False
+
+
+def access_get(hosts: set[str], token: dict[str, str]):
+    """http_get() that adds the Access headers to a request for one of `hosts`, and to no other.
+
+    The headers are "unredirected": urllib drops them when it follows a redirect, and they are decided anew for the
+    address it leads to, so a redirect to a public board or a sign-in page never carries the token.
+    """
+    def sign(req):
+        if is_https_on(req.full_url, hosts):
+            for name, value in token.items():
+                req.add_unredirected_header(name, value)
+        return req
+
+    class Redirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **kw):
+            new = super().redirect_request(*a, **kw)
+            return new and sign(new)
+
+    opener = urllib.request.build_opener(Redirect)
+    return lambda url: http_get(url, lambda req, timeout: opener.open(sign(req), timeout=timeout))
 
 
 def text_of(markup: str) -> str:
@@ -188,13 +241,24 @@ def main(argv=None) -> int:
     ap.add_argument("--site", choices=("ie", "uk", "both"), default="both")
     ap.add_argument("--base", help="another origin to read, one site only (e.g. a staging board)")
     ap.add_argument("--settle", type=float, default=SETTLE)
+    ap.add_argument("--access-from-env", action="store_true",
+                    help="send the Cloudflare Access service token of the environment; only with a staging --base")
     a = ap.parse_args(argv)
     if a.base and a.site == "both":
         ap.error("--base needs --site ie or --site uk")
+    extra = {}
+    if a.access_from_env:
+        hosts = staging_hosts(a.base or "")
+        if not hosts:
+            ap.error("--access-from-env needs --base https://<a staging host listed in deploy/environments.json>")
+        missing = [k for k in ACCESS if not os.environ.get(k, "").strip()]
+        if missing:
+            ap.error(f"--access-from-env: not set in the environment: {', '.join(missing)}")
+        extra["get"] = access_get(hosts, {header: os.environ[k].strip() for k, header in ACCESS.items()})
     rc = 0
     for site in ("ie", "uk") if a.site == "both" else (a.site,):
         try:
-            rows = check(site, a.base, settle=a.settle, domains=() if a.base else DOMAINS)
+            rows = check(site, a.base, settle=a.settle, domains=() if a.base else DOMAINS, **extra)
         except RuntimeError as e:
             print(f"BLOCKED {site}: {e}")
             rc = 2
