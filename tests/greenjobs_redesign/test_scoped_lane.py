@@ -597,7 +597,7 @@ def test_release_c_globs_are_exact_files_and_a_neighbour_stays_unmapped():
     globs = [gl for n in RELEASE_C_FEATURES for gl in IMAP["features"][n]["globs"]]
     assert sorted(globs) == sorted(RELEASE_C_FILES) and not any(ch in gl for gl in globs for ch in "*?[")
     assert all(IMAP["features"][n]["cases"] for n in RELEASE_C_FEATURES)
-    pl = plan([P + "platform_worker/src/routes/landing.js"])
+    pl = plan([P + "platform_worker/src/routes/signups.js"])
     assert not pl["ok"] and any(r.startswith("[unmapped]") for r in pl["refusals"])
 
 
@@ -719,6 +719,7 @@ RELEASE_2_FILES = {
     **{W2 + f: TIME_LIMIT_CASES for f in ("within.js", "rate_counter.js", "ratelimit.js", "auth.js")},
     W2 + "live_stamp.js": ["J3-SEARCH-008"],
     W2 + "edge_cache.js": ["J3-SEARCH-008"],
+    W2 + "routes/landing.js": ["J3-SEARCH-001", "J3-SEARCH-008"],
     P + "ops/board_counts.py": ["J3-SEARCH-008"],
     W2 + "candidate_mail.js": ["J6-EMAIL-004"],
     W2 + "accounts/member_apply.js": ["J2-APPS-003", "J6-EMAIL-004"],
@@ -739,7 +740,7 @@ def test_each_release_2_file_is_mapped_to_its_own_cases():
 
 
 def test_the_release_2_features_are_exact_files_that_need_cases_and_never_post_to_apply():
-    assert len(RELEASE_2_FEATURES) == 7
+    assert len(RELEASE_2_FEATURES) == 8
     globs = [gl for n in RELEASE_2_FEATURES for gl in IMAP["features"][n]["globs"]]
     assert set(RELEASE_2_FILES) <= set(globs) and not any(ch in gl for gl in globs for ch in "*?[")
     pl = plan(globs)
