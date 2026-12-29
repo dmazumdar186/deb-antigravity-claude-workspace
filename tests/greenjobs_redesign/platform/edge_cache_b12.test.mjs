@@ -404,9 +404,9 @@ test('PERF B: a second, different address of the board reads no job rows; a job 
   assert.equal(heavy(e.w), 2, 'the job page needs the full row');
   await e.get(`${HOST.ie}/ie/jobs/?q=alpha`, 'b');
   assert.equal(heavy(e.w), 3, 'another data centre has its own');
-  e.w.advance(61 * 1000);
+  e.w.advance(301 * 1000);
   await e.get(`${HOST.ie}/ie/jobs/?q=beta`);
-  assert.equal(heavy(e.w), 4, 'the rows live 60 s');
+  assert.equal(heavy(e.w), 4, 'the rows live 300 s');
 });
 
 test('PERF B: a job write makes the page and the shared rows unused; the other board keeps its own', async () => {
@@ -453,7 +453,12 @@ test('PERF B: a broken, foreign or silent rows entry means D1 is asked', async (
     assert.ok(r.text.includes('Zebrafish Ecologist'), why);
     assert.equal(heavy(e.w), before + 1, `${why}: D1 asked`);
   };
-  for (const body of ['not json', '', '{}', 'null', '[null]', '[{"site":"ie"}]', '[{"id":"uk:strat:1","site":"uk","status":"live"}]']) {
+  const { t: at, rows } = JSON.parse(new TextDecoder().decode(e.dcs.a.map.get(key).body));
+  assert.ok(Number.isFinite(at) && rows.length === 1);
+  const entry = (o) => JSON.stringify({ t: at, rows, ...o });
+  for (const body of ['not json', '', '{}', 'null', '[null]', JSON.stringify(rows), entry({ rows: undefined }), entry({ rows: {} }), entry({ rows: [null] }),
+    entry({ rows: [{ site: 'ie' }] }), entry({ rows: [{ id: 'uk:strat:1', site: 'uk', status: 'live' }] }), entry({ t: undefined }), entry({ t: null }),
+    entry({ t: String(at) }), entry({ t: at + 1000 })]) {
     e.dcs.a.map.set(key, { ...e.dcs.a.map.get(key), body });
     await shows(JSON.stringify(body));
   }
@@ -464,6 +469,185 @@ test('PERF B: a broken, foreign or silent rows entry means D1 is asked', async (
   assert.ok(Date.now() - t < 800, `a silent cache costs 300 ms, took ${Date.now() - t}`);
   e.dcs.a.match = async (req) => { if (isRows(req.url)) throw new Error('cache down'); return match(req); };
   await shows('cache error');
+});
+
+/** A board whose shared rows are in the cache, and whose job list query can be held back or fail. `visit` answers
+ *  before the background work is done; `settle` waits for that work. */
+async function sharedRows(job = {}) {
+  const e = await edge();
+  console.error = () => {};
+  const id = seedJob(e.w, { id: 'ie:strat:9261', title: 'Zebrafish Ecologist', ...job });
+  await e.get(`${HOST.ie}/ie/jobs/`);
+  const s = { e, id, mode: 'ok', asked: 0 }; // mode: ok, hold (read, then answer on release), hang, fail
+  const gate = new Promise((ok) => { s.release = ok; });
+  const wrap = (st) => {
+    const { bind, all } = st;
+    st.bind = (...p) => wrap(bind.apply(st, p));
+    st.all = async () => {
+      const { mode } = s;
+      s.asked++;
+      if (mode === 'fail') throw new Error('D1_ERROR');
+      if (mode === 'hang') return never();
+      const rows = await all.call(st);
+      if (mode === 'hold') await gate;
+      return rows;
+    };
+    return st;
+  };
+  const db = e.w.env.DB;
+  e.w.env.DB = { batch: (x) => db.batch(x), prepare: (sql) => (/FROM jobs j LEFT JOIN employers/.test(sql) ? wrap(db.prepare(sql)) : db.prepare(sql)) };
+  const jobs = [];
+  let n = 0;
+  s.visit = async () => { // a new address every time, so the page itself is never in the cache
+    globalThis.caches = { default: e.dcs.a };
+    const t = Date.now();
+    const res = await e.w.handler.fetch(new Request(`${HOST.ie}/ie/jobs/?n=${++n}`), e.w.env, { waitUntil: (p) => jobs.push(p) });
+    assert.equal(res.status, 200);
+    return { shown: (await res.text()).includes('Zebrafish Ecologist'), ms: Date.now() - t };
+  };
+  s.settle = async () => {
+    const done = await Promise.allSettled(jobs.splice(0));
+    assert.deepEqual(done.filter((x) => x.status === 'rejected'), [], 'background work never rejects');
+  };
+  s.entry = () => [...e.dcs.a.map].find(([k]) => isRows(k))[1];
+  s.age = () => (e.w.clock.now.getTime() - JSON.parse(new TextDecoder().decode(s.entry().body)).t) / 1000;
+  return s;
+}
+
+test('PERF D: rows under 15 s old cost no D1 read; from 15 s they are served at once and read again after the answer', async () => {
+  const s = await sharedRows();
+  s.e.w.advance(14999);
+  assert.ok((await s.visit()).shown);
+  await s.settle();
+  assert.equal(s.asked, 0, 'fresh rows: D1 not asked');
+  assert.equal(s.age(), 14.999);
+  s.e.w.advance(1);
+  s.mode = 'hold';
+  const a = await s.visit();
+  assert.ok(a.shown && a.ms < 500, `answered in ${a.ms} ms while D1 was silent`);
+  assert.equal(s.asked, 1);
+  assert.equal(s.age(), 15, 'not stored yet');
+  s.e.w.advance(2000);
+  s.release();
+  await s.settle();
+  assert.equal(s.age(), 2, 'stored with the time the read was started');
+  await s.visit();
+  assert.equal(s.asked, 1, 'fresh again');
+});
+
+test('PERF D: a page made from 250 s old rows leaves rows that another address finds 200 s later', async () => {
+  const s = await sharedRows();
+  s.e.w.advance(250 * 1000);
+  assert.ok((await s.visit()).shown);
+  await s.settle();
+  assert.equal(s.asked, 1, 'read again once');
+  s.e.w.advance(200 * 1000);
+  s.mode = 'hold'; // a read on the visitor's time would now be seen as a wait
+  const b = await s.visit();
+  assert.ok(b.shown && b.ms < 500, `no wait for D1: ${b.ms} ms`);
+  assert.equal(s.asked, 2, 'only the read after the answer');
+  s.release();
+  await s.settle();
+  assert.equal(s.age(), 0);
+});
+
+test('PERF D: rows of 300 s are never used, even when the cache still hands them out', async () => {
+  const s = await sharedRows();
+  s.entry().until = Infinity;
+  s.e.w.advance(299 * 1000);
+  s.mode = 'fail';
+  assert.ok((await s.visit()).shown, '299 s: still served');
+  await s.settle();
+  s.mode = 'ok';
+  s.e.w.db.sqlite.prepare('UPDATE jobs SET title = ?1').run('Pangolin Ecologist'); // not a job write: same version
+  s.e.w.advance(1000);
+  assert.ok(!(await s.visit()).shown, '300 s: D1 asked before the answer');
+  await s.settle();
+  assert.equal(s.age(), 0);
+});
+
+test('PERF D: a failed read after the answer keeps the old rows, and the next visit tries again', async () => {
+  const s = await sharedRows();
+  s.e.w.advance(100 * 1000);
+  s.mode = 'fail';
+  for (let i = 1; i <= 2; i++) {
+    assert.ok((await s.visit()).shown);
+    await s.settle();
+    assert.equal(s.asked, i);
+    assert.equal(s.age(), 100, 'the old entry is still there');
+  }
+  s.mode = 'ok';
+  await s.visit();
+  await s.settle();
+  assert.equal(s.age(), 0);
+});
+
+test('PERF D: a burst of 10 visitors reads the rows again once', async () => {
+  const s = await sharedRows();
+  s.e.w.advance(100 * 1000);
+  s.mode = 'hold';
+  const all = await Promise.all(Array.from({ length: 10 }, () => s.visit()));
+  assert.ok(all.every((x) => x.shown));
+  assert.equal(s.asked, 1);
+  s.release();
+  await s.settle();
+  assert.equal(s.asked, 1);
+  assert.equal(s.age(), 0);
+});
+
+test('PERF D: a D1 or a cache write that never answers does not block later reads', async (t) => {
+  const s = await sharedRows();
+  s.e.w.advance(100 * 1000);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const pass = async (ms) => { t.mock.timers.tick(ms); for (let i = 0; i < 5; i++) await new Promise((ok) => { setImmediate(ok); }); };
+  s.mode = 'hang';
+  assert.ok((await s.visit()).shown);
+  await pass(3000);
+  assert.ok((await s.visit()).shown);
+  assert.equal(s.asked, 2, 'the two tries of within.js; the second visit started none');
+  await pass(12000);
+  await s.settle();
+  s.mode = 'ok';
+  const put = s.e.dcs.a.put.bind(s.e.dcs.a);
+  s.e.dcs.a.put = (req, res) => (isRows(req.url) ? never() : put(req, res));
+  assert.ok((await s.visit()).shown);
+  assert.equal(s.asked, 3, 'asked again after the D1 limit');
+  await pass(20000);
+  await s.settle();
+  s.e.dcs.a.put = put;
+  assert.equal(s.age(), 100);
+  await s.visit();
+  await s.settle();
+  assert.equal(s.asked, 4, 'asked again after the write limit');
+  assert.equal(s.age(), 0);
+});
+
+test('PERF D: a job whose closing date passes is not shown from old rows', async () => {
+  const s = await sharedRows({ closing_at: '2026-11-07T10:01:45Z' });
+  s.mode = 'fail'; // the rows stay the ones of 10:00:00
+  s.e.w.advance(100 * 1000);
+  assert.ok((await s.visit()).shown);
+  s.e.w.advance(12 * 1000); // the version is still trusted (< 15 s)
+  assert.ok(!(await s.visit()).shown);
+  await s.settle();
+  assert.equal(s.age(), 112, 'served from the old rows');
+});
+
+test('PERF D: a new version never uses the old rows, not even when their read ends after the close', async () => {
+  const s = await sharedRows();
+  s.e.w.advance(100 * 1000);
+  s.mode = 'hold';
+  assert.ok((await s.visit()).shown); // has the rows with the job read again; they arrive late
+  s.mode = 'ok';
+  assert.equal((await s.e.write('POST', `/api/admin/jobs/${s.id}/close`, { version: 1 })).status, 200);
+  assert.ok(!(await s.visit()).shown);
+  s.release();
+  await s.settle();
+  for (const ms of [0, 20 * 1000]) {
+    s.e.w.advance(ms);
+    assert.ok(!(await s.visit()).shown);
+    await s.settle();
+  }
 });
 
 test('PERF B: no shared rows without a version, without ctx, with an Origin header, or without a Cache API', async () => {
