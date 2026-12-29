@@ -167,7 +167,7 @@ async function listOwn(ctx, who) {
        LEFT JOIN job_strategies_meta m ON m.job_id = j.id LEFT JOIN job_counters c ON c.job_id = j.id
        LEFT JOIN job_facets fc ON fc.job_id = j.id
       WHERE j.site = ?1 AND (?2 IS NULL OR j.employer_id IN (SELECT value FROM json_each(?2)))
-        AND (?4 IS NULL OR j.status = ?4) AND ${TITLE_MATCH('j', '?5')}
+        AND (?4 IS NULL OR j.status = ?4) AND ${TITLE_MATCH('j', '?5', title)}
       ORDER BY j.updated_at DESC, j.id LIMIT ?6 OFFSET ?3`,
   )
     .bind(site, ids, offset, status, title, page + 1)

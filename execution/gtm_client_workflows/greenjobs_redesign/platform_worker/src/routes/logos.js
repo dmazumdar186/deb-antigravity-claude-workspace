@@ -13,7 +13,7 @@
 // employer (a page cached before a replace) is a short-lived 302 to the current one; anything else 404.
 
 import { SQL_AUDIT } from './admin.js';
-import { err, json, nowIso } from '../util.js';
+import { err, json, lowerSql, nowIso } from '../util.js';
 import { EMP_ID_RE, LOGO_MAX_SIDE, LOGO_MIN_SIDE, LOGO_PREFIX, LOGO_TYPES as TYPES, parseLogoKey, r2Logo, SERVE_RE } from '../render/logo_key.js';
 
 export { LOGO_PREFIX, parseLogoKey, r2Logo };
@@ -164,7 +164,7 @@ export async function listEmployerLogos(ctx) {
   if (q.length < 2) return json({ employers: [] });
   const like = `%${q.toLowerCase().replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
   const { results } = await env.DB.prepare(
-    "SELECT id, name, logo_key FROM employers WHERE site = ?1 AND lower(name) LIKE ?2 ESCAPE '\\' ORDER BY name LIMIT 20",
+    `SELECT id, name, logo_key FROM employers WHERE site = ?1 AND ${lowerSql('name', like)} LIKE ?2 ESCAPE '\\' ORDER BY name LIMIT 20`,
   ).bind(site, like).all();
   return json({
     employers: (results || []).map((r) => {

@@ -13,7 +13,7 @@
 // Nothing here deletes a row: a company is switched off and on, never removed.
 
 import { nameNorm, readJson, SQL_AUDIT, titleQuery } from '../routes/admin.js';
-import { err, json, nowIso, SECURITY_HEADERS, CONSOLE_CSP } from '../util.js';
+import { err, json, lowerSql, nowIso, SECURITY_HEADERS, CONSOLE_CSP } from '../util.js';
 import { normEmail } from '../validate.js';
 import { isLive } from '../live.js';
 import { checkCompanyFields, CREATE_FIELDS, dedupeDomain, findCompanyDuplicate } from './register.js';
@@ -40,7 +40,7 @@ export async function listCompanies(ctx) {
   const rawOff = params.get('offset') || '0';
   if (!/^\d{1,6}$/.test(rawOff)) return err('invalid_offset', 400);
   const offset = Number(rawOff);
-  const where = q === null ? 'e.site = ?1' : 'e.site = ?1 AND instr(lower(e.name), ?2) > 0';
+  const where = q === null ? 'e.site = ?1' : `e.site = ?1 AND instr(${lowerSql('e.name', q)}, ?2) > 0`;
   const binds = q === null ? [site] : [site, q];
   const n = binds.length;
   const [{ results }, count] = await Promise.all([

@@ -4,7 +4,7 @@
 // field NAMES only; a replayed Idempotency-Key returns the original result without a second write.
 // SQL statements are the canonical shapes from build/d1/upserts.sql, always with bound params.
 
-import { err, json, nowIso, todayUtc, uuidFromSeed } from '../util.js';
+import { err, json, lowerSql, nowIso, todayUtc, uuidFromSeed } from '../util.js';
 import { safeParam, validateJob } from '../validate.js';
 import { SQL_FACETS_UPSERT, consoleFacets, facetsParams, facetsStmt, validatePicks } from '../facets.js';
 import { regionTerms, splitRegions } from '../render/lib.js';
@@ -169,7 +169,7 @@ export function parseJobId(raw, site) {
 }
 
 /** B5.3 (Diana Lupu, 3 Dec): ?q= job-title search for the admin and employer job lists. Case-insensitive
- * substring (instr on lower(): no LIKE wildcards to escape), bound, 1..100 chars; blank = no filter (null);
+ * substring (instr on lowerSql(): no LIKE wildcards to escape), bound, 1..100 chars; blank = no filter (null);
  * false = refused (too long or control characters). */
 export function titleQuery(params) {
   const raw = (params.get('q') || '').trim();
@@ -177,14 +177,14 @@ export function titleQuery(params) {
   if (raw.length > 100 || /[\u0000-\u001f\u007f]/.test(raw)) return false;
   return raw.toLowerCase();
 }
-export const TITLE_MATCH = (a, p) => `(${p} IS NULL OR instr(lower(${a}.title), ${p}) > 0)`;
+export const TITLE_MATCH = (a, p, q) => `(${p} IS NULL OR instr(${lowerSql(`${a}.title`, q)}, ${p}) > 0)`;
 
 /** B5.4.1 (Diana, admin staff with no company account): ?employer= narrows the admin list to one company: a
  * case-insensitive substring of the employer name, same bounds as ?q= (1..100 chars, bound, blank = no filter). */
 export function employerQuery(params) {
   return titleQuery(new URLSearchParams({ q: params.get('employer') || '' }));
 }
-export const EMPLOYER_MATCH = (a, p) => `(${p} IS NULL OR instr(lower(COALESCE(${a}.name, '')), ${p}) > 0)`;
+export const EMPLOYER_MATCH = (a, p, q) => `(${p} IS NULL OR instr(${lowerSql(`COALESCE(${a}.name, '')`, q)}, ${p}) > 0)`;
 
 /** B5.4.1 S2: one page per request (default 50, max 200) with the match total, so the console never walks every
  * page (19,498 ie jobs used ~50 requests of RATE_ADMIN_PER_MIN=60 and the next search was rate_limited). */
@@ -207,8 +207,8 @@ export async function listAdminJobs(ctx) {
   const conds = ['j.site = ?1'];
   const add = (sql, v) => { binds.push(v); conds.push(sql(`?${binds.length}`)); };
   if (status) add((p) => `j.status = ${p}`, status);
-  if (title !== null) add((p) => `instr(lower(j.title), ${p}) > 0`, title);
-  if (employer !== null) add((p) => `instr(lower(COALESCE(e.name, '')), ${p}) > 0`, employer);
+  if (title !== null) add((p) => `instr(${lowerSql('j.title', title)}, ${p}) > 0`, title);
+  if (employer !== null) add((p) => `instr(${lowerSql("COALESCE(e.name, '')", employer)}, ${p}) > 0`, employer);
   const where = conds.join(' AND ');
   const n = binds.length;
   const [{ results }, count] = await Promise.all([
@@ -229,11 +229,12 @@ export async function listAdminEmployers(ctx) {
   const q = titleQuery(new URL(request.url).searchParams);
   if (q === false) return err('invalid_q', 400);
   if (q === null) return json({ employers: [] });
+  const name = lowerSql('e.name', q);
   const { results } = await env.DB.prepare(
     `SELECT e.name AS name, COUNT(j.id) AS jobs FROM employers e LEFT JOIN jobs j ON j.employer_id = e.id AND j.site = ?1
-      WHERE e.site = ?1 AND instr(lower(e.name), ?2) > 0 AND (j.id IS NOT NULL OR e.source = 'console')
+      WHERE e.site = ?1 AND instr(${name}, ?2) > 0 AND (j.id IS NOT NULL OR e.source = 'console')
         AND NOT EXISTS (SELECT 1 FROM employer_status s WHERE s.employer_id = e.id AND s.disabled = 1)
-      GROUP BY e.name ORDER BY (instr(lower(e.name), ?2) = 1) DESC, COUNT(j.id) DESC, e.name LIMIT 20`,
+      GROUP BY e.name ORDER BY (instr(${name}, ?2) = 1) DESC, COUNT(j.id) DESC, e.name LIMIT 20`,
   ).bind(site, q).all();
   return json({ employers: results.map((r) => ({ name: r.name, jobs: r.jobs })) });
 }

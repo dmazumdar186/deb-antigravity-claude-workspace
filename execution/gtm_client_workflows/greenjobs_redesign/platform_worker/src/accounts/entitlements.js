@@ -21,7 +21,7 @@
 //     'anonymous' (export anon / bAnon) and not inactive (bActive = 0). Anything unknown = not listed (fail closed).
 // Every charge is a ledger row UNIQUE (employer, kind, ref): a retry or replay never double-charges.
 
-import { CONSOLE_CSP, SECURITY_HEADERS, err, json, nowIso, todayUtc } from '../util.js';
+import { CONSOLE_CSP, SECURITY_HEADERS, err, json, lowerSql, nowIso, todayUtc } from '../util.js';
 import { safeParam } from '../validate.js';
 import { SQL_AUDIT } from '../routes/admin.js';
 import { cvStore } from './core.js';
@@ -302,7 +302,7 @@ export async function staffListEntitlements(ctx) {
   const { env, site, request, now } = ctx;
   const q = String(new URL(request.url).searchParams.get('q') || '').toLowerCase().trim().slice(0, 100);
   const { results } = await env.DB.prepare(`SELECT e.id AS employer_id, e.name, t.* FROM employers e LEFT JOIN employer_entitlements t ON t.employer_id = e.id
-    WHERE e.site = ?1 AND (?2 = '' OR lower(e.name) LIKE '%' || ?2 || '%' OR e.id = ?2) ORDER BY e.name, e.id LIMIT 200`).bind(site, q).all();
+    WHERE e.site = ?1 AND (?2 = '' OR ${lowerSql('e.name', q)} LIKE '%' || ?2 || '%' OR e.id = ?2) ORDER BY e.name, e.id LIMIT 200`).bind(site, q).all();
   return json({ site, employers: results.map((r) => ({ employer_id: r.employer_id, name: r.name, entitlements: r.version ? view(r, now) : null })) });
 }
 

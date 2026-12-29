@@ -7,17 +7,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { adminRequest, makeWorld, validJobBody, MIGRATIONS_DIR, SCHEMA_PATH } from './helpers.mjs';
+import { adminRequest, makeWorld, validJobBody, workerModule, MIGRATIONS_DIR, SCHEMA_PATH } from './helpers.mjs';
 
 const KEY = 'test-account-signing-key-0123456789abcdef';
 const SVC = 'svc-smoke.access';
 const T0 = '2026-11-01T09:00:00Z';
 const CONTACT = 'ciara@tidal-power.example';
 
-async function world() {
+async function world(env = {}) {
   const w = await makeWorld({
     ACCOUNTS_ENABLED: '1', ACCOUNT_SIGNING_KEY: KEY, EMPLOYER_POSTING_ENABLED: '1',
-    DRY_RUN: '0', LIVE_CONFIRM: 'send-applications', ACCESS_SERVICE_TOKEN_IDS: SVC,
+    DRY_RUN: '0', LIVE_CONFIRM: 'send-applications', ACCESS_SERVICE_TOKEN_IDS: SVC, ...env,
   });
   w.db.sqlite.prepare(`INSERT INTO employers (id, site, source, source_id, name, name_norm, website, created_at, updated_at)
     VALUES (?1, ?2, 'strategies', ?3, ?4, ?5, ?6, ?7, ?7)`).run('ie:strat:500', 'ie', '500', 'Acme Ecology Ltd', 'acme ecology', 'https://www.acme-ecology.example/about', T0);
@@ -60,6 +60,56 @@ test('picker: a staff-created company with 0 jobs is offered and a job can be po
   assert.deepEqual((await (await get(w, '/api/admin/employers?q=tidal')).json()).employers, [{ name: 'Tidal Power Ltd', jobs: 1 }]);
   // still site-scoped: the UK board does not see the IE company
   assert.deepEqual((await (await get(w, '/api/admin/employers?q=tidal', { host: 'greenjobs.co.uk' })).json()).employers, []);
+});
+
+test('H40: a name filter finds accented names whatever the case of the query or of the stored name', async () => {
+  const w = await world({ RATE_ADMIN_PER_MIN: '1000' });
+  const ins = w.db.sqlite.prepare(`INSERT INTO employers (id, site, source, source_id, name, name_norm, created_at, updated_at) VALUES (?1, 'ie', 'console', ?2, ?3, ?4, ?5, ?5)`);
+  const NAMES = { 901: 'Úna Ltd', 902: 'úna energy', 903: 'ÉIRE ÖKO ŁÓDŹ', 904: "O'Brien & Sons (100%)", 905: 'Una Plain' };
+  for (const [k, name] of Object.entries(NAMES)) {
+    ins.run(`ie:gj:${k}`, k, name, name.toLowerCase(), T0);
+    addJob(w, `ie:gj:${k}`, `ie:gj:job${k}`, { title: `${name} role` });
+  }
+  const LISTS = {
+    'job list, employer': ['/api/admin/jobs?employer=', (j) => j.jobs.map((x) => x.employer)],
+    'job list, title': ['/api/admin/jobs?q=', (j) => j.jobs.map((x) => x.title.replace(/ role$/, ''))],
+    'employer console jobs, title': ['/api/employer/jobs?q=', (j) => j.jobs.map((x) => x.employer)],
+    'company typeahead': ['/api/admin/employers?q=', (j) => j.employers.map((x) => x.name)],
+    'companies page': ['/api/admin/companies?q=', (j) => j.companies.map((x) => x.name)],
+    'entitlements page': ['/api/admin/entitlements?q=', (j) => j.employers.map((x) => x.name)],
+    'logo page': ['/api/admin/employer-logos?q=', (j) => j.employers.map((x) => x.name)],
+  };
+  const QUERIES = [
+    ['úna', [901, 902]], ['ÚNA', [901, 902]], ['Úna L', [901]], ['ÚNA ENERGY', [902]],
+    ['éire öko łódź', [903]], ['Éire Öko Łódź', [903]],
+    // plain ASCII queries match as before, punctuation included
+    ["o'brien & SONS", [904]], ['& s', [904]], ['una', [905]], ["ú' OR 1=1--", []],
+  ];
+  const wrong = [];
+  for (const [label, [path, names]] of Object.entries(LISTS)) {
+    for (const [q, ids] of QUERIES) {
+      const r = await get(w, path + encodeURIComponent(q));
+      const got = r.status === 200 ? names(await r.json()).sort() : r.status;
+      const want = ids.map((k) => NAMES[k]).sort();
+      if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${label} "${q}": ${JSON.stringify(got)}`);
+    }
+  }
+  assert.deepEqual(wrong, []);
+  // the match totals and the typeahead order (names that start with the query first) follow the same rule
+  assert.equal((await (await get(w, `/api/admin/jobs?employer=${encodeURIComponent('ÚNA')}`)).json()).total, 2);
+  assert.equal((await (await get(w, `/api/admin/companies?q=${encodeURIComponent('ÚNA')}`)).json()).total, 2);
+  ins.run('ie:gj:906', '906', 'A Úna First', 'a úna first', T0);
+  assert.equal((await (await get(w, `/api/admin/employers?q=${encodeURIComponent('úna')}`)).json()).employers.at(-1).name, 'A Úna First');
+});
+
+test('H40: an ASCII query keeps plain lower(); every listed accent at once stays inside the D1 depth limit', async () => {
+  const { ACCENTED_CAPITALS, lowerSql } = await workerModule('util.js');
+  assert.equal(lowerSql('e.name', "o'brien & sons"), 'lower(e.name)');
+  assert.equal(lowerSql('e.name', null), 'lower(e.name)');
+  const all = lowerSql('?1', ACCENTED_CAPITALS.toLowerCase());
+  assert.ok(all.split('replace(').length - 1 < 90, 'D1 refuses an expression nested deeper than 100');
+  const w = await world();
+  assert.equal(w.db.q(`SELECT ${all} AS s`, `ABC ${ACCENTED_CAPITALS}`)[0].s, `abc ${ACCENTED_CAPITALS.toLowerCase()}`);
 });
 
 test('company list: site-scoped, paginated, name search; staff only', async () => {

@@ -87,3 +87,17 @@ export function csvList(value) {
     .map((s) => s.trim())
     .filter(Boolean);
 }
+
+/** H40: SQLite lower() lowers ASCII only, so "Úna Ltd" kept its capital and never matched the query "úna" (lower-cased in
+ * JS). lowerSql(col, q) is lower(col) plus one replace() for each accented letter that is in the lower-cased query q: a
+ * plain ASCII query keeps exactly lower(col), at no extra cost per row. Only letters of this constant list reach the SQL
+ * text, never the query itself. Keep the list well under 90 letters: D1 refuses an expression nested deeper than 100. */
+export const ACCENTED_CAPITALS = 'ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞŸŒŠŽČŁŴŶĄĆĘŃŚŹŻ';
+export function lowerSql(col, q) {
+  let sql = `lower(${col})`;
+  for (const cap of ACCENTED_CAPITALS) {
+    const small = cap.toLowerCase();
+    if (q && q.includes(small)) sql = `replace(${sql}, '${cap}', '${small}')`;
+  }
+  return sql;
+}
