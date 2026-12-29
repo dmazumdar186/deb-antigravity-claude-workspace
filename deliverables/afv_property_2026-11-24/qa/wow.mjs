@@ -31,9 +31,8 @@ for (const c of CONFIGS) {
   const ctx = await browser.newContext(c.opts);
   const p = await ctx.newPage(); const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
-  const failed = []; p.on('requestfailed', (r) => failed.push(r.url()));
   // the Cloudflare Web Analytics beacon cannot post from 127.0.0.1 (CORS); same allowance as qa/functional.mjs
-  p.on('console', (m) => { const t = m.text(); if (m.type() !== 'error' || IGNORE.test(t)) return; if (/^Failed to load resource: net::ERR_FAILED/.test(t) && failed.length && failed.every((u) => /cloudflareinsights\.com/.test(u))) return; errs.push(t); });
+  p.on('console', (m) => { const t = m.text(); if (m.type() !== 'error' || IGNORE.test(t)) return; const src = m.location().url || ''; /* the message names its resource; requestfailed can arrive later */ if (/^Failed to load resource: net::ERR_FAILED/.test(t) && /^https:\/\/([a-z]+\.)?cloudflareinsights\.com\//.test(src)) return; errs.push(`${t} ${src}`); });
   await p.addInitScript(perfInit);
   let bytes = 0, video = 0; const big = [];
   p.on('requestfinished', async (rq) => { try { const z = await rq.sizes(); const n = z.responseBodySize + z.responseHeadersSize; if (/\/assets\/video\//.test(rq.url())) video += n; else bytes += n; if (n > 60000) big.push([rq.url().replace(BASE, '').slice(0, 70), n]); } catch {} });

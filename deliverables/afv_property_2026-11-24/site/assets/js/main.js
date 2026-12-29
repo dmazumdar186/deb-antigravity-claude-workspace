@@ -183,7 +183,12 @@
       d.addEventListener('visibilitychange', function () { if (d.hidden) hv.pause(); else if (hero.getBoundingClientRect().bottom > 0) play(); });
       w.__afvHero = hv;
     };
-    if (d.readyState === 'complete') startHero(); else w.addEventListener('load', startHero);
+    /* on a busy machine the film could start before the poster was drawn (1 load in 80): decode it and give it two frames first */
+    var afterPoster = function () {
+      var img = $('.hero__poster', hero), go = function () { w.requestAnimationFrame(function () { w.requestAnimationFrame(startHero); }); };
+      if (img && img.decode) img.decode().then(go, go); else go();
+    };
+    if (d.readyState === 'complete') afterPoster(); else w.addEventListener('load', afterPoster);
   }
 
   /* England map: hover, focus or tap a point to see the area name; the label links to the area page (tap twice on touch) */
@@ -323,7 +328,7 @@
       var bad = invalid(f1);
       if (bad) { msg(f1, 'Please check the highlighted field.', false); bad.focus(); return; }
       var fd = new FormData(f1);
-      if (sitekey && !fd.get('cf-turnstile-response')) { msg(f1, 'Please complete the security check, then send again.', false); return; }
+      if (sitekey && !fd.get('cf-turnstile-response')) { msg(f1, 'Please complete the security check, then send again. If you cannot see one, wait a few seconds or reload the page.', false); return; }
       var btn = $('button[type="submit"]', f1); btn.disabled = true; msg(f1, 'Sending...', true);
       var data = {
         name: fd.get('name'), email: fd.get('email'), message: fd.get('message') || '',

@@ -12,6 +12,12 @@ const PART = arg('--part', 'all'), part = (n) => PART === 'all' || PART === n;
 const SHOTS = arg('--screens', null); if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const results = []; let fails = 0;
 const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail }); if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ' :: ' + detail : ''}`); };
+// Cloudflare's edge refuses its own Turnstile frame now and then (403, 2 of 120 loads measured from CI on 2026-12-29). That error is excused only
+// when a 403 from challenges.cloudflare.com was seen on that page, and each one is printed. Everything else still fails.
+const watch403 = (p) => { const w = { n: 0 }; p.on('response', (r) => { if (r.status() === 403 && new URL(r.url()).host === 'challenges.cloudflare.com') w.n++; }); return w; };
+const excuse403 = (errs, w, where) => { // one refusal logs two lines (the status, then the browser refusing to show the error page): each kind is excused at most once per 403
+  const kinds = [/status of 403 \(\) chrome-error:\/\/chromewebdata\/$/, /^Refused to display 'https:\/\/challenges\.cloudflare\.com\/' in a frame because it set 'X-Frame-Options'/].map((re) => ({ re, left: w.n }));
+  return errs.filter((e) => { const k = kinds.find((x) => x.left > 0 && x.re.test(e)); if (k) { k.left--; console.log(`   note ${where}: Cloudflare refused its own Turnstile frame (403)`); } return !k; }); };
 const IGNORE = /ERR_CERT|net::ERR_CONNECTION|cloudflareinsights|favicon/;
 const DUMMY = 'XXXX.DUMMY.TOKEN.XXXX'; // Turnstile test token, accepted by the always-pass test secret
 
@@ -99,10 +105,9 @@ for (const c of CTX.filter((x) => part(x.name))) {
   const pages = c.name === 'desktop' ? PATHS : KEY;
   let consoleBad = 0, overflowBad = [], tapBad = [], inputBad = [], cspBad = 0;
   for (const path of pages) {
-    const p = await ctx.newPage(); const errs = [];
+    const p = await ctx.newPage(); let errs = []; const w403 = watch403(p);
     p.on('pageerror', (e) => errs.push(e.message));
-    const failed = []; p.on('requestfailed', (r) => failed.push(r.url()));
-    p.on('console', (m) => { const t = m.text(); if (/Content Security Policy/i.test(t)) cspBad++; if (m.type() !== 'error' || IGNORE.test(t)) return; if (/^Failed to load resource: net::ERR_FAILED/.test(t) && failed.length && failed.every((u) => /cloudflareinsights\.com/.test(u))) return; errs.push(t); });
+    p.on('console', (m) => { const t = m.text(); if (/Content Security Policy/i.test(t)) cspBad++; if (m.type() !== 'error' || IGNORE.test(t)) return; const src = m.location().url || ''; /* the message names its resource; requestfailed can arrive later */ if (/^Failed to load resource: net::ERR_FAILED/.test(t) && /^https:\/\/([a-z]+\.)?cloudflareinsights\.com\//.test(src)) return; errs.push(`${t} ${src}`); });
     const r = await p.goto(BASE + path + (path.includes('?') ? '&' : '?') + 'track=0', { waitUntil: 'load' });
     const vis = await p.evaluate(() => { const t = document.body.innerText; const m = /\[[A-Z][^\]\n]{3,}\]|to be confirmed/i.exec(t); const metaR = document.querySelector('meta[name=robots]'); return { ph: m && m[0], robots: metaR && metaR.content, complaints: !!document.querySelector('footer a[href="/complaints"]') }; });
     if (vis.ph) check(`${c.name} ${path} no visible placeholder`, false, vis.ph);
@@ -126,7 +131,8 @@ for (const c of CTX.filter((x) => part(x.name))) {
     if (m.overflow > 0) overflowBad.push(`${path} ${m.overflow}px`);
     if (m.taps.length) tapBad.push(`${path}: ${m.taps.slice(0, 3).join(', ')}`);
     if (m.inputs.length) inputBad.push(`${path}: ${m.inputs.join(',')}`);
-    if (errs.length) { consoleBad++; console.log(`   console ${c.name} ${path}: ${errs[0].slice(0, 160)}`); }
+    errs = excuse403(errs, w403, `${c.name} ${path}`);
+    if (errs.length) { consoleBad++; console.log(`   console ${c.name} ${path}: ${errs[0].slice(0, 260)}`); }
     // axe (desktop + iphone, key pages)
     if (AXE && KEY.includes(path) && (c.name === 'desktop' || c.name === 'iphone13')) {
       const ax = await browser.newContext({ ...c.opts, bypassCSP: true }); const ap = await ax.newPage();
@@ -198,9 +204,10 @@ for (const c of CTX.filter((x) => part(x.name))) {
 
   // forms in the browser (two-step) on a lead page
   if (FORMS && c.name !== 'reduced') {
-    const f = await ctx.newPage(); const fe = [];
-    f.on('pageerror', (e) => fe.push(e.message)); const ff = []; f.on('requestfailed', (r) => ff.push(r.url())); f.on('console', (m) => { const t = m.text(); if (m.type() !== 'error' || IGNORE.test(t)) return; if (/^Failed to load resource: net::ERR_FAILED/.test(t) && ff.length && ff.every((u) => /cloudflareinsights\.com/.test(u))) return; fe.push(t); });
+    const f = await ctx.newPage(); let fe = []; const f403 = watch403(f);
+    f.on('pageerror', (e) => fe.push(e.message)); f.on('console', (m) => { const t = m.text(); if (m.type() !== 'error' || IGNORE.test(t)) return; const src = m.location().url || ''; /* the message names its resource; requestfailed can arrive later */ if (/^Failed to load resource: net::ERR_FAILED/.test(t) && /^https:\/\/([a-z]+\.)?cloudflareinsights\.com\//.test(src)) return; fe.push(`${t} ${src}`); });
     await f.goto(BASE + '/first-time-buyers?utm_source=qa&utm_medium=test&utm_campaign=functional', { waitUntil: 'load' });
+    for (let i = 0, seen = 0; i < 2; i++) { await f.waitForTimeout(1500); if (f403.n === seen) break; seen = f403.n; await f.reload({ waitUntil: 'load' }); } // refused frame: load again, the form checks below stay strict
     await f.fill('#enquire-name', 'TEST — ProdCraft QA'); await f.fill('#enquire-email', `qa+${c.name}${Date.now()}@prodcraft.fyi`); await f.fill('#enquire-msg', 'Automated QA run');
     check(`${c.name}: follow-up consent box present and unticked`, (await f.$eval('#enquire-fu', (x) => x.type === 'checkbox' && !x.checked).catch(() => false)));
     await f.check('#enquire-fu');
@@ -222,6 +229,7 @@ for (const c of CTX.filter((x) => part(x.name))) {
     const fm = await f.$$eval('form[data-step]', (fs) => fs.every((x) => x.method === 'post' && /\/api\//.test(x.action)));
     check(`${c.name}: forms post to the API (no GET leak without JS)`, fm);
     if (SHOTS) await f.screenshot({ path: `${SHOTS}/${c.name}_form-done.png` });
+    fe = excuse403(fe, f403, `${c.name} form page`);
     check(`${c.name}: form page no errors`, !fe.length, fe[0] || '');
     await f.close();
   }

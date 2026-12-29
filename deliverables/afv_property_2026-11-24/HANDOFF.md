@@ -124,7 +124,7 @@ Local only (no commit, deploy or remote write). Backlog: `qa/eye_final/REVIEW_la
 | Pages production secret | `GMAIL_SMTP_USER`, `GMAIL_SMTP_APP_PASSWORD` | alert email to `debanjan@prodcraft.fyi` only |
 | Pages optional var | `ENQUIRY_RATE_MAX` (default 6 / 10 min / ip_hash, clamped 1..20), `EVENT_WRITES_PER_MIN` (default 20), `RETENTION_DAYS` (lazy retention, default 365, floor 30) | |
 | Build (optional) | `TURNSTILE_SITEKEY` | overrides `site.json` `turnstile_sitekey` (local test key `1x00000000000000000000AA`) |
-| GitHub Actions repo secrets (`afv_ops.yml`) | `CLOUDFLARE_API_TOKEN` (needs D1 edit on the account), `CLOUDFLARE_ACCOUNT_ID`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | already in the repo. `SITE_URL`, `RETENTION_DAYS` and the D1 id come from `site/ops/wrangler.toml` (env `SITE_URL` / `RETENTION_DAYS` / `D1_DATABASE_ID` override them) |
+| GitHub Actions repo secrets (`afv_ops.yml`) | `CLOUDFLARE_API_TOKEN` (needs D1 edit on the account), `CLOUDFLARE_ACCOUNT_ID`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | `CLOUDFLARE_*` are EMPTY in the repo (2026-12-29, every run fails); Telegram ones are set. `SITE_URL`, `RETENTION_DAYS` and the D1 id come from `site/ops/wrangler.toml` (env `SITE_URL` / `RETENTION_DAYS` / `D1_DATABASE_ID` override them) |
 | afv-ops Worker (optional, needs a free cron slot) | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` secrets; `SITE_URL`, `RETENTION_DAYS` vars | `wrangler secret put` in `site/ops`; vars in `site/ops/wrangler.toml` |
 | Tests only | `CF_API_BASE` (127.0.0.1 mock only) | ignored unless it is a 127.0.0.1 URL |
 | Local dev only | `AFV_DEV=1`, `TELEGRAM_API_BASE` (127.0.0.1 mock only), `MOCK_EMAIL` | ignored unless `AFV_DEV=1`; never set in production |
@@ -158,6 +158,8 @@ After deploy: confirm the live HTML has `data-sitekey`, `/api/health` returns `{
 5. **Rollback:** Pages → afv-property-services → Deployments → pick the last good production deployment → "Rollback to this deployment" (instant, no rebuild). Pages Functions and `_headers` roll back with it. D1 does not: if a migration ran, restore D1 (runbook below). Because HTML is `no-cache` and every asset URL is content-hashed, a rollback reaches every visitor on their next page load. Their browsers still hold the old assets under the old URLs.
 
 **Current production = last-good production deployment: `90d0a3ae` @ `0734e8d`** (fix round 2; preview E2E r2 passed, prod Turnstile rejection verified). **Rollback target: `86fe767d` @ `2a17c00`** (hero r6). Earlier: `4b9297d4` @ `9077f89`, `6e51f726` @ `d0804e3`. Fix round 3 is not deployed yet.
+
+**Release blocked on access (checked 2026-12-29).** Spec R02 (PR 185) and fix round 3 are built and tested, not deployed. The cloud session's `CLOUDFLARE_API_TOKEN` reaches one account only, `6b0991735e0b119bf486ac8a99291402` (GreenJobs), and `afv-property-services` / `afv-enquiries` are not in it. The workspace account in the root `HANDOFF.md` (`26e5b8612be35e5d23a9186fcf5288d0`) refuses that token (code 10000), so whether AFV lives there is likely but unconfirmed. Needed: an AFV token with Pages edit + D1 edit, saved under its own name (`AFV_CLOUDFLARE_API_TOKEN`, `AFV_CLOUDFLARE_ACCOUNT_ID`) so the GreenJobs token stays as it is. **Before any deploy, `wrangler pages project list` must show `afv-property-services`**; never let wrangler create it in another account. Then: `d1 migrations list --remote` (repo has 0001-0003) → preview → eye check → production → verify the wholesaling PDF 301.
 
 ## Runbook
 
@@ -257,6 +259,7 @@ Nothing below shows on the site as a placeholder: each item is omitted or reword
 
 ## Known gaps
 
+- **`afv-ops` has never succeeded (0 successes, 103 failures, 2026-11-26 to 2026-12-29).** The repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are empty, so it exits before its first job: no uptime alert, no daily retention job, no weekly heartbeat. Consequence: the two-day deletion of the salted code rests only on the fallback in `functions/api/enquiry.js`, which runs when a new enquiry arrives, so on quiet days it can be late. Fix: add both secrets (AFV account), run once by hand in dry run, then confirm a green scheduled run.
 - Ops run from GitHub Actions (`afv_ops.yml`). Not yet tested against the live D1 HTTP API from GitHub: after merge, run the workflow once by hand (dry run, the default) and check that it lists the retention counts. `CLOUDFLARE_API_TOKEN` needs D1 edit rights. GitHub can delay scheduled runs by 5 to 30 minutes or more under load, and it disables schedules after 60 days without repository activity. The `afv-ops` Worker is the optional alternative once a cron slot is free.
 - Preview deployments have no Pages secrets yet, so their forms answer 503 (see "Deploy & rollback").
 - `TURNSTILE_SECRET` is already set on Pages production; it takes effect with the next deployment, which must carry the sitekey (`npm run build` reads it from `site.json`). Deploy the committed build promptly.
