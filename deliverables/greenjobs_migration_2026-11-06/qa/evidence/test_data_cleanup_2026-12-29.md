@@ -19,3 +19,12 @@ outside the repository.
    whose applicant is not the test account.
 3. The four internal test companies and the test account: the live checks use them.
 4. 11 leftover rows without a job (6 counters, 3 saved jobs, 2 disable records).
+
+## Second run, 29 Dec 2026, 20:29 to 20:34 UTC
+
+1. Dry run first (nothing deleted): 7 test jobs found, 4 free to delete, no backup or release running.
+2. Real run with the expected count 4 jobs / 4 applications / 4 CV files: result "deleted 4 jobs with their rows and 4 CV files", exit 0, 64 API calls, 308 s. An undo export was written before the first deletion.
+3. Jobs: `ie:gj:` and `uk:gj:` of `034d8a6b-5379-46f5-92c3-a332ddcd836a` (tag r4) and `202ff144-873d-4fc6-92f1-0f77917112c1` (tag r5).
+4. Not deleted: `ie:gj:` and `uk:gj:09f79dc9-502d-49f3-a2c0-2746183e3e46` (tag r6, changed less than 2 hours before) and `uk:gj:35072729-2b1b-4526-b79c-ac826984ed2c` (its application was not made by the test account).
+5. Kept on purpose: the audit log rows.
+6. The clean-up tool does not cover job description files (`job-files/` in the CV bucket). That folder held only 4 files, all our own 395-byte test PDFs. The 2 of tag r5 were deleted by hand on 29 Dec after a size check; the 2 of tag r6 go together with their jobs.
