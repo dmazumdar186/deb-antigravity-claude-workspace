@@ -326,3 +326,21 @@ def test_stale_ref_is_refetched_before_refusing(monkeypatch):
     assert fetched[0][-3:] == ["--quiet", "origin", BR]
     monkeypatch.setattr(mint, "_on_ref", lambda sha, ref: False)
     assert mint._on_fresh_ref(A, "origin/main") is False
+
+
+def test_missing_wrangler_refuses_before_any_code_is_mailed(monkeypatch, capsys):
+    """29 Dec: the code was mailed and used, then the R2 put failed because wrangler was not installed."""
+    monkeypatch.setattr(H, "key_secret", lambda *a: b"k" * 32)
+    monkeypatch.setattr(H, "cf_env", lambda *a: {})
+    monkeypatch.setattr(H, "run_cmd", lambda argv, env: 1)
+    called = []
+    monkeypatch.setattr(mint, "mint", lambda *a, **k: called.append(a) or 0)
+    assert mint.main(["--repo", "o/r", "--role", "staff", "--sink", "r2", "--execute"]) == 2
+    assert not called
+    assert "npm ci" in capsys.readouterr().err
+
+
+def test_require_wrangler_passes_when_the_version_call_works():
+    seen = []
+    H.require_wrangler({"A": "1"}, runner=lambda argv, env: seen.append(argv) or 0)
+    assert seen == [H.WRANGLER + ["--version"]]

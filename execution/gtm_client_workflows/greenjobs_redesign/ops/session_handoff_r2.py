@@ -169,6 +169,12 @@ def run_cmd(argv: list[str], env: dict) -> int:
     return p.returncode
 
 
+def require_wrangler(env: dict, runner: Runner | None = None) -> None:
+    """Fail before a sign-in code is mailed: without the pinned wrangler the minted session cannot be stored."""
+    if (runner or run_cmd)(WRANGLER + ["--version"], env):
+        raise HandoffError(f"wrangler is not installed: run npm ci in {WORKER_DIR}")
+
+
 def _r2(op: str, role: str, path: Path | None = None) -> list[str]:
     bucket = object_key(role).split("/", 1)[0]
     if bucket in PROD_BUCKETS or bucket != BUCKET:
