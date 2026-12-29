@@ -31,7 +31,7 @@ rebuild it with the new API key. The source workspace is shared, so only the ope
 3. `pack`, upload `parts/` + `SHA256SUMS` to Drive, download them again.
 4. Check 3, `check-archive --parts <downloaded>`: hashes and row counts of every file inside the archive.
 5. Cutover: pause the operator's campaigns, then repeat 1 to 4 with a new `--dir`. A copy taken while campaigns run is
-   out of date from the next send.
+   out of date from the next send. Keep the earlier export too: it can hold sent emails the source has since dropped.
 6. New account: the operator connects the inboxes and sets `INSTANTLY_NEW_API_KEY`.
 7. `restore --active-from <export dir made before the pause>` (dry run), then the same with `--apply`. Without that
    flag a paused export stops with an error, because no campaign in it is active. Re-run it after connecting more inboxes: finished work is skipped.
@@ -64,8 +64,10 @@ rebuild it with the new API key. The source workspace is shared, so only the ope
 - **Blocklist goes last:** Instantly skips blocklisted addresses on import. Bounced and unsubscribed leads are added to it.
 - **Interest labels** get a new number in the new workspace; leads and subsequence conditions are remapped.
 - **Interrupted write:** creates are never blind-retried. The next run reuses an object with the same name.
-- Emails of leads deleted before the export (`instantly_prune_finished.py`) can be gone at the source: sent counters then
-  exceed exported emails. That script's backup CSVs hold those leads.
+- **Old sent emails are gone at the source.** On 2026-12-29 the API held no campaign email sent before 2026-10-01: Instantly's
+  daily counters show 6,237 before that date (0 served) and an exact match per campaign from it on. That fits a rolling
+  90-day limit (not documented, not proven), so a later export may hold less: keep every earlier export and its archive.
+  Counters and daily totals still cover the older sends. Replies go back further.
 - The source had 0 subsequences on 2026-12-29, so that path has only been read against the spec.
 
 ## Changelog
