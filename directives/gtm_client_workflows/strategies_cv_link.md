@@ -115,6 +115,23 @@ sha256 re-hashes equal; one current CV per account; a rerun links 0.
 7. A full UK dry run converts every file (~80 s per 1,000 accounts, ~100 min); run it in the background with a
    2-hour timeout, or skip to the canary once the plan counts match.
 
+## Removing the Irish copies left under uk/ (tracker H35, 2026-12-29)
+`ops/cv_duplicate_cleanup.py` (shared parts in `ops/cleanup_common.py`) deletes objects under `cv_inbox/uk/_unmatched/`
+in `greenjobs-archive` that are copies of the Irish export under `cv_inbox/ie/_unmatched/`. The product bucket
+`greenjobs-cvs` is not touched.
+1. Dry run (default, about 8 minutes): `python3 execution/gtm_client_workflows/greenjobs_redesign/ops/cv_duplicate_cleanup.py`.
+   It writes the exact list to `.tmp/greenjobs_ops/cv_duplicate_cleanup/list.json` and prints counts by reason.
+2. An object is listed only if all hold, read live: its file belongs to an Irish candidate number; the `ie/` object of the
+   same name has the same size and checksum; it is not part of the UK export; no key or path column of any table holds it.
+3. The recorded names maps of 8-9 Dec were session files and are lost. Both lists are rebuilt from D1 `account_sources`:
+   the archive name is `sha256("Cands/CV_<number>.<ext>")[:12]`. A recorded list can still be given with `--irish-list`.
+4. Files whose number D1 has on neither board are left out (`not_on_irish_list`). `--include-unowned` lists them too; every
+   other check still applies, and an object uploaded after the UK export began always counts as UK.
+5. Delete: add `--execute --expect-count N --accept-rebuilt-list` (N from the dry run). It repeats all checks, then works in
+   256 batches; before each batch it reads both copies and D1 again and checks that no backup or release runs.
+6. It stops on the first unexpected answer. Run the same command again: finished batches are skipped. A new dry run is
+   refused while a delete run is unfinished. R2 keeps no old versions: the `ie/` copy is the way back.
+
 ## Edge cases
 1. D1 batch fails after the R2 PUT (after 10 tries with capped backoff on 429/5xx): the batch is recorded in the report
    (`failed_batches`), the run goes on, and exits 1 at the end; rerun re-PUTs the same key (idempotent) and inserts
@@ -140,6 +157,7 @@ file failed or any D1 batch failed (also `--verify` FAIL), 2 if the names map do
 ## Changelog
 | Date | Change |
 |------|--------|
+| 2026-12-29 | `ops/cv_duplicate_cleanup.py`: dry-run-first removal of the Irish copies under `uk/` (H35). |
 | 2026-12-08 | `strategies_cv_serve_check.py` added as the final gate (serve check): temp sessions, cookie GET of `/<site>/account/cv`, sha256 vs D1, anonymous 401, sessions cleaned up; `SERVE PASS\|FAIL`, exit 0/1. |
 | 2026-12-08 | `strategies_cv_names.py` (names map from zip central directory via Range) and `strategies_cv_identity.py` (identity gate: `--single-site`, `--max-ambiguous` 0.01 with `blank_owner`/`same_first_name`, `wrong_person` must be 0) documented; `salvage()` closes truncated RTF, junk-prefixed PDF needs no `%%EOF`; new `unconvertible()` → `unreadable_source` for MZ, >=50% zeros, XPS, no signature (5105: 6 files); `TRIES` 10; full staging→production run order with canary + identity 3x300; staging UK accounts synthetic so identity invalid there. |
 | 2026-12-08 | `--names` zip, `--exclude-keys`; staging UK synthetic-ID remap; dry-run duration. |

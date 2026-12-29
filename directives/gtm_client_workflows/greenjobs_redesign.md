@@ -1001,16 +1001,26 @@ On failure it prints one line naming the first failing tier/test; `--alert` send
 
 ## Continuity layers from a D1 export (2026-12-28)
 
-Register `docs/continuity/greenjobs.json`, open layers and drill steps `docs/continuity/greenjobs_layer_plan.md`. Input of the
-first two: the daily export turned into SQLite by `ops/d1_dump_to_sqlite.py`, inside `$GJ_RUN_DIR`.
-- `ops/mirror_deploy.py --sqlite DB [--at ISO] [--live]`: read-only boards for Vercel, live jobs only, application forms replaced
-  by an email link. Dry run by default; exit 2 when an edition has 0 live jobs. It could not build between 4 and 28 Dec: rule A
-  refuses the September snapshot it used, and nothing re-ran it. Re-run the dry run after any `build_site.py` change.
+Register `docs/continuity/greenjobs.json`, open layers and drill steps `docs/continuity/greenjobs_layer_plan.md`. `--sqlite DB` is the
+daily export turned into SQLite by `ops/d1_dump_to_sqlite.py`, inside `$GJ_RUN_DIR`.
+- `ops/mirror_deploy.py [--sqlite DB [--at ISO]] [--live]`: read-only boards for Vercel, live jobs only, application forms replaced
+  by an email link. Dry run by default. Since 29 Dec the jobs come from the public board API of each edition; `--sqlite` is the
+  source when Cloudflare is down, and the only one with full adverts and employer apply links (the API cuts an advert at 1,500
+  characters; the mirror ends it with an ellipsis).
+  - Exit 2, nothing published, last copy stays: a board cannot be read after 3 tries, returns 0 jobs or fewer than its own
+    `total`, or is not dated today; under 50 jobs or under half of the published copy's; a live job without a page. Exit 1: the
+    build or the deployment failed. With `--sqlite` the two size checks run only with `--live`.
+  - The published `gj-mirror.json` (job counts, time, tree hash) is what the size check compares with; 404 means no earlier
+    copy to compare with. An unchanged tree is not deployed again.
+  - The UK board lists jobs located in Ireland and abroad (85 of 169 on 29 Dec) that `build_site.py`'s location rule drops. The
+    mirror marks its jobs `on_live_board`, which `build_site.py` and `validate_site.py` accept; no other build sets it.
+  - Nothing schedules it: the public copy is as old as the last `--live` run (30 Nov until the next one). Re-run the dry run
+    after any `build_site.py` change.
 - `ops/staff_exports.py --sqlite DB --out DIR [--days 30]`: `jobs_live.csv` and `applications.csv` for staff. Personal data:
   written only inside the run folder.
 - `ops/maintenance_page.py --out DIR`: one self-contained page (`index.html`, `404.html`) for any static host.
 - A layer is `ready` only after a real drill; `shared_domain` marks one that works but stops with the primary or a sibling layer.
-- Tests: `tests/greenjobs_redesign/ops/test_continuity_layers.py`.
+- Tests: `tests/greenjobs_redesign/ops/test_continuity_layers.py`, `test_mirror_live_api.py` (API source and refusals).
 
 ## Matrix runner (2026-12-09)
 
@@ -1083,6 +1093,28 @@ lists the cases and sends nothing.
      cleaned by the next run. No email is sent: case `create.mail` checks it.
   6. A new case is one row in `CASES` (or in a table above it) plus the line that records its answer; a declared case
      that nothing records is NOT RUN. Change an expected answer only when the site was changed on purpose.
+
+## Removing our own test data from production (A13, H16; 2026-12-29)
+
+`ops/test_data_cleanup.py` (shared parts in `ops/cleanup_common.py`) removes the closed test jobs of the four internal
+test companies, the applications made to them and their test CV files. Companies are matched by exact id, never by name.
+
+  1. Dry run (default, about 5 minutes): `python3 execution/gtm_client_workflows/greenjobs_redesign/ops/test_data_cleanup.py`.
+     It prints ids and counts, and writes `list.json` plus an undo export (full rows and test files, owner-only) to
+     `.tmp/greenjobs_ops/test_data_cleanup/`. The export holds personal data of the test account: delete it when no
+     longer needed, never commit it.
+  2. An application from anyone but our test account goes on the ASK list and holds its whole job. When the owner says it
+     is a test, repeat both steps with `--include-application <id>`.
+  3. Also held: a job that is not closed, changed in the last 2 hours, saved by another account or linked to an import,
+     or whose CV file is used elsewhere.
+  4. Rows tied by a foreign key go with the job. Rows that only name the job (counters, saves of the test account, the
+     list of jobs closed with a company) stay unless `--include-orphans` is given to the delete.
+  5. Always kept: the companies, the test account and its CVs, `audit_log`, the credit and mail ledgers. Release checks
+     use those companies and that account. `--show-kept` counts what hangs on them; there is no delete for them.
+  6. Delete: `--execute --expect-count JOBS/APPLICATIONS/FILES` from the dry run. Each job is one all-or-nothing batch that
+     does nothing if the job changed. It refuses while a backup or release runs. After a stop, run the same command again.
+  7. A new table that refers to jobs or applications stops the script: add it to `JOB_REFS` or `APP_REFS` first.
+  8. Tests: `tests/greenjobs_redesign/ops/test_test_data_cleanup.py`, `test_cv_duplicate_cleanup.py`.
 
 ## Maintenance release gate (2026-12-15)
 

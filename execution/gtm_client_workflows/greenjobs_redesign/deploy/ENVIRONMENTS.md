@@ -54,11 +54,17 @@ keeps its single Worker with zone routes (no production config changes).
 | `GREENJOBS_STAGING_BUILD_TOKEN` | `staging` | smoke export check; same value as the staging Worker's `BUILD_TOKEN` secret |
 | `GREENJOBS_PROD_CLOUDFLARE_API_TOKEN` | `production` | promote / rollback, scoped to the client's account |
 | `GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID` | `production` | promote / rollback (the client's account id) |
-| `GREENJOBS_PROD_BUILD_TOKEN` | `production` | optional: production export check (skipped if unset) |
+| `GREENJOBS_PROD_BUILD_TOKEN` | `production` | optional. Unset (today): each promote gives the Worker a fresh random `BUILD_TOKEN` and checks the export with it (H14, below). Set: must equal the Worker's `BUILD_TOKEN`; nothing is replaced |
 | `GREENJOBS_PROD_ACCESS_CLIENT_ID` / `_SECRET` | `production` | optional: only when the hidden canary is switched on |
 
 Worker runtime secrets (`RESEND_API_KEY`, `BUILD_TOKEN`, `LIST_MAIL_SIGNING_KEY`, `ACCOUNT_SIGNING_KEY` (accounts sign-in links; set on both staging Workers 2026-11-21, production before go-live)) are set per env with
-`wrangler secret put NAME --env staging|production`; the pipeline never reads or writes them.
+`wrangler secret put NAME --env staging|production`; the pipeline never reads or writes them, with one exception.
+Exception (H14, 29 Dec): `greenjobs_promote.yml` makes a random production `BUILD_TOKEN` per run, masked, and `release.py`
+passes it to its own `wrangler deploy --secrets-file`, so it is part of the version `lkg.json` records (a separate
+`secret put` would make a version the ledger does not know, and the next promote would be refused). The smoke then runs
+`export_auth` with it and the value is gone when the job ends; a rollback brings back the older version's own value.
+Rollback and recover smokes have no value, so they still say SKIP. A script that needs a lasting production token:
+put it on the Worker and in `GREENJOBS_PROD_BUILD_TOKEN`, otherwise the next promote replaces it.
 GitHub setup: environment `production` with a required reviewer and deployment branch `main` only.
 Repository variable `GREENJOBS_STAGING_READY=true` switches CD to staging on (skipped until then).
 

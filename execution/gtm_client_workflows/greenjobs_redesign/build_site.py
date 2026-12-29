@@ -1132,7 +1132,8 @@ def normalise(raw: dict[str, Any], ed_key: str, src: Path, logos_dir: Path, toda
             j = {**j, "summary": redact_contacts(str(j.get("summary") or ""))}
         text = strip_tags(desc)
         lc = loc_class(j, ie_places, uk_places, ed_key, ni_places)
-        if lc not in EDITION_INCLUDES[ed_key]:
+        # on_live_board (ops/mirror_deploy.py only): the Worker lists this job on this board, so its copy does too
+        if lc not in EDITION_INCLUDES[ed_key] and not j.get("on_live_board"):
             excluded.append({"id": jid, "title": str(j["title"]).strip(), "loc_class": lc, "location": str(j.get("location") or "")})
             continue
         fix = sterling_correction(j, lc, twins)
@@ -1158,6 +1159,7 @@ def normalise(raw: dict[str, Any], ed_key: str, src: Path, logos_dir: Path, toda
             # GAP 7: the live board's featured flag (captured today), else the snapshot's featuredJob card class
             "featured": bool(live_feat if (live_feat := brand_featured(brand, ed_key, jid)) is not None else j.get("featured")),
             **apply_of(j),
+            **({"on_live_board": True} if j.get("on_live_board") else {}),  # validate_site reads it
         })
     jobs_out.sort(key=lambda x: (x["posted"], x["title"]), reverse=True)
     jobs_out.sort(key=lambda x: not x["featured"])  # featured first, as the live search results (stable: newest within)
