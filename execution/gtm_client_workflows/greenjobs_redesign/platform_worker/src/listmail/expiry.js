@@ -70,9 +70,12 @@ export async function runExpiryReminders(ctx) {
     let today = used?.n || 0;
     const send = ctx.transport || resendTransport();
     for (const job of results) {
-      if ((run && run.count >= run.cap) || today >= cap) {
+      const runFull = !!run && run.count >= run.cap;
+      if (runFull || today >= cap) {
         out.capped = true;
-        if (run) run.capped = true;
+        // H39 (29 Dec 2026): only the limit shared by the whole run may pause the job alerts and newsletters that
+        // run after this step. The reminders' own daily cap must not: it stopped every digest for a day.
+        if (runFull) run.capped = true;
         break;
       }
       const claim = await db.prepare(`INSERT INTO job_expiry_reminders (job_id, closing_at, site, status, attempts, day, created_at, updated_at)

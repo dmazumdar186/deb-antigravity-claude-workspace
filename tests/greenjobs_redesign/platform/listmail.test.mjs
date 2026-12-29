@@ -527,6 +527,40 @@ test('newsletter: dry run stays queued and sends nothing; going live sends each 
   assert.equal(w.db.q('SELECT status FROM newsletters')[0].status, 'sent');
 });
 
+// H39 (29 Dec 2026, live): 50 expiry reminders at 00:00 UTC used up EXPIRY_MAIL_DAILY_CAP, and every cron tick after
+// that marked the shared run as capped before the 07:00 digests, so no job alert or newsletter could go out that day.
+test('H39: a used-up expiry reminder daily cap never stops the job alerts or the newsletter', async () => {
+  const w = await world({ ...LIVE, EXPIRY_MAIL_DAILY_CAP: '1' });
+  await confirmedAlert(w, 'a@example.ie');
+  await confirmedAlert(w, 'none@example.ie', { keywords: 'zzz-no-match' });
+  await w.fetch(json('greenjobs.ie', '/api/newsletter', { email: 'nl@example.ie', consent: true }, '203.0.113.77'));
+  assert.equal((await confirmVia(w, w.mail.calls.at(-1), 'newsletter')).status, 200);
+  const TS = '2026-11-01T09:00:00Z';
+  const EMP = 'ie:strat:emp-h39';
+  w.db.sqlite.exec(`INSERT INTO employers (id, site, source, source_id, name, name_norm, created_at, updated_at) VALUES ('${EMP}', 'ie', 'strategies', 'emp-h39', 'H39 Ltd', 'h39 ltd', '${TS}', '${TS}');
+    INSERT INTO employer_mail_prefs (employer_id, site, expiry_reminder, expiry_to, pending, source, created_at, updated_at) VALUES ('${EMP}', 'ie', 1, 'ads@h39.example', 0, 'import', '${TS}', '${TS}')`);
+  for (const id of ['ie:strat:h39-1', 'ie:strat:h39-2']) seedJob(w, { id, title: 'Accountant', closing_at: '2026-11-10T23:59:59Z', posted_at: '2026-10-01T09:00:00Z' });
+  w.db.sqlite.exec(`UPDATE jobs SET employer_id = '${EMP}' WHERE id LIKE 'ie:strat:h39-%'`);
+  const reminders = () => w.db.q('SELECT * FROM job_expiry_reminders').length;
+
+  w.at('2026-11-09T00:00:54Z'); // before the digest hour: the one reminder of the day goes, the second waits
+  await w.cron();
+  assert.equal(reminders(), 1, 'the daily cap of 1 is used up');
+  assert.equal(ledger(w, 'digest').length, 0);
+
+  seedJob(w, { id: 'ie:gj:wind-h39', title: 'Wind engineer', posted_at: '2026-11-09T06:00:00Z' });
+  w.db.sqlite.exec(`INSERT INTO newsletters (id, site, subject, intro, items_json, status, version, created_by, created_at, updated_at, queued_at)
+    VALUES ('ie:nl:h39', 'ie', 'H39 issue', 'Hello', '[]', 'queued', 1, 'staff@example.ie', '${TS}', '${TS}', '2026-11-09T06:30:00Z')`);
+  w.at(MONDAY);
+  const before = w.mail.calls.length;
+  await w.cron();
+  assert.equal(reminders(), 1, 'the second reminder still waits for the next day');
+  assert.deepEqual(ledger(w, 'digest').map((r) => r.status).sort(), ['empty', 'sent'], 'both alerts were handled');
+  assert.deepEqual(ledger(w, 'newsletter').map((r) => r.status), ['sent']);
+  const to = w.mail.calls.slice(before).map((c) => [c.payload.to].flat().join()).sort();
+  assert.deepEqual(to, ['a@example.ie', 'nl@example.ie']);
+});
+
 test('newsletter: flag off hides public and staff routes', async () => {
   const w = await world({ ...LIVE, NEWSLETTER_ENABLED: '0' });
   assert.equal((await w.fetch(json('greenjobs.ie', '/api/newsletter', { email: 'a@b.ie', consent: true }))).status, 404);
