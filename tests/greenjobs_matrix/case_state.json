@@ -1145,6 +1145,12 @@
    "run": "",
    "tests": [],
    "note": "Written for release 3 of 28 Dec. Its test files alert_lists_import.test.mjs and alert_salary_units.test.mjs are only on that release branch, so it cannot run on a main checkout."
+  },
+  "J3-ALERTS-006": {
+   "state": "NEVER_RUN",
+   "run": "",
+   "tests": [],
+   "note": "Written for release 3 on 29 Dec (H39). The named test of listmail.test.mjs is only on that release branch, so the case fails on a main checkout."
   }
  }
 }

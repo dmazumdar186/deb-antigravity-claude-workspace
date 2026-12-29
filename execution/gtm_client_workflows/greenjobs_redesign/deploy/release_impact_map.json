@@ -109,6 +109,15 @@
     "J3-ALERTS-005"
    ]
   },
+  "release_3_reminder_cap": {
+   "comment": "listmail/expiry.js runs before the job alerts and the newsletter in the same scheduled run. J3-ALERTS-006 (H39, 29 Dec): the reminders' own daily cap must not stop the mail that follows.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/listmail/expiry.js"
+   ],
+   "cases": [
+    "J3-ALERTS-006"
+   ]
+  },
   "release_c_staff_multi_region": {
    "comment": "facets.js (validatePicks regions list, locClassForRegions), routes/admin.js (regions, regions_by_site on create and edit) and routes/console.js (extra-region boxes, request body, messages). J1-POST-006 requires the nine release unit tests of those paths by title (ci). The staff console needs a staff Access session, which the lane does not always hold.",
    "globs": [
