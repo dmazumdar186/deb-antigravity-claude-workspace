@@ -171,7 +171,7 @@ for (const site of ['ie', 'uk']) {
     for (const p of e.paths) assert.ok(!(await e.get(p, { dc: 'b' })).text.includes(TITLE), `${p} in the next outage`);
   });
 
-  test(`${site}: in an outage the shared job rows answer for 5 minutes after D1 last confirmed them, and store no page`, async () => {
+  test(`${site}: in an outage the shared job rows answer for 5 minutes after D1 last confirmed them, and a page made from them ends with them`, async () => {
     const e = await edge(site);
     await e.get('/api/jobs?view=board&limit=7');
     e.d1.read = d1Error;
@@ -187,11 +187,33 @@ for (const site of ['ie', 'uk']) {
       }
     }
     for (const p of lists) assert.equal(last[p], 300, `${p}: shown until ${last[p]} s`);
-    assert.ok(![...e.dcs.a.map.keys()].some((k) => /limit=6&gjv|stats\?gjv|q=Zebrafish&gjv/.test(k)), 'no page stored under an unconfirmed version');
     e.d1.read = null;
     e.w.advance(16 * 1000);
     for (const p of lists) assert.equal((await e.get(p)).status, 200, `${p} after the outage`);
-    assert.ok([...e.dcs.a.map.keys()].some((k) => /limit=6&gjv/.test(k)), 'stored again once D1 confirms');
+    const page = [...e.dcs.a.map].find(([k]) => /limit=6&gjv/.test(k))[1];
+    assert.equal(page.until - e.w.clock.now.getTime(), 300 * 1000, 'stored for its full time once D1 confirms');
+  });
+
+  test(`${site}: job versions that are not read cost no extra job query, and pages are still stored`, async () => {
+    const e = await edge(site);
+    const asked = { rows: 0 };
+    const { prepare } = e.w.env.DB;
+    e.w.env.DB.prepare = (sql) => {
+      if (/MAX\(updated_at\)/.test(sql)) return { bind() { return this; }, first: async () => d1Error() };
+      if (/FROM jobs j LEFT JOIN employers/.test(sql)) asked.rows += 1;
+      return prepare(sql);
+    };
+    const failing = e.w.env.DB.prepare;
+    e.w.env.DB.prepare = prepare;
+    await e.get('/api/jobs?view=board&limit=7'); // D1 confirms the version once
+    e.w.env.DB.prepare = failing;
+    e.w.advance(400 * 1000); // longer ago than the 5 minutes, and the shared rows have ended
+    for (let i = 1; i <= 20; i++) assert.equal((await e.get(`/${site}/jobs/?q=word${i}`)).status, 200);
+    assert.equal(asked.rows, 1, '20 new addresses share one read');
+    e.w.advance(100 * 1000);
+    await e.get(`/${site}/jobs/?q=late`);
+    const page = [...e.dcs.a.map].find(([k]) => /q=late&gjv/.test(k))[1];
+    assert.equal(page.until - e.w.clock.now.getTime(), 200 * 1000, 'stored for what is left of the 5 minutes after the rows were read');
   });
 
   test(`${site}: a signed-in visitor leaves nothing of the session behind, and signed-in routes get no copy`, async () => {

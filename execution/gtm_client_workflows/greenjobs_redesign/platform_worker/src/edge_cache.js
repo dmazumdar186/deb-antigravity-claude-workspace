@@ -14,12 +14,13 @@
 // 630 s: a page may be rendered from shared rows up to 330 s old (jobRows below) and then lives up to 300 s itself.
 //
 // Shared rows: every list, search, stats, home and board JSON address of a board is made from the same live job
-// rows, so those rows are cached once per board, version and data centre, and a new address costs no job query. A
-// page made from rows older than ROWS_FRESH_SECONDS has them read again after the answer. A page's own 300 s start
+// rows, so those rows are cached once per board, version and data centre, and a new address normally costs no job query.
+// A page made from rows older than ROWS_FRESH_SECONDS has them read again after the answer. A page's own 300 s start
 // when it is stored, which is after its rows were looked at: ROWS_SECONDS leaves 15 s for that, so the rows outlive
 // every page made from them (when that read succeeds).
-// While D1 does not confirm the version, the rows are used for at most CONFIRMED_SECONDS after it last did, and a page
-// made from them is not stored: a job closed elsewhere shows no longer than from the last good copy below.
+// Rows are known to be true at the later of two moments: when they were read, and when D1 last confirmed their version.
+// They are used for at most CONFIRMED_SECONDS after that. A page made from them while D1 does not confirm the version is
+// stored only for what is left of those 5 minutes, so a job closed elsewhere does not get another 300 s from that page.
 //
 // Last good copy (H28, `lastGood`): a rendered page is also kept for LAST_GOOD_SECONDS, filed under the same job version,
 // and served only when the live read fails. It is the current page as long as no job of the board changed, so it is
@@ -35,7 +36,7 @@ import { nowIso } from './util.js';
 import { TimeLimit, within } from './within.js';
 
 export const VERSION_SECONDS = 15;
-const KEEP_SECONDS = 600; // how long the last known version is kept for a D1 outage (longer than any entry lives)
+const KEEP_SECONDS = 600; // how long the last known version is kept for a D1 outage (longer than any page entry lives)
 const ROWS_SECONDS = 330; // how long shared job rows are used, from the start of their read: a page's 300 s + ROWS_FRESH_SECONDS + 15 s to make and store it
 const ROWS_FRESH_SECONDS = 15; // older rows are still served at once, and read again after the answer
 const ROWS_REFRESH_MS = 20000; // limit for that read: over the two tries of within.js (15 s), under waitUntil's 30 s
@@ -131,7 +132,7 @@ const refreshing = new Set(); // the rows this isolate is reading again, so a bu
  * the rows; an entry that is absent, unreadable, too old or not this board's rows means D1 is asked as usual. The
  * caller still checks each row's closing date.
  */
-function jobRows(cache, ctx, origin, site, v, now) {
+function jobRows(cache, ctx, origin, site, v, now, confirmed) {
   const key = rowsUrl(origin, site, v);
   const t = now.getTime(); // before the rows are read, so they are never older than their entry says
   const save = (rows) => cache.put(new Request(key), jsonEntry({ t, rows }, ROWS_SECONDS));
@@ -146,7 +147,7 @@ function jobRows(cache, ctx, origin, site, v, now) {
   };
   return {
     site,
-    used: false, // true once an answer was made from the stored rows
+    trueAt: null, // when the stored rows an answer was made from were last known to be true (ms); null = none used
     async read(fromD1) {
       try {
         const d = await within((async () => {
@@ -154,9 +155,10 @@ function jobRows(cache, ctx, origin, site, v, now) {
           return hit && hit.status === 200 ? hit.json() : null;
         })(), CACHE_WAIT_MS, 'edge cache');
         const age = d && Number.isFinite(d.t) ? t - d.t : -1;
-        if (age >= 0 && age < ROWS_SECONDS * 1000 && Array.isArray(d.rows) && d.rows.every((r) => r && typeof r.id === 'string' && r.site === site)) {
+        const trueAt = age >= 0 ? Math.max(d.t, Number.isFinite(confirmed) ? confirmed : 0) : 0;
+        if (age >= 0 && age < ROWS_SECONDS * 1000 && t - trueAt <= CONFIRMED_SECONDS * 1000 && Array.isArray(d.rows) && d.rows.every((r) => r && typeof r.id === 'string' && r.site === site)) {
           if (age >= ROWS_FRESH_SECONDS * 1000) ctx.waitUntil(quiet(() => refresh(fromD1), 'shared job rows not read again, old ones kept'));
-          this.used = true;
+          this.trueAt = trueAt;
           return d.rows;
         }
       } catch (e) {
@@ -180,7 +182,7 @@ async function quiet(fn, what = 'edge cache write failed') {
 /**
  * Serve a public GET from the edge cache, or `produce` and store it. Requests with an Origin header are not cached
  * (CORS varies). Absent Cache API (tests, local) = no caching. `produce` may return null (not a board path). It is
- * given the env to render with: the same one plus, when a version is known, `jobRows` (used by board.js liveJobs).
+ * given the env to render with: the same one plus, when a version is known and the page is stored, `jobRows` (used by board.js liveJobs).
  * `lastGood`: also keep the page as the copy to serve when a later `produce` throws; without a usable copy it throws on.
  * A function there says for which errors the copy may be served. The public JSON reads also pass `cors`, the CORS
  * headers of this request: the copy is stored without any and gets these, so a request with an Origin header can use it
@@ -206,8 +208,7 @@ export async function cached(request, ctx, { env, site, now, lastGood = false, c
   }
   if (hit) return hit;
   // A request with an Origin header gets no shared rows: the uptime check sends one to see the database itself.
-  const sinceConfirmed = v !== NO_VERSION && Number.isFinite(c) ? now.getTime() - c : Infinity;
-  const rows = useEntry && canStore && sinceConfirmed <= CONFIRMED_SECONDS * 1000 ? jobRows(cache, ctx, url.origin, site, v, now) : null;
+  const rows = useEntry && canStore && v !== NO_VERSION ? jobRows(cache, ctx, url.origin, site, v, now, c) : null;
   const renderEnv = { ...env, jobRows: rows };
   let res;
   try {
@@ -221,8 +222,9 @@ export async function cached(request, ctx, { env, site, now, lastGood = false, c
     return copy;
   }
   if (res && [200, 404, 410].includes(res.status) && canStore) {
-    const unconfirmed = rows && rows.used && sinceConfirmed >= VERSION_SECONDS * 1000;
-    if (useEntry && !unconfirmed) ctx.waitUntil(quiet(() => cache.put(key, res.clone())));
+    const old = rows && rows.trueAt !== null ? now.getTime() - rows.trueAt : 0;
+    const left = old < VERSION_SECONDS * 1000 ? null : Math.floor(CONFIRMED_SECONDS - old / 1000); // null = the page's own time
+    if (useEntry && left !== 0) ctx.waitUntil(quiet(() => cache.put(key, left === null ? res.clone() : atMost(res, left))));
     if (lastGood && v !== NO_VERSION && isShared(res)) {
       const copy = new Response(res.clone().body, res);
       if (cors) for (const h of CORS_HEADERS) copy.headers.delete(h);
@@ -232,6 +234,13 @@ export async function cached(request, ctx, { env, site, now, lastGood = false, c
     }
   }
   return res;
+}
+
+/** A copy of `res` that no cache keeps for longer than `seconds`. */
+function atMost(res, seconds) {
+  const copy = new Response(res.clone().body, res);
+  copy.headers.set('Cache-Control', (res.headers.get('Cache-Control') || '').replace(/(max-?age)=(\d+)/gi, (m, k, n) => `${k}=${Math.min(Number(n), seconds)}`));
+  return copy;
 }
 
 const CORS_HEADERS = ['Access-Control-Allow-Origin', 'Vary']; // what site.js corsHeaders sets: per request, never stored
