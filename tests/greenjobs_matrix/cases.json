@@ -2796,6 +2796,41 @@
    ]
   },
   {
+   "id": "J3-ALERTS-006",
+   "journey": "J3",
+   "spec": "3.3",
+   "priority": "P1",
+   "needs": "ci",
+   "needs_reason": "runs in the release/CI tooling against the release checkout (GREENJOBS_PAYLOAD_DIR), not against a public page",
+   "phase": "pre_deploy",
+   "phase_reason": "offline unit tests of the Worker source at the release sha; no production dependency",
+   "use_case": "A used-up daily cap of the expiry reminders never stops the job alerts or the newsletter of the same day",
+   "pos_neg": "pos",
+   "role": "R22; R23",
+   "types": [
+    "functional",
+    "regression"
+   ],
+   "dimensions": "-",
+   "sites": [
+    "-"
+   ],
+   "executions": 1,
+   "method": "API",
+   "evidence_to_store": "node --test counts; the named tests reported ok",
+   "matrix_status": "OPEN",
+   "matrix_status_note": null,
+   "coverage": "partial",
+   "not_covered": "the digest of a deployed Worker on a day with more than 50 reminders; the unit test uses an in-memory database and a recording transport",
+   "steps": [
+    "Run tests/greenjobs_redesign/platform/listmail.test.mjs of the release checkout with node --test",
+    "Require each named test of the changed behaviour"
+   ],
+   "expected": [
+    "node --test exits 0 with at least one test per file, every test passed, none failed or skipped, and each named test is reported ok"
+   ]
+  },
+  {
    "id": "J4-ONBOARD-001",
    "journey": "J4",
    "spec": "4.1",

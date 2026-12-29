@@ -769,6 +769,7 @@ RELEASE_3_CI = {
     W2 + "accounts/formguard.js": ["J1-SIGNIN-015"],
     W2 + "page_fallback.js": ["J3-SEARCH-001", "J3-SEARCH-009"],
     W2 + "listmail/alerts.js": ["J3-ALERTS-004", "J3-ALERTS-005"],
+    W2 + "listmail/expiry.js": ["J3-ALERTS-006"],
 }
 
 

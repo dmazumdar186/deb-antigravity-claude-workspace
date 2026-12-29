@@ -2247,6 +2247,10 @@ T3_ALERTS = (
 )
 
 
+LISTMAIL = "listmail.test.mjs"
+T3_REMINDER_CAP = ("H39: a used-up expiry reminder daily cap never stops the job alerts or the newsletter",)
+
+
 def ci_signin_015(rec):
     payload_node_tests(rec, (FORM_GUARD,), T3_GUARD)
 
@@ -2259,12 +2263,17 @@ def ci_alerts_005(rec):
     payload_node_tests(rec, (ALERT_LISTS, ALERT_UNITS), T3_ALERTS)
 
 
+def ci_alerts_006(rec):
+    payload_node_tests(rec, (LISTMAIL,), T3_REMINDER_CAP)
+
+
 CI = {
     "J1-SIGNIN-013": ci_signin_013,
     "J1-SIGNIN-014": ci_signin_014,
     "J1-SIGNIN-015": ci_signin_015,
     "J3-SEARCH-009": ci_search_009,
     "J3-ALERTS-005": ci_alerts_005,
+    "J3-ALERTS-006": ci_alerts_006,
     "J6-SMOKE-002": ci_smoke_002,
     "J6-SANITY-002": ci_sanity_002,
     "J6-REGR-001": ci_regr_001,
