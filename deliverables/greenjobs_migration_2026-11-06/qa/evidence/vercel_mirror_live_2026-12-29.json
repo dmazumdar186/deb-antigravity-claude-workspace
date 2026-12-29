@@ -1,0 +1,49 @@
+{
+ "date": "2026-12-29",
+ "jobs_live_at": "2026-12-29T16:46:02Z",
+ "jobs": {
+  "ie": 161,
+  "uk": 167
+ },
+ "project": "greenjobs-mirror",
+ "url": "https://greenjobs-mirror.vercel.app",
+ "deployment_id": "dpl_6Lppf5omqYApzboRhRaDiBj95Yc1",
+ "state": "READY",
+ "files": 632,
+ "banner_pages": 404,
+ "probe": {
+  "ie": {
+   "status": 200,
+   "banner": true
+  },
+  "uk": {
+   "status": 200,
+   "banner": true
+  }
+ },
+ "pass": true,
+ "independent_check": {
+  "boards": {
+   "ie": {
+    "job_pages": 161,
+    "http_200": 161,
+    "apply_by_email_link": 161
+   },
+   "uk": {
+    "job_pages": 167,
+    "http_200": 167,
+    "apply_by_email_link": 167
+   }
+  },
+  "live_api_jobs_at_check": {
+   "ie": 161,
+   "uk": 167
+  },
+  "noindex": "X-Robots-Tag header and meta tag on both boards",
+  "not_proven": [
+   "no email was sent through the links",
+   "production was not switched over to the copy",
+   "not deployed from a database export"
+  ]
+ }
+}
