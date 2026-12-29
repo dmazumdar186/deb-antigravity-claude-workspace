@@ -107,6 +107,7 @@ class SessionInput:
     def __init__(self, role: str, var: str, value: str | None, error: str | None, path: str | None = None):
         self.role, self.var, self._value, self.error, self.ended = role, var, value, error, False
         self.path = path  # the file run_cases removes when the invocation ends
+        self.before_signout: dict[str, tuple[int, int]] = {}  # board -> HTTP of (/admin/, staff API) before the sign-out
 
     def claims_error(self, site: str | None = None) -> str | None:
         return session_claims_error(self._value, site)
@@ -371,6 +372,7 @@ class Ctx:
     ident: dict = field(default_factory=dict)  # role -> SessionInput (opt-in session files); {} = today's behaviour
     _idp: dict = field(default_factory=dict)  # role -> None (probed ok) or the Blocked reason, per site
     signout_deferred: str = ""  # set by run_cases: why the staff sign-out may not run in this row
+    signout_boards: tuple = ()  # set by run_cases: every board of this case, all of which one sign-out must close
 
     def identity(self, role: str, fresh: bool = False) -> "SessionInput":
         """The session of `role` ('staff' | 'nonstaff') once the Worker has confirmed who it is. Raises Blocked.
@@ -675,24 +677,37 @@ def _asks_sign_in(r: Resp) -> bool:
 def s_signin_007(ctx, rec):
     """Staff session: /admin/ opens, the console's own sign-out button ends it, the same cookie is then refused by both
     the console page and the staff API (H31: the Access logout alone leaves a copied cookie valid until it expires).
-    Runs last (STAFF_SESSION_ENDERS): the session file is spent afterwards."""
-    inp = ctx.identity("staff", fresh=True)
-    page = {"Accept": "text/html"}
+    Runs last (STAFF_SESSION_ENDERS): the session file is spent afterwards.
+
+    IE and UK share one Access app and session, so there is ONE sign-out for both boards: the first row shows that the
+    session opens every board, then signs out; the row of the other board asserts that board's own refusals."""
+    inp = ctx.ident["staff"]
+    page, js = {"Accept": "text/html"}, {"Accept": "application/json"}
     api = f"{ctx.board}/api/admin/list-measures"
-    a = ctx._ident_send(inp, "GET", f"{ctx.board}/admin/", page, None)
-    rec.check("signed-in staff opens /admin/", a.status == 200 and "<html" in a.text[:400].lower(), f"HTTP {a.status}")
-    out = ctx._ident_send(
-        inp, "POST", f"{ctx.board}/api/admin/sign-out",
-        {**page, "Origin": ctx.board, "Content-Type": "application/x-www-form-urlencoded"}, b"",
-    )
-    inp.ended = True
-    # The answer is a page that moves on to the Access logout, not a redirect (form-action 'self' covers redirect hops).
-    onward = re.search(r'http-equiv="refresh" content="0;url=([^"]*)"', out.text)
-    to = onward.group(1) if onward else ""
-    rec.check(
-        "sign-out answers and continues to the Access logout",
-        out.status == 200 and to == ACCESS_LOGOUT, f"HTTP {out.status} -> {to}",
-    )
+    ended_elsewhere = inp.ended and ctx.board in inp.before_signout
+    if not ended_elsewhere:
+        inp = ctx.identity("staff", fresh=True)
+        for board in dict.fromkeys((ctx.board, *ctx.signout_boards)):
+            a = ctx._ident_send(inp, "GET", f"{board}/admin/", page, None)
+            opens = a.status if a.status != 200 or "<html" in a.text[:400].lower() else 0
+            inp.before_signout[board] = (opens, ctx._ident_send(inp, "GET", f"{board}/api/admin/list-measures", js, None).status)
+    was = inp.before_signout[ctx.board]
+    rec.check("signed-in staff opens /admin/ and the staff API", was == (200, 200), f"HTTP {was[0]}, API HTTP {was[1]}")
+    if ended_elsewhere:
+        rec.notes.append("signed out on the other board earlier in this run: that one sign-out must close this board too")
+    else:
+        out = ctx._ident_send(
+            inp, "POST", f"{ctx.board}/api/admin/sign-out",
+            {**page, "Origin": ctx.board, "Content-Type": "application/x-www-form-urlencoded"}, b"",
+        )
+        inp.ended = True
+        # The answer is a page that moves on to the Access logout, not a redirect (form-action 'self' covers redirect hops).
+        onward = re.search(r'http-equiv="refresh" content="0;url=([^"]*)"', out.text)
+        to = onward.group(1) if onward else ""
+        rec.check(
+            "sign-out answers and continues to the Access logout",
+            out.status == 200 and to == ACCESS_LOGOUT, f"HTTP {out.status} -> {to}",
+        )
     b = ctx._ident_send(inp, "GET", f"{ctx.board}/admin/", page, None)
     b_to = urlsplit(b.headers.get("location", "")).path
     rec.check(
@@ -700,7 +715,7 @@ def s_signin_007(ctx, rec):
         _asks_sign_in(b) or (b.status == 303 and b_to == ACCESS_LOGOUT),
         f"HTTP {b.status} -> {b_to}",
     )
-    d = ctx._ident_send(inp, "GET", api, {"Accept": "application/json"}, None)
+    d = ctx._ident_send(inp, "GET", api, js, None)
     rec.check(
         "after sign-out the same session is refused by the staff API",
         _asks_sign_in(d), f"HTTP {d.status} {mr.short(d.text, 60)}",
@@ -3344,10 +3359,10 @@ def run_one(case, site, env, ctx: Ctx | None) -> dict:
         )
 
 
-def signout_deferral(case_id: str, site: str, sites: list[str], idents: dict, final: bool) -> str:
-    """Why the staff sign-out may not run in this row ('' = it may). IE and UK are behind ONE Access app (same AUD,
-    wrangler.toml env.staging-gj / env.staging-gj-uk; environments.json _access_note), so one sign-out spends the
-    session for both boards and for every later invocation."""
+def signout_deferral(case_id: str, idents: dict, final: bool) -> str:
+    """Why the staff sign-out may not run in this invocation ('' = it may). IE and UK are behind ONE Access app (same
+    AUD, wrangler.toml env.staging-gj / env.staging-gj-uk; environments.json _access_note), so one sign-out spends the
+    session for both boards (s_signin_007 judges both on it) and for every later invocation."""
     if case_id not in STAFF_SESSION_ENDERS or "staff" not in idents:
         return ""
     if not final:
@@ -3355,11 +3370,6 @@ def signout_deferral(case_id: str, site: str, sites: list[str], idents: dict, fi
             "sign-out deferred: this invocation is not marked as the last use of the staff session "
             f"(--session-final / {SESSION_FINAL_VAR}=1); signing out here would end the session the identity cases "
             "of the other runs need"
-        )
-    if site != sites[-1]:
-        return (
-            f"sign-out deferred to the last site ({sites[-1]}): IE and UK share one Access app and session, so "
-            f"signing out on {site} would end it for {sites[-1]}; the sign-out itself is proven by the {sites[-1]} row"
         )
     return ""
 
@@ -3424,7 +3434,10 @@ def _run_cases(cases, env, gap, out_dir, envs, rows, ctxs, idents, final) -> lis
                     elif idents:
                         ctx.ident = {}
                     if idents:
-                        ctx.signout_deferred = signout_deferral(c["id"], site, sites, idents, final)
+                        ctx.signout_deferred = signout_deferral(c["id"], idents, final)
+                        if c["id"] in STAFF_SESSION_ENDERS:
+                            urls = envs["envs"][env if env in envs["envs"] else RELEASE_TARGET]["board_urls"]
+                            ctx.signout_boards = tuple(urls[s].rstrip("/") for s in sites)
                 row = run_one(c, site, env, ctx)
             except Exception as e:  # one broken case costs one row, never the run
                 row = finish(

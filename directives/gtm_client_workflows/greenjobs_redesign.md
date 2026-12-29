@@ -1023,7 +1023,8 @@ the schema and the counts by journey, status and needs.
 - Status rules:
   1. PASS needs at least one assertion that executed and no failures.
   2. FAIL quotes the first failed assertion.
-  3. BLOCKED quotes the sub-run error, or notes that no assertion ran.
+  3. BLOCKED quotes the sub-run error, or notes that no assertion ran. An answer marked `x-gj-render: stale-copy`,
+     `static-fallback` or `static-unstamped` is a stored copy, not evidence: its row is BLOCKED.
   4. NOT_AUTOMATED names the case's `needs`: live_signin, inbox, staging_write, live_write, ci, or NOT-BUILT.
 - Read-only by construction:
   1. Every browser request that is not GET/HEAD/OPTIONS is aborted. A POST self-test to a `.invalid` host must be aborted

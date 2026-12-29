@@ -75,4 +75,5 @@ Run in this order; each step is checked before the next. `R` = `repos/dmazumdar1
 5. R2 key and token must be staging-only: the helper refuses any account but staging-gj's and any bucket but
    `greenjobs-cvs-staging`. If the cloud `GREENJOBS_STAGING_BUILD_TOKEN` differs from the GitHub secret, fetch reports
    undecryptable and cases stay BLOCKED (fix: re-sync the value).
-4. J1-SIGNIN-007 signs the staff session out, so a refreshed staff secret is single-use per CD run.
+4. J1-SIGNIN-007 signs the staff session out, so a refreshed staff secret is single-use per CD run. IE and UK share
+   the session: one sign-out (on IE), then each board's row asserts its own refusals.

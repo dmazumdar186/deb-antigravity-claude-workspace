@@ -148,10 +148,56 @@ def test_the_nightly_live_case_runs_the_guard():
 WORKFLOW = ROOT / ".github/workflows/greenjobs_board_counts.yml"
 
 
+def _workflow(path=WORKFLOW):
+    return pytest.importorskip("yaml").safe_load(path.read_text(encoding="utf-8"))
+
+
 def _steps():
-    yaml = pytest.importorskip("yaml")
-    wf = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
-    return {s["name"]: s for s in wf["jobs"]["board-counts"]["steps"]}
+    return {s["name"]: s for s in _workflow()["jobs"]["board-counts"]["steps"]}
+
+
+def _good_rows(monkeypatch):
+    """Only the sector boards, links and market pages: the static pages are proven in the node tests."""
+    real = bc.measure
+    monkeypatch.setattr(bc, "measure", lambda *a: [r for r in real(*a) if r[0].split(":")[0] in
+                                                  ("the site has live jobs", "board", "link", "market page")])
+
+
+@pytest.mark.parametrize("broken,code,said", [
+    ({}, 0, "PASS ie: "),
+    ({ECO: 0}, 1, f"FAIL ie | board: {ECO} | "),  # an empty board
+    ({"wind-jobs": 1}, 1, "FAIL ie | market page: wind-jobs | "),  # a wrong count
+])
+def test_the_command_fails_on_an_empty_board_and_on_a_wrong_count(monkeypatch, capsys, broken, code, said):
+    _good_rows(monkeypatch)
+    monkeypatch.setattr(bc.check, "__defaults__", (None, Site(broken), 0, None, ()))
+    assert bc.main(["--site", "ie", "--settle", "0"]) == code
+    assert said in capsys.readouterr().out
+
+
+def test_the_command_fails_when_the_site_cannot_be_reached(monkeypatch, capsys):
+    def urlopen(*a, **kw):
+        raise OSError("no route to host")
+    monkeypatch.setattr(bc.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(bc.time, "sleep", lambda s: None)
+    assert bc.main(["--site", "both", "--settle", "0"]) == 2
+    out = capsys.readouterr().out
+    assert "BLOCKED ie" in out and "BLOCKED uk" in out and "PASS" not in out
+
+
+def test_the_hourly_workflow_is_bounded_read_only_and_uses_the_monitor_channel():
+    wf = _workflow()
+    job, steps = wf["jobs"]["board-counts"], _steps()
+    assert wf.get("on", wf.get(True))["schedule"] == [{"cron": "23 * * * *"}]
+    assert wf["permissions"] == {"contents": "read"} and "permissions" not in job
+    # the step stops before the job does, so a check that hangs still leaves time for the alert
+    assert steps["Compare every board with the live jobs"]["timeout-minutes"] < job["timeout-minutes"] <= 60
+    monitor = _workflow(ROOT / ".github/workflows/greenjobs_monitor.yml")
+    told = {k: v for j in monitor["jobs"].values() for k, v in j.get("env", {}).items() if k.startswith("TELEGRAM_")}
+    alert = steps["Send the alert"]
+    assert told and {k: v for k, v in alert["env"].items() if k.startswith("TELEGRAM_")} == told
+    assert "ops/telegram_alert.py\" --send" in alert["run"]
+    assert "ops/telegram_alert.py" in (ROOT / ".github/workflows/greenjobs_monitor.yml").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("output, code, said", [
@@ -169,7 +215,8 @@ def test_the_hourly_workflow_passes_the_result_on(tmp_path, output, code, said):
     env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "G": str(tmp_path), "DRILL": "",
            "GITHUB_OUTPUT": str(tmp_path / "out")}
     r = subprocess.run(["bash", "-e", "-c", _steps()["Compare every board with the live jobs"]["run"]],
-                       cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30)
+                       cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", timeout=30)
     assert r.returncode == code, r.stderr
     assert (tmp_path / "out").read_text().strip() == said.strip()
 

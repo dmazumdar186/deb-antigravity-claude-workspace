@@ -685,6 +685,20 @@ def conditional_headers(headers) -> dict:
     return {"If-None-Match": et} if et else {}
 
 
+# x-gj-render of an answer the Worker gave without reading the live data (platform_worker/src/uptime.js DEGRADED).
+STORED_RENDERS = ("stale-copy", "static-fallback", "static-unstamped")
+
+
+class StoredCopy(RuntimeError):
+    """The site answered from a stored or as-built copy: nothing read from it is evidence, so the row is BLOCKED."""
+
+
+def stored_copy(headers, url: str) -> str:
+    """'' for a normal answer, else why this answer cannot prove anything about the live site."""
+    mark = next((str(v) for k, v in dict(headers or {}).items() if str(k).lower() == "x-gj-render"), "").strip().lower()
+    return f"{clean_url(url)} answered with a stored copy (x-gj-render: {mark}), not a fresh one" if mark in STORED_RENDERS else ""
+
+
 class Http:
     def __init__(
         self,
@@ -752,6 +766,8 @@ class Http:
         _ = r.content
         r.ms = round((time.monotonic() - t0) * 1000)
         self.count += 1
+        if why := stored_copy(r.headers, url):
+            raise StoredCopy(why)
         return r
 
     def trace(self, url: str, allowed: set, max_hops: int = 8, **kw) -> dict:
@@ -933,6 +949,7 @@ class Browser:
         self.access_headers = access_headers or {}
         self.access_hosts = access_hosts or set()
         self.pages: dict[str, tuple] = {}
+        self.stored: list[str] = []  # answers this case got from a stored copy (stored_copy)
         self.meta["browser"] = f"chromium {self.b.version}"
 
     def _route(self, route, request, anon: bool = False):
@@ -971,9 +988,20 @@ class Browser:
         pg.set_default_timeout(20000)
         log: list = []
         pg.on("request", lambda r, log=log: log.append((r.method, r.url)))
+        pg.on("response", self._note_stored)
         self.pages[device] = (ctx, pg, log)
         self._guard_selftest(device, pg)
         return pg
+
+    def _note_stored(self, resp):
+        if why := stored_copy(resp.headers, resp.url):
+            self.stored.append(why)
+
+    def assert_fresh(self):
+        """Raise when the browser was given a stored copy since the last call, whatever request asked for it."""
+        got, self.stored = self.stored, []
+        if got:
+            raise StoredCopy(got[0])
 
     def _guard_selftest(self, device: str, pg):
         """Prove the write guard fires before any real page: a POST to a reserved .invalid host."""
@@ -1016,6 +1044,7 @@ class Browser:
                 "idle_timeouts"
             ] += 1  # a long-lived request; the page is read after `load` instead
         pg.wait_for_timeout(extra_ms)
+        self.assert_fresh()
 
     def shot(self, device: str, name: str) -> str | None:
         if device not in self.pages:
@@ -1249,8 +1278,12 @@ class Runner:
                 "no implementation for this case",
             )
         cfg = self.cfgs[site]
+        if self.br:
+            self.br.stored = []
         try:
             fn(run, cfg)
+            if self.br:
+                self.br.assert_fresh()  # a stored copy that came with a click, after the last settle
         except SystemExit:
             raise
         except (

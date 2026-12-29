@@ -42,6 +42,7 @@ jobs:
 
       - name: Compare every board with the live jobs
         id: counts
+        timeout-minutes: 35  # below the job's 40, so a check that hangs still sends the alert
         env:
           DRILL: ${{ inputs.drill }}
         run: |
