@@ -19,7 +19,7 @@ rebuild it with the new API key. The source workspace is shared, so only the ope
 ## Outputs
 
 - `.tmp/instantly_export/data/`: JSONL per object. Holds personal data and this repo is public: never commit it.
-- `.tmp/instantly_export/verify_report.json`, `MANIFEST.json`, `parts/` + `SHA256SUMS`, `restore_state.json`.
+- `.tmp/instantly_export/verify_report.json`, `MANIFEST.json`, `parts/` + `SHA256SUMS`, `by_campaign/`, `restore_state.json`.
 - Archive: private folder in the operator's Drive (their own outreach data, not client files).
 
 ## Steps
@@ -31,6 +31,9 @@ rebuild it with the new API key. The source workspace is shared, so only the ope
 3. `pack`, upload `parts/` + `SHA256SUMS` to Drive, download them again. The Drive connector takes about 7.5 MB per upload,
    so parts are 5 MB.
 4. Check 3, `check-archive --parts <downloaded>`: hashes and row counts of every file inside the archive.
+   Then `by-campaign`: one folder per campaign with `leads.csv` (every lead, its status and where the import puts it),
+   `email_copies.html` and `campaign_settings.json`, plus `_all_campaigns.csv` (operator, 2026-12-29: leads must be prepared
+   per campaign, never mixed). It stops if a lead belongs to another campaign. Zip it, upload it next to the archive.
 5. Cutover: pause the operator's campaigns, then repeat 1 to 4 with a new `--dir`. A copy taken while campaigns run is
    out of date from the next send. Keep the earlier export too: it can hold sent emails the source has since dropped.
 6. New account: the operator connects the inboxes and sets `INSTANTLY_NEW_API_KEY`.

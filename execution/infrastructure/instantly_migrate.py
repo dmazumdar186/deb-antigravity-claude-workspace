@@ -1,12 +1,13 @@
 """
-description: Move the operator's Instantly data to another workspace. export = read-only pull of one owner's campaigns, leads, emails, inbox settings, lists, tags, labels, blocklist, webhooks and analytics to resumable JSONL; verify = second independent pull, ID-set diff and source-count check; pack = checksummed archive parts; check-archive = prove the parts hold the export; restore = rebuild in the new workspace, with follow-up drafts for people partway through an active campaign (dry run unless --apply; never activates a campaign, never sends).
+description: Move the operator's Instantly data to another workspace. export = read-only pull of one owner's campaigns, leads, emails, inbox settings, lists, tags, labels, blocklist, webhooks and analytics to resumable JSONL; verify = second independent pull, ID-set diff and source-count check; pack = checksummed archive parts; check-archive = prove the parts hold the export; by-campaign = one readable folder per campaign with its leads, email copies and settings; restore = rebuild in the new workspace, with follow-up drafts for people partway through an active campaign (dry run unless --apply; never activates a campaign, never sends).
 inputs: env INSTANTLY_API_KEY (source, read only); env INSTANTLY_NEW_API_KEY (target, restore only); --dir
-outputs: <dir>/data/** JSONL, <dir>/verify_report.json, <dir>/parts/** + SHA256SUMS, <dir>/restore_state.json
+outputs: <dir>/data/** JSONL, <dir>/verify_report.json, <dir>/parts/** + SHA256SUMS, <dir>/by_campaign/<campaign>/{leads.csv,email_copies.html,campaign_settings.json}, <dir>/restore_state.json
 usage:
     python3 execution/infrastructure/instantly_migrate.py export
     python3 execution/infrastructure/instantly_migrate.py verify
     python3 execution/infrastructure/instantly_migrate.py pack
     python3 execution/infrastructure/instantly_migrate.py check-archive --parts <downloaded dir>
+    python3 execution/infrastructure/instantly_migrate.py by-campaign
     python3 execution/infrastructure/instantly_migrate.py restore            # dry run
     python3 execution/infrastructure/instantly_migrate.py restore --apply
 Directive: directives/infrastructure/instantly_migrate.md
@@ -14,11 +15,14 @@ Directive: directives/infrastructure/instantly_migrate.md
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
+import html
 import io
 import json
 import os
 import re
+import shutil
 import sys
 import tarfile
 import threading
@@ -435,9 +439,9 @@ def followups(x: dict, rows: list[dict], mails: list[dict], names: dict, block: 
     return camps, jobs, taken
 
 
-def cmd_restore(a) -> int:
-    D, st_path = a.dir / "data", a.dir / "restore_state.json"
-    sc = json.loads((D / "meta.json").read_text())
+def plan_restore(a) -> tuple:
+    """Where every lead goes on import. Used by restore and by-campaign, so the folders show what the import will do."""
+    D = a.dir / "data"
     camps, lists = read(D / "campaigns.jsonl"), read(D / "lead_lists.jsonl")
     plan = Counter()
     stop = {r["email"].lower() for f in (D / "leads").glob("*.jsonl") for r in read(f) if r.get("status") in (-1, -2)}
@@ -469,6 +473,82 @@ def cmd_restore(a) -> int:
         plan["leads_to_lists"] += len(rows)
     plan.update(campaigns=len(camps), followup_drafts=len(drafts), subsequences=len(read(D / "subsequences.jsonl")), tags=len(read(D / "tags.jsonl")),
                 labels=len(read(D / "lead_labels.jsonl")), blocklist=len(block))
+    return camps, drafts, jobs, plan, block, active
+
+
+def cmd_by_campaign(a) -> int:
+    """One readable folder per campaign: its leads, its email copies, its settings. Written new each time, then read back."""
+    D, out = a.dir / "data", a.dir / "by_campaign"
+    camps, drafts, jobs, _, _, active = plan_restore(a)
+    if not active and not a.no_followups:
+        sys.exit("no campaign in this export is active: pass --active-from <export made before the pause>, or --no-followups")
+    if out.exists():
+        shutil.rmtree(out)
+    esc, state = html.escape, {0: "draft", 1: "active", 2: "paused", 3: "completed"}
+    lead_state = {1: "in sequence", 2: "paused", 3: "completed", -1: "bounced", -2: "unsubscribed", -3: "skipped"}
+
+    def copies(title: str, x: dict) -> str:
+        h = [f"<h2>{esc(title)}</h2>"]
+        for seq in x["sequences"]:
+            for n, st in enumerate(seq["steps"], 1):
+                wait = f" (next email after {st.get('delay')} {st.get('delay_unit') or 'days'})" if n < len(seq["steps"]) else ""
+                h.append(f"<h3>Email {n}{esc(wait)}</h3>")
+                for k, v in enumerate(st["variants"]):
+                    off = " (switched off)" if v.get("v_disabled") else ""
+                    h.append(f"<p><b>Version {chr(65 + k)}{off}. Subject:</b> {esc(v.get('subject') or '(same thread as the email before)')}</p>"
+                             f"<blockquote>{v.get('body') or ''}</blockquote>")
+        return "\n".join(h)
+
+    index = []
+    for x in sorted(camps, key=lambda x: x["name"].lower()):
+        d = out / re.sub(r'[\\/:*?"<>|]', "-", x["name"]).strip(" .")
+        d.mkdir(parents=True)  # fails if two campaigns would share a folder
+        mine = [q for q in drafts if q["id"].startswith(f"followup:{x['id']}:")]
+        goes = {}
+        for kind, old, name, rows in jobs:
+            if old == x["id"] or old in {q["id"] for q in mine}:
+                to = "this campaign, starts at email 1" if kind == "campaign" and old == x["id"] else \
+                    next(q["name"] for q in mine if q["id"] == old) if kind == "campaign" else f"list: {name} (not emailed again)"
+                goes.update({r["email"].lower(): to for r in rows})
+        leads, table = read(D / "leads" / f"{x['id']}.jsonl"), []
+        for r in leads:
+            if r.get("campaign") != x["id"]:
+                sys.exit(f"lead {r['id']} belongs to another campaign than {x['name']}")
+            h = history(r, x["name"])
+            table.append({"email": r["email"], "first_name": r.get("first_name"), "last_name": r.get("last_name"), "company_name": r.get("company_name"),
+                          "status": "not contacted yet" if fresh(r) else lead_state.get(r.get("status"), str(r.get("status"))),
+                          "emails_received": int(h["old_last_step"].split("_")[1]) + 1 if h.get("old_last_step") else 0,
+                          "last_contacted": h.get("old_last_contact"), "replies": h.get("old_replies"), "on_import_goes_to": goes[r["email"].lower()],
+                          **{f"field: {k}": v for k, v in (r.get("payload") or {}).items()}})
+        cols = list(dict.fromkeys(k for t in table for k in t)) or ["email"]
+        with (d / "leads.csv").open("w", newline="", encoding="utf-8-sig") as f:
+            w = csv.DictWriter(f, cols)
+            w.writeheader()
+            w.writerows(table)
+        with (d / "leads.csv").open(newline="", encoding="utf-8-sig") as f:
+            back = Counter(t["email"] for t in csv.DictReader(f))
+        if back != Counter(r["email"] for r in leads):
+            sys.exit(f"{x['name']}: leads.csv does not hold the exported leads")
+        parts = [copies("Email copies", x)] + [copies(f"Draft on import: {q['name']}", q) for q in mine]
+        (d / "email_copies.html").write_text(f"<!doctype html><meta charset=utf-8><title>{esc(x['name'])}</title><h1>{esc(x['name'])}</h1>\n"
+                                             + "\n".join(parts), encoding="utf-8")
+        (d / "campaign_settings.json").write_text(json.dumps(x, indent=1, ensure_ascii=False), encoding="utf-8")
+        to = Counter("start" if v.startswith("this") else "list" if v.startswith("list") else "follow" for v in (t["on_import_goes_to"] for t in table))
+        index.append({"campaign": x["name"], "status": state.get(x.get("status"), x.get("status")), "leads": len(leads), "not_contacted_yet": to["start"],
+                      "partway_get_followups": to["follow"], "finished_not_emailed_again": to["list"],
+                      "emails_in_sequence": len(x["sequences"][0]["steps"]) if x["sequences"] else 0})
+    with (out / "_all_campaigns.csv").open("w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, list(index[0]))
+        w.writeheader()
+        w.writerows(index)
+    print(f"{len(index)} campaign folders, {sum(i['leads'] for i in index)} leads: {out}")
+    return 0
+
+
+def cmd_restore(a) -> int:
+    D, st_path = a.dir / "data", a.dir / "restore_state.json"
+    sc = json.loads((D / "meta.json").read_text())
+    camps, drafts, jobs, plan, block, active = plan_restore(a)
     print("plan:", dict(plan))
     for x in drafts:
         print(f"  {len(next(j[3] for j in jobs if j[1] == x['id'])):5} people, {len(x['sequences'][0]['steps'])} emails, "
@@ -578,14 +658,15 @@ def cmd_restore(a) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Export, verify, pack and restore one owner's Instantly data")
-    ap.add_argument("cmd", choices=["export", "verify", "pack", "check-archive", "restore"])
+    ap.add_argument("cmd", choices=["export", "verify", "pack", "check-archive", "by-campaign", "restore"])
     ap.add_argument("--dir", type=Path, default=DEFAULT_DIR)
     ap.add_argument("--parts", type=Path, help="check-archive: folder with downloaded parts")
     ap.add_argument("--apply", action="store_true", help="restore: write to the new workspace")
     ap.add_argument("--active-from", type=Path, help="restore: earlier export dir that shows which campaigns were active before the pause")
     ap.add_argument("--no-followups", action="store_true", help="restore: allow an export in which no campaign is active")
     a = ap.parse_args()
-    return {"export": cmd_export, "verify": cmd_verify, "pack": cmd_pack, "check-archive": cmd_check_archive, "restore": cmd_restore}[a.cmd](a)
+    return {"export": cmd_export, "verify": cmd_verify, "pack": cmd_pack, "check-archive": cmd_check_archive,
+            "by-campaign": cmd_by_campaign, "restore": cmd_restore}[a.cmd](a)
 
 
 if __name__ == "__main__":

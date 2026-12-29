@@ -1,5 +1,6 @@
 """Offline tests for execution/infrastructure/instantly_migrate.py: a fake Instantly workspace, no network."""
 import argparse
+import csv
 import importlib.util
 import json
 from pathlib import Path
@@ -180,6 +181,30 @@ def test_followup_drafts_hold_only_the_owed_emails(monkeypatch, midbox):
     assert sorted(x["email"] for x in f.db["leads"]) == sorted(["a@bad.com", *(f"p{i}@c.com" for i in (1, 2, 5, 6, 7, 8, 9, 11))])
     n = len(f.posts)
     assert run(monkeypatch, midbox, f) == 0 and len(f.posts) == n
+
+
+def test_by_campaign_keeps_each_campaign_apart(midbox):
+    d = midbox / "data"
+    im.write(d / "campaigns.jsonl", [*im.read(d / "campaigns.jsonl"), {"id": "c2", "name": "C/2", "status": 0, "sequences": [{"steps": [step("other", subject="T")]}]}])
+    im.write(d / "leads/c1.jsonl", [{**x, "campaign": "c1"} for x in im.read(d / "leads/c1.jsonl")])
+    im.write(d / "leads/c2.jsonl", [lead(20, campaign="c2")])
+    for _ in range(2):  # a re-run gives the same folders
+        assert im.cmd_by_campaign(ns(midbox)) == 0
+        out = midbox / "by_campaign"
+        assert {x.name for x in out.iterdir()} == {"C", "C-2", "_all_campaigns.csv"}
+        goes = lambda n: {r["email"]: r["on_import_goes_to"] for r in csv.DictReader((out / n / "leads.csv").open(encoding="utf-8-sig"))}
+        assert goes("C-2") == {"p20@c.com": "this campaign, starts at email 1"}
+        c = goes("C")
+        assert len(c) == 8 and c["p1@c.com"].startswith("this campaign") and c["p2@c.com"] == "C | follow-up after email 1 | Me X"
+        assert c["p8@c.com"] == c["a@bad.com"] == "list: C | history (not emailed again)"
+        assert "other" in (out / "C-2/email_copies.html").read_text() and "other" not in (out / "C/email_copies.html").read_text()
+
+
+def test_by_campaign_refuses_a_lead_from_another_campaign(midbox):
+    d = midbox / "data"
+    im.write(d / "leads/c1.jsonl", [lead(1, campaign="c2")])
+    with pytest.raises(SystemExit, match="belongs to another campaign"):
+        im.cmd_by_campaign(ns(midbox))
 
 
 def test_paused_export_needs_the_earlier_one(monkeypatch, midbox, tmp_path_factory, capsys):
