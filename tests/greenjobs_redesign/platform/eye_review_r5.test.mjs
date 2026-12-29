@@ -182,7 +182,7 @@ test('R5-3: every banner and tile lands on roles or on the advertiser\'s own sit
   }
 });
 
-test('R5-3: the target follows live data per request (no roles -> own site; a live role -> its search)', async () => {
+test('R5-3: the target follows live data per request (no roles -> its page on the board; a live role -> its search)', async () => {
   const w = await makeWorld();
   seedJob(w, { site: 'uk', title: 'Unrelated Ecologist', employer: 'Someone Else' });
   const all = (page) => adLinks(page).filter((a) => a.alt === 'Thomson Environmental Consultants');
@@ -190,8 +190,8 @@ test('R5-3: the target follows live data per request (no roles -> own site; a li
   const SEARCH = '/uk/jobs/index.html?q=Thomson%20Environmental%20Consultants';
   let links = all((await text(w, HOST.uk, '/uk/jobs/')).body);
   assert.ok(links.some((a) => a.cls === 'ad--ban') && links.some((a) => a.cls === 'ad--fea'), 'Thomson leaderboard + tile');
-  // no live roles: the leaderboard goes to the advertiser's site; the tile stays on GreenJobs (operator 3 Dec 2026)
-  assert.ok(links.filter((a) => a.cls === 'ad--ban').every((a) => a.href === 'https://www.thomsonec.com/'), links.map((a) => a.href).join(' '));
+  // no live roles: the leaderboard opens its own page on the board (client 3 Dec 2026); the tile its search
+  assert.ok(links.filter((a) => a.cls === 'ad--ban').every((a) => a.href === '/uk/promoted/thomson-environmental-consultants/index.html'), links.map((a) => a.href).join(' '));
   assert.ok(links.filter((a) => a.cls === 'ad--fea').every((a) => a.href === SEARCH), links.map((a) => a.href).join(' '));
   let hrefs;
   seedJob(w, { site: 'uk', title: 'Senior Ecologist', employer: 'Thomson Environmental Consultants Ltd' });

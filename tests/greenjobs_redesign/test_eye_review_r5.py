@@ -109,9 +109,9 @@ def test_banner_target_rule():
     # operator 3 Dec 2026: the Featured Employers tile stays on GreenJobs (the board's search), live roles or not
     assert a(none["banner_fea"]) == search
     assert a(some["banner_fea"]) == search
-    # the leaderboards keep R5-3: the advertiser's own site while it has no live roles, else its search
+    # client 3 Dec 2026 ("just GJ site"): with no live roles a leaderboard opens its own page on the board
     tops = re.findall(r'href="([^"]+)"[^>]*><img src="/assets/banners/[^"]+" alt="Thomson Environmental Consultants"', none["banner_top"] + none["banner_fea"].split("ads__tiles")[0])
-    assert tops and all(h == "https://www.thomsonec.com/" for h in tops), tops
+    assert tops and all(h == "/uk/promoted/thomson-environmental-consultants/index.html" for h in tops), tops
     for h in (html_none, html_some):
         assert "__GJ_AD_HREF_" not in h and 'href="http://' not in h
         assert '<p class="ads__lbl">Advertisement</p>' in h
@@ -120,6 +120,10 @@ def test_banner_target_rule():
         assert not re.search(r'alt="(Facebook|X|LinkedIn|CV Writers)"', tiles)
         for href in re.findall(r'class="ad [^"]+" href="([^"]+)"', h):
             assert not bs.is_old_platform_url(href) and "/browse-jobs/" not in href
+    # the Worker resolves these same targets: none of them may leave the board
+    for ed in ("ie", "uk"):
+        ads = bs.banner_slot_parts(BRAND, ed, "/")["ads"]
+        assert ads and all(x[k].startswith(f"/{ed}/") for x in ads for k in ("search", "away")), ads
     # every employer advertiser has its own site on file, so "no roles" never falls back to a non-advertiser page
     for ed in ("ie", "uk"):
         for slot in ("top", "responsive", "featured"):

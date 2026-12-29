@@ -1720,9 +1720,11 @@ def banner_page_path(b: dict[str, Any]) -> str:
 
 
 def leaderboard_targets(b: dict[str, Any], ed_key: str, root: str) -> dict[str, str]:
-    """banner_targets for the static pages (client 3 Dec 2026 on banners: "just GJ site"): the banner opens its own
-    page on this board where it used to open the advertiser's site; the outside link sits on that page."""
-    return {**banner_targets(b, ed_key, root), "away": f"{root}{ed_key}/{banner_page_path(b)}"}
+    """banner_targets on every page of the board (client 3 Dec 2026 on banners: "just GJ site"): the banner opens its own
+    page on this board where it used to open the advertiser's site; the outside link sits on that page. An ad with no
+    employer search (norm "") carries that page as "search" too, so neither target is empty or leaves the board."""
+    t, own = banner_targets(b, ed_key, root), f"{root}{ed_key}/{banner_page_path(b)}"
+    return {**t, "search": t["search"] or own, "away": own}
 
 
 def banner_href(
@@ -1773,12 +1775,14 @@ def banner_pages(brand: dict[str, Any], ed_key: str, now: str | None = None) -> 
     out: dict[str, dict[str, Any]] = {}
     for b in [*(slots.get("top") or []), *(slots.get("responsive") or [])]:
         if files.get(f"assets/banners/{b.get('file')}"):
-            out.setdefault(banner_page_path(b), with_website(brand, ed_key, b))
+            kept = out.setdefault(banner_page_path(b), with_website(brand, ed_key, b))
+            if name_norm(banner_name(kept)) != name_norm(banner_name(b)):
+                raise ValueError(f"two advertisers share {ed_key}/{banner_page_path(b)}: {banner_name(kept)!r}, {banner_name(b)!r}")
     return out
 
 
 def banner_slot_parts(
-    brand: dict[str, Any], ed_key: str, root: str, now: str | None = None, onsite: bool = False
+    brand: dict[str, Any], ed_key: str, root: str, now: str | None = None
 ) -> dict[str, Any]:
     """The live boards' paid banner slots, run of site (operator ruling 2026-11-21: same images): slot markup with an
     href placeholder per ad, plus each ad's targets. banner_top = the 468x60 header leaderboard (rotates per page view,
@@ -1789,7 +1793,7 @@ def banner_slot_parts(
     the static build resolves them at build time (banner_slots). One markup, one rule.
     End dates (E23/E24, src/data/ad_schedule.json via load_brand "ad_ends"): with `now` (a UTC ISO instant) an ad
     whose end instant is <= now is left out of its pool before the first-visible choice; now=None shows every ad.
-    onsite=True (the static pages): a leaderboard's "away" is its own page on this board (leaderboard_targets).
+    A leaderboard's "away" is its own page on this board (leaderboard_targets), in the static build and in the Worker.
     """
 
     slots = active_banners(brand, ed_key, now)
@@ -1806,8 +1810,7 @@ def banner_slot_parts(
         )
         alt = esc(b.get("alt") or "Advertiser")
         key = AD_HREF.format(len(ads))
-        leaderboard = leaderboard_targets if onsite else banner_targets
-        targets = tile_targets(b, ed_key, root) if cls == "ad--fea" else leaderboard(b, ed_key, root)
+        targets = tile_targets(b, ed_key, root) if cls == "ad--fea" else leaderboard_targets(b, ed_key, root)
         ads.append({"key": key, **targets})
         return (
             f'<a class="ad {cls}" href="{key}" rel="sponsored noopener" data-ad="{esc(b.get("id") or "")}"'
@@ -1892,7 +1895,7 @@ def banner_slots(
     ads past their end date (as of `now`, default the build's wall clock) are left out. No link leaves the board.
     """
     return resolve_ad_hrefs(
-        banner_slot_parts(brand, ed_key, root, now or utc_now_iso(), onsite=True), live_norms
+        banner_slot_parts(brand, ed_key, root, now or utc_now_iso()), live_norms
     )
 
 
@@ -4142,7 +4145,7 @@ def banner_page(page: Any, b: dict[str, Any], data: dict[str, Any], rel: str) ->
     ed_key, short, name = data["ed"], EDITIONS[data["ed"]]["short"], banner_name(b)
     if b.get("href_rule") == "social_profile":
         tiles = (((data["brand"].get("sites") or {}).get(ed_key) or {}).get("banners") or {}).get("featured") or []
-        links = {t["href"]: f"GreenJobs on {t['alt']}" for t in tiles if t.get("href_rule") == "social_profile"}
+        links = {t["href"]: f"GreenJobs on {t['alt']}" for t in tiles if t.get("href_rule") == "social_profile" and str(t.get("href")).startswith("https://")}
         links = links or {b["href"]: f"GreenJobs on {_host(b['href'])}"}
         lede = f"GreenJobs {short} on social media."
     else:
@@ -4150,9 +4153,10 @@ def banner_page(page: Any, b: dict[str, Any], data: dict[str, Any], rel: str) ->
         links = {away: f"Visit {_host(away)}"} if away.startswith("https://") else {}
         lede = f"Advertiser on GreenJobs {short}."
     employer = b.get("href_rule") == "employer_search"
+    meta = (data["brand"].get("files") or {}).get(f"assets/banners/{b['file']}") or {}
     return page("banner_page", 3, "", f"{name} | GreenJobs {short}", f"{name}. {lede}",
                 {"name": esc(name), "lede": esc(lede), "file": esc(b["file"]), "alt": esc(f"{name} banner"),
-                 "w": str(int(b["w"])), "h": str(int(b["h"])),
+                 "w": str(int(b.get("w") or meta.get("w") or 0)), "h": str(int(b.get("h") or meta.get("h") or 0)),
                  "links": "".join(f'<li><a href="{esc(u)}" rel="noopener" style="display:inline-block;padding:10px 0">{esc(label)}</a></li>' for u, label in links.items()),
                  "jobs_href": f"../../jobs/index.html{'?q=' + quote(str(b['alt'])) if employer else ''}",
                  "jobs_label": "Search this employer’s jobs" if employer else "See all live jobs"},

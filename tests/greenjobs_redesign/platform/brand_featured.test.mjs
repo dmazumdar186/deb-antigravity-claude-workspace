@@ -85,12 +85,12 @@ test('GAP 5: every captured banner slot renders with its image, link and rel="sp
           const a = page.slice(page.lastIndexOf('<a ', page.indexOf(img)), page.indexOf(img));
           assert.match(a, /rel="sponsored noopener"/, `${b.id}: rel`);
           const href = /href="([^"]+)"/.exec(a)[1].replace(/&amp;/g, '&');
-          // eye r5 R5-3: no advertiser has a live role in this world, so each ad goes to the advertiser's own site
-          const own = (BRAND.advertisers?.[site] || {})[b.alt.toLowerCase()]?.website;
+          // client 3 Dec 2026 ("just GJ site"): no advertiser has a live role in this world, so each leaderboard opens
+          // its own page on this board; the outside link sits on that page
+          const slug = b.alt.replace(/\s+banner$/i, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
           // operator 3 Dec 2026: a Featured Employers tile stays on GreenJobs (the board's employer search)
           if (slot === 'featured') assert.equal(href, `/${site}/jobs/index.html?q=${encodeURIComponent(b.alt)}`, `${b.id}: tile stays on the board`);
-          else if (b.href_rule === 'employer_search') assert.equal(href, own, `${b.id}: advertiser's own site`);
-          else assert.equal(href, b.href.replace(/^http:\/\//, 'https://'), `${b.id}: same target as live (https)`);
+          else assert.equal(href, `/${site}/promoted/${slug}/index.html`, `${b.id}: its own page on this board`);
           assert.doesNotMatch(href, /adredirect|\/browse-jobs\/|jobboard/i, 'never a link into the retired platform');
         }
       }
