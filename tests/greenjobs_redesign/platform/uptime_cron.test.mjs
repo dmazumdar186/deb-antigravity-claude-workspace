@@ -271,3 +271,30 @@ test('H32: the static site failing is down too; a host that is not a board is fe
   assert.deepEqual(r.first.down, ['https://www.greenjobs.ie/ie/']);
   assert.deepEqual(r.outside, ['https://status.example.com/', 'https://status.example.com/']);
 });
+
+// H42: production, 29 Dec 10:00 UTC onwards. A fetch() of our own zone made by the cron comes back in through the front
+// door to this Worker (only a fetch made while serving a visitor goes straight to Pages), so the loop guard answered 503
+// for both home pages while every visitor got 200.
+async function frontDoor({ pagesStatus = 200 } = {}) {
+  const { createHandler } = await workerModule('index.js');
+  const env = baseEnv({ DB: new FakeD1(), UPTIME_ENABLED: '1', UPTIME_TARGETS: BOARDS, ...LIVE });
+  const pages = [];
+  const visitor = createHandler({
+    now: () => TICK,
+    originFetch: async (r) => (pages.push(r.url), new Response('<html><body>static</body></html>', { status: pagesStatus, headers: { 'Content-Type': 'text/html' } })),
+  });
+  const ctx = { waitUntil() {} };
+  const cron = createHandler({ now: () => TICK, mailTransport: async () => ({ ok: true, status: 200 }), originFetch: (r) => visitor.fetch(r, env, ctx) });
+  return { up: (await cron.scheduled({}, env, ctx)).uptime, pages };
+}
+
+test('H42: a static home page is up when the cron reaches the origin through the front door', async () => {
+  const r = await frontDoor();
+  assert.deepEqual(r.up, { checked: 4, down: [], alerted: 0 });
+  assert.deepEqual(r.pages.sort(), ['https://www.greenjobs.co.uk/uk/', 'https://www.greenjobs.ie/ie/']);
+});
+
+test('H42: a static site that really fails is still down through the front door', async () => {
+  const r = await frontDoor({ pagesStatus: 503 });
+  assert.deepEqual(r.up.down, ['https://www.greenjobs.ie/ie/', 'https://www.greenjobs.co.uk/uk/']);
+});

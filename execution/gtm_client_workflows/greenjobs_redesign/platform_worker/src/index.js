@@ -543,13 +543,23 @@ export function createHandler(deps = {}) {
   // H32: a Worker's fetch() of its own zone goes straight to the origin (the static site), never through this Worker, so
   // the uptime check asks this handler itself for the board hosts: a fault in the live boards then counts as down. The
   // static pages still reach the origin through originFetch, so that layer stays checked too. Other hosts: plain fetch.
+  // H42: a fetch() of the own zone made by the cron comes back in through the front door to this Worker, not to Pages, and
+  // our loop guard refuses a request that carries FALLBACK_HEADER (503 on both home pages while visitors got 200). So the
+  // check's own origin request goes out without that header, as a visitor's would.
+  const asVisitor = (req) => {
+    const plain = new Request(req);
+    plain.headers.delete(FALLBACK_HEADER);
+    return originFetch(plain);
+  };
+  let selfCheck = null;
   const uptimeFetch = (env, ctx) => async (target, init) => {
     if (!siteForHost(env, new URL(target).hostname)) return fetch(target, init);
+    selfCheck = selfCheck || createHandler({ ...deps, originFetch: asVisitor });
     const { signal, ...rest } = init;
     const late = new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
     // An Origin header keeps the request out of the edge cache (edge_cache.js), so a stored copy cannot hide a fault.
     const headers = { ...rest.headers, Origin: new URL(target).origin };
-    const res = await Promise.race([worker.fetch(new Request(target, { ...rest, headers }), env, ctx), late]);
+    const res = await Promise.race([selfCheck.fetch(new Request(target, { ...rest, headers }), env, ctx), late]);
     if (res.body) await res.body.cancel();
     return res;
   };
