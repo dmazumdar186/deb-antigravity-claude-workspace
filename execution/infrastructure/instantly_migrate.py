@@ -1,6 +1,6 @@
 """
-description: Move the operator's Instantly data to another workspace. export = read-only pull of one owner's campaigns, leads, emails, inbox settings, lists, tags, labels, blocklist, webhooks and analytics to resumable JSONL; verify = second independent pull, ID-set diff and source-count check; pack = checksummed archive parts; check-archive = prove the parts hold the export; by-campaign = one readable folder per campaign with its leads, email copies and settings; restore = rebuild in the new workspace, with follow-up drafts for people partway through an active campaign (dry run unless --apply; never activates a campaign, never sends).
-inputs: env INSTANTLY_API_KEY (source, read only); env INSTANTLY_NEW_API_KEY (target, restore only); --dir
+description: Move the operator's Instantly data to another workspace. export = read-only pull of one owner's campaigns, leads, emails, inbox settings, lists, tags, labels, blocklist, webhooks and analytics to resumable JSONL; verify = second independent pull, ID-set diff and source-count check; pack = checksummed archive parts; check-archive = prove the parts hold the export; by-campaign = one readable folder per campaign with its leads, email copies and settings; restore = rebuild in the new workspace, with follow-up drafts for people partway through an active campaign (dry run unless --apply; leaves every campaign a draft). Cutover, each a dry run unless --apply: pause = check the new account, record which campaigns are active, pause them; release = delete the moved inboxes from the source, which Instantly requires before they can be connected elsewhere; go-live = switch on what was active, follow-up drafts 3 days after the pause.
+inputs: env INSTANTLY_API_KEY (source; written to only by pause and release); env INSTANTLY_NEW_API_KEY (target: pause, restore, release, go-live); --dir
 outputs: <dir>/data/** JSONL, <dir>/verify_report.json, <dir>/parts/** + SHA256SUMS, <dir>/by_campaign/<campaign>/{leads.csv,email_copies.html,campaign_settings.json}, <dir>/restore_state.json
 usage:
     python3 execution/infrastructure/instantly_migrate.py export
@@ -10,6 +10,7 @@ usage:
     python3 execution/infrastructure/instantly_migrate.py by-campaign
     python3 execution/infrastructure/instantly_migrate.py restore            # dry run
     python3 execution/infrastructure/instantly_migrate.py restore --apply
+    python3 execution/infrastructure/instantly_migrate.py pause|release|go-live --dir <final export> [--apply]
 Directive: directives/infrastructure/instantly_migrate.md
 """
 from __future__ import annotations
@@ -43,6 +44,8 @@ MINE_TAG = re.compile(r"^(Deb|JT$)")
 MINE_NAME = re.compile(r"^(JT - |DM_Jacob Tyler)")
 OTHER_TAG = re.compile(r"^(Siva|EM$)")
 R_CAMPAIGN = 2
+IDLE = (0, 2, 3)  # draft, paused, completed: every other campaign status sends or can start again by itself
+FOLLOWUP_DAYS = 3
 PART_BYTES = 5_000_000
 CAMPAIGN_FIELDS = ("name pl_value is_evergreen campaign_schedule sequences email_gap random_wait_max text_only "
                    "first_email_text_only daily_limit stop_on_reply link_tracking open_tracking stop_on_auto_reply "
@@ -463,6 +466,8 @@ def plan_restore(a) -> tuple:
     block = sorted({b["bl_value"] for b in read(D / "blocklist.jsonl")} | stop)
     # Campaigns are paused for the final export, so "was active" may have to come from the earlier one.
     active = {x["id"] for x in read((a.active_from or a.dir) / "data" / "campaigns.jsonl") if x.get("status") == 1}
+    if (D / "paused.json").exists():  # written by the pause command, the best record there is
+        active = set(json.loads((D / "paused.json").read_text())["active"])
     names = {x["email"]: f"{x.get('first_name') or ''} {x.get('last_name') or ''}".strip() for x in read(D / "accounts.jsonl")}
     drafts: list[dict] = []
     jobs: list[tuple] = []  # (kind of container, old id, new-list name or None, rows)
@@ -560,6 +565,116 @@ def cmd_by_campaign(a) -> int:
     return 0
 
 
+def need(c: Client, leads: int) -> None:
+    """Stop before the first write if the new plan cannot hold the leads."""
+    subs = [v for v in (c.call("GET", "workspace-billing/plan-details").get("subscriptions") or {}).values() if isinstance(v, dict)]
+    room = max((v.get("total_lead_limit") or 0 for v in subs), default=0) - max((v.get("current_lead_count") or 0 for v in subs), default=0)
+    if leads and room < leads:
+        sys.exit(f"the new Instantly plan has room for {room} leads and {leads} are needed: upgrade it first")
+
+
+def still_on(c: Client, ids) -> list[dict]:
+    with ThreadPoolExecutor(6) as ex:
+        return [x for x in ex.map(lambda i: c.call("GET", f"campaigns/{i}"), ids) if x["status"] not in IDLE]
+
+
+def cmd_pause(a) -> int:
+    """Nothing is paused until the new account is proven ready, so a missing key or a small plan costs no sending time."""
+    c, new, rec = Client("INSTANTLY_API_KEY"), Client("INSTANTLY_NEW_API_KEY"), a.dir / "data" / "paused.json"
+    if (a.dir / "data" / "meta.json").exists() and not rec.exists():
+        sys.exit("this folder already holds an export made before the pause: use a new --dir")
+    ws = c.call("GET", "workspaces/current")["id"]
+    if new.call("GET", "workspaces/current")["id"] == ws:
+        sys.exit("both keys open the same workspace")
+    ids = [x["id"] for x in scope(c)["campaigns"]]
+    # analytics undercounts (8,259 shown, 10,009 to import on 2026-12-29), hence the margin
+    need(new, int(1.25 * sum(x.get("leads_count") or 0 for x in c.call("GET", "campaigns/analytics") if x["campaign_id"] in set(ids))))
+    on = still_on(c, ids)
+    print(f"{len(ids)} campaigns, {len(on)} to pause:", *(f"  {x['name']}" for x in on), sep="\n")
+    if not a.apply:
+        print("dry run: nothing paused")
+        return 0
+    if not rec.exists():  # before the first pause, or a crash would lose which ones were active
+        rec.parent.mkdir(parents=True, exist_ok=True)
+        rec.write_text(json.dumps({"at": datetime.now(timezone.utc).isoformat(), "source": ws, "active": [x["id"] for x in on]}, indent=1))
+    for x in on:
+        c.call("POST", f"campaigns/{x['id']}/pause")
+    left = still_on(c, ids)
+    print("still on:", [x["name"] for x in left])
+    return 1 if left else 0
+
+
+def cutover(a) -> tuple:
+    """Shared guards of release and go-live: the import is proven and the old campaigns are off."""
+    D, st_path = a.dir / "data", a.dir / "restore_state.json"
+    if not (D / "paused.json").exists() or not st_path.exists():
+        sys.exit("run pause and restore --apply on this folder first")
+    pause, st = json.loads((D / "paused.json").read_text()), json.loads(st_path.read_text())
+    if not st.get("leads_checked"):
+        sys.exit("the last restore did not prove every lead arrived")
+    src, new = Client("INSTANTLY_API_KEY"), Client("INSTANTLY_NEW_API_KEY")
+    if src.call("GET", "workspaces/current")["id"] != pause["source"]:
+        sys.exit("INSTANTLY_API_KEY no longer opens the old account, so its campaigns cannot be checked")
+    if new.call("GET", "workspaces/current")["id"] != st["target"]:
+        sys.exit("INSTANTLY_NEW_API_KEY does not open the workspace this export was restored to")
+    on = still_on(src, [x["id"] for x in read(D / "campaigns.jsonl")])
+    if on:
+        sys.exit(f"still on in the old account, people would be emailed twice: {[x['name'] for x in on]}")
+    return pause, st, src, new
+
+
+def cmd_release(a) -> int:
+    pause, st, src, new = cutover(a)
+    rep = a.dir / "verify_report.json"
+    if not rep.exists() or json.loads(rep.read_text())["problems"]:
+        sys.exit("this export has no clean verify report")
+    mine = {x["email"] for x in read(a.dir / "data" / "accounts.jsonl")}
+    todo = sorted(mine & {x["email"] for x in src.all("accounts")})
+    print(f"{len(todo)} of {len(mine)} inboxes to delete from the old account:", *todo, sep="\n  ")
+    if not a.apply:
+        print("dry run: nothing deleted")
+        return 0
+    for e in todo:
+        src.call("DELETE", f"accounts/{e}")
+    left = sorted(mine & {x["email"] for x in src.all("accounts")})
+    print("still in the old account:", left)
+    return 1 if left else 0
+
+
+def cmd_go_live(a) -> int:
+    pause, st, src, new = cutover(a)
+    skip = {e.strip().lower() for e in (a.without or "").split(",") if e.strip()}
+    ready = {x["email"].lower() for x in new.all("accounts") if x.get("status") == 1}
+    out = sorted({x["email"].lower() for x in read(a.dir / "data" / "accounts.jsonl")} - ready - skip)
+    if out:
+        sys.exit(f"{len(out)} inboxes are not connected and healthy in the new account: {out}")
+    _, drafts, jobs, _, _, active = plan_restore(a)
+    due = datetime.fromisoformat(pause["at"]) + timedelta(days=FOLLOWUP_DAYS)
+    late = datetime.now(timezone.utc) < due
+    has = {old for kind, old, _, _ in jobs if kind == "campaign"}
+    wait, go = [], []
+    for old in [i for i in sorted(active) if i in has] + [x["id"] for x in drafts]:
+        x = new.call("GET", f"campaigns/{st['campaigns'][old]}")
+        if x["status"] != 0:  # on already, or stopped by a person since: leave it
+            print(f"  left as it is (status {x['status']}): {x['name']}")
+        elif old.startswith("followup:") and not (x.get("email_list") or []):
+            print(f"  NO INBOX, left off: {x['name']}")
+        else:
+            (wait if old.startswith("followup:") and late else go).append(x)
+    print(f"{len(active) - len(active & has)} formerly active campaigns have nobody left to start at email 1")
+    print(f"switch on now: {len(go)}", *(f"  {x['name']}" for x in go), sep="\n")
+    if wait:
+        print(f"{len(wait)} follow-up campaigns wait until {due.isoformat()}: run go-live again then")
+    if not a.apply:
+        print("dry run: nothing switched on")
+        return 0
+    for x in go:
+        new.call("POST", f"campaigns/{x['id']}/activate")
+    off = [x["name"] for x in go if new.call("GET", f"campaigns/{x['id']}")["status"] in (0, 2)]
+    print("did not switch on:", off)
+    return 1 if off else 0
+
+
 def cmd_restore(a) -> int:
     D, st_path = a.dir / "data", a.dir / "restore_state.json"
     sc = json.loads((D / "meta.json").read_text())
@@ -582,6 +697,9 @@ def cmd_restore(a) -> int:
     st = json.loads(st_path.read_text()) if st_path.exists() else {"target": target["id"]}
     if st["target"] != target["id"]:
         sys.exit("restore_state.json belongs to another target workspace")
+
+    done = st.setdefault("lead_chunks", {})
+    need(c, sum(len(rows[i:i + 500]) for kind, old, _, rows in jobs for i in range(0, len(rows), 500) if f"{kind}:{old}:{i}" not in done))
 
     def save() -> None:
         st_path.write_text(json.dumps(st, indent=1))
@@ -628,7 +746,6 @@ def cmd_restore(a) -> int:
         if isinstance(cond.get("crm_status"), list):
             cond["crm_status"] = [value.get(v, v) for v in cond["crm_status"]]
         make("subsequences", s["id"], "subsequences", {**body, "parent_campaign": parent}, named("subsequences", "name", s["name"], parent_campaign=parent))
-    done = st.setdefault("lead_chunks", {})
     for kind, old, name, rows in jobs:
         if kind == "campaign":
             where = {"campaign_id": st["campaigns"][old]}
@@ -666,22 +783,25 @@ def cmd_restore(a) -> int:
         if miss:
             short.append({"in": name or old, "missing": len(miss), "examples": sorted(miss)[:3]})
     waiting = sorted({x["email"] for x in read(D / "accounts.jsonl")} - have)
+    st["leads_checked"] = not short
+    save()
     print(json.dumps({"missing_leads": short, "inboxes_not_connected": waiting}, indent=1))
-    print("every campaign is a draft. Webhooks are not created here: their secret header is not in the export.")
+    print("nothing was switched on (go-live does that). Webhooks are not created here: their secret header is not in the export.")
     return 1 if short or waiting else 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Export, verify, pack and restore one owner's Instantly data")
-    ap.add_argument("cmd", choices=["export", "verify", "pack", "check-archive", "by-campaign", "restore"])
+    ap.add_argument("cmd", choices=["export", "verify", "pack", "check-archive", "by-campaign", "restore", "pause", "release", "go-live"])
     ap.add_argument("--dir", type=Path, default=DEFAULT_DIR)
     ap.add_argument("--parts", type=Path, help="check-archive: folder with downloaded parts")
-    ap.add_argument("--apply", action="store_true", help="restore: write to the new workspace")
+    ap.add_argument("--apply", action="store_true", help="restore, pause, release, go-live: do it; without it nothing is written")
     ap.add_argument("--active-from", type=Path, help="restore: earlier export dir that shows which campaigns were active before the pause")
     ap.add_argument("--no-followups", action="store_true", help="restore: allow an export in which no campaign is active")
+    ap.add_argument("--without", help="go-live: comma-separated inboxes to go ahead without")
     a = ap.parse_args()
     return {"export": cmd_export, "verify": cmd_verify, "pack": cmd_pack, "check-archive": cmd_check_archive,
-            "by-campaign": cmd_by_campaign, "restore": cmd_restore}[a.cmd](a)
+            "by-campaign": cmd_by_campaign, "restore": cmd_restore, "pause": cmd_pause, "release": cmd_release, "go-live": cmd_go_live}[a.cmd](a)
 
 
 if __name__ == "__main__":

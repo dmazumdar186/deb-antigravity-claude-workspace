@@ -17,13 +17,15 @@ class Fake:
     """Target workspace. Drops blocklisted addresses on lead import, as Instantly does."""
 
     def __init__(self, ws="00000000-0000-0000-0000-000000000001", die_after=None, landed=False):
-        self.landed, self.keys = landed, set()
+        self.landed, self.keys, self.room = landed, set(), 25000
         self.ws, self.db, self.n, self.posts, self.die = ws, {}, 0, [], die_after
         self.db["accounts"] = [{"id": "me@x.co", "email": "me@x.co"}]
 
     def call(self, method, path, json=None, params=None):
         if path == "workspaces/current":
             return {"id": self.ws}
+        if path == "workspace-billing/plan-details":
+            return {"subscriptions": {"outreach": {"total_lead_limit": self.room, "current_lead_count": 0}}}
         assert "activate" not in path and "reply" not in path
         if method == "PATCH":
             return {}
@@ -307,3 +309,131 @@ def test_pull_resumes_without_loss_or_repeat(tmp_path):
         im.pull(c, p, "emails", {})
     assert not p.exists()
     assert im.pull(c, p, "emails", {}) == 4 and [r["id"] for r in im.read(p)] == [1, 2, 3, 4]
+
+
+class Live:
+    """A workspace whose campaigns can be paused and switched on, and whose inboxes can be deleted."""
+
+    def __init__(self, ws, status, inboxes=("me@x.co",), senders=("me@x.co",)):
+        self.ws, self.status, self.boxes, self.senders, self.log = ws, dict(status), list(inboxes), list(senders), []
+        self.room, self.stuck = 25000, False
+
+    def call(self, method, path, json=None, params=None):
+        if path == "workspaces/current":
+            return {"id": self.ws}
+        if path == "workspace-billing/plan-details":
+            return {"subscriptions": {"outreach": {"total_lead_limit": self.room, "current_lead_count": 0}, "crm": {"total_lead_limit": None}}}
+        if path == "campaigns/analytics":
+            return [{"campaign_id": i, "leads_count": 10} for i in self.status]
+        if method == "GET":
+            i = path.split("/")[1]
+            return {"id": i, "name": i, "status": self.status[i], "email_list": self.senders}
+        self.log.append((method, path))
+        if method == "DELETE":
+            self.boxes.remove(path.split("/", 1)[1])
+        elif not self.stuck:
+            _, i, verb = path.split("/")
+            self.status[i] = {"pause": 2, "activate": 1}[verb]
+        return {}
+
+    def all(self, path, limit=100, **q):
+        return [{"email": e, "status": 1} for e in self.boxes]
+
+
+def wire(monkeypatch, src, new):
+    monkeypatch.setattr(im, "Client", lambda env: {"INSTANTLY_API_KEY": src, "INSTANTLY_NEW_API_KEY": new}[env])
+    monkeypatch.setattr(im, "scope", lambda c: {"campaigns": [{"id": i} for i in src.status]})
+
+
+def test_pause_records_what_was_active_then_pauses(monkeypatch, tmp_path):
+    src, new = Live("old", {"a": 1, "b": 3, "c": 0, "d": -1}), Live("new", {})
+    wire(monkeypatch, src, new)
+    assert im.cmd_pause(ns(tmp_path)) == 0 and src.log == [] and not (tmp_path / "data").exists()
+    assert im.cmd_pause(ns(tmp_path, apply=True)) == 0
+    assert src.status == {"a": 2, "b": 3, "c": 0, "d": 2} and new.log == []
+    assert im.cmd_pause(ns(tmp_path, apply=True)) == 0  # a second run must not overwrite the record with "none active"
+    assert json.loads((tmp_path / "data/paused.json").read_text())["active"] == ["a", "d"]
+
+
+@pytest.mark.parametrize("case", ["same account", "small plan", "old export"])
+def test_pause_stops_before_touching_anything(monkeypatch, tmp_path, case):
+    src, new = Live("old", {"a": 1}), Live("old" if case == "same account" else "new", {})
+    new.room = 5 if case == "small plan" else 25000
+    if case == "old export":
+        (tmp_path / "data").mkdir()
+        (tmp_path / "data/meta.json").write_text("{}")
+    wire(monkeypatch, src, new)
+    with pytest.raises(SystemExit):
+        im.cmd_pause(ns(tmp_path, apply=True))
+    assert src.log == []
+
+
+def test_pause_reports_a_campaign_that_keeps_running(monkeypatch, tmp_path):
+    src = Live("old", {"a": 1})
+    src.stuck = True
+    wire(monkeypatch, src, Live("new", {}))
+    assert im.cmd_pause(ns(tmp_path, apply=True)) == 1
+
+
+@pytest.fixture
+def moved(midbox):
+    """midbox after pause, verify and a clean restore."""
+    _, drafts, _, _, _, active = im.plan_restore(ns(midbox, no_followups=False))
+    assert active and drafts
+    camps = {**{i: f"new-{i}" for i in [x["id"] for x in im.read(midbox / "data/campaigns.jsonl")]}, **{x["id"]: f"fu{n}" for n, x in enumerate(drafts)}}
+    (midbox / "restore_state.json").write_text(json.dumps({"target": "new", "campaigns": camps, "leads_checked": True}))
+    (midbox / "verify_report.json").write_text(json.dumps({"problems": []}))
+    at = lambda days: (midbox / "data/paused.json").write_text(json.dumps(  # noqa: E731
+        {"at": (im.datetime.now(im.timezone.utc) - im.timedelta(days=days)).isoformat(), "source": "old", "active": sorted(active)}))
+    at(0)
+    boxes = [x["email"] for x in im.read(midbox / "data/accounts.jsonl")]
+    return midbox, at, boxes, {i: 2 for i in active}, {v: 0 for v in camps.values()}
+
+
+def test_go_live_starts_campaigns_now_and_followups_after_three_days(monkeypatch, moved):
+    box, at, boxes, old, drafts = moved
+    src, new = Live("old", old), Live("new", drafts, boxes, boxes)
+    wire(monkeypatch, src, new)
+    assert im.cmd_go_live(ns(box, without=None)) == 0 and new.log == []
+    assert im.cmd_go_live(ns(box, apply=True, without=None)) == 0
+    assert not any(v for k, v in new.status.items() if k.startswith("fu"))
+    first = len(new.log)
+    at(3.1)
+    assert im.cmd_go_live(ns(box, apply=True, without=None)) == 0
+    assert all(v == 1 for k, v in new.status.items() if k.startswith("fu"))
+    assert len(new.log) - first == sum(k.startswith("fu") for k in drafts) and src.log == []  # nothing switched on twice
+
+
+@pytest.mark.parametrize("case", ["old still on", "inbox missing", "leads unproven", "wrong old key", "wrong new key"])
+def test_go_live_refuses(monkeypatch, moved, case):
+    box, at, boxes, old, drafts = moved
+    at(9)
+    src = Live("other" if case == "wrong old key" else "old", {k: 1 for k in old} if case == "old still on" else old)
+    new = Live("other" if case == "wrong new key" else "new", drafts, boxes[1:] if case == "inbox missing" else boxes, boxes)
+    if case == "leads unproven":
+        st = json.loads((box / "restore_state.json").read_text())
+        (box / "restore_state.json").write_text(json.dumps({**st, "leads_checked": False}))
+    wire(monkeypatch, src, new)
+    with pytest.raises(SystemExit):
+        im.cmd_go_live(ns(box, apply=True, without=None))
+    assert new.log == []
+
+
+def test_release_deletes_only_the_moved_inboxes(monkeypatch, moved):
+    box, _, boxes, old, drafts = moved
+    src, new = Live("old", old, [*boxes, "siva@y.co"]), Live("new", drafts, boxes)
+    wire(monkeypatch, src, new)
+    assert im.cmd_release(ns(box)) == 0 and src.log == []
+    assert im.cmd_release(ns(box, apply=True)) == 0
+    assert src.boxes == ["siva@y.co"] and new.log == []
+    (box / "verify_report.json").write_text(json.dumps({"problems": ["leads c1: 1 missing"]}))
+    with pytest.raises(SystemExit, match="verify"):
+        im.cmd_release(ns(box, apply=True))
+
+
+def test_restore_stops_on_a_small_plan(monkeypatch, box):
+    f = Fake()
+    f.room = 2
+    with pytest.raises(SystemExit, match="upgrade"):
+        run(monkeypatch, box, f)
+    assert f.posts == []

@@ -1,7 +1,8 @@
 """
 description: Free Instantly lead slots by deleting leads that FINISHED their sequence, only in campaigns tagged Deb*/Debanjan (never any other campaign), after a full CSV backup. Default is a dry run (no deletes).
 inputs: env INSTANTLY_API_KEY; flags --apply (perform deletes), --max N (hard cap on leads deleted per run, required with --apply),
-        --exclude REGEX (campaign names to skip; default skips the 2 Nov and 10 Nov 2026 campaigns being measured),
+        --exclude REGEX (campaign names to skip; default skips the 2 Nov and 10 Nov 2026 campaigns being measured; "" skips none),
+        --bounced (also delete bounced leads that never replied),
         --tags (comma list of tag-label prefixes; default "Deb")
 outputs: .tmp/instantly_prune/backup_<ts>.csv (every candidate lead, all fields, written BEFORE any delete),
          .tmp/instantly_prune/ledger.jsonl (one row per run), stdout per-campaign counts
@@ -11,10 +12,10 @@ usage:
 Directive: directives/lead_sourcing/instantly_prune_finished.md
 
 Safety rules (operator 2026-11-10: "just from campaigns under Deb or Debanjan, nothing else, never touch other campaigns"):
-- A campaign is in scope only if a Deb*/Debanjan custom tag is assigned to the campaign itself (tag mapping, resource_type 2).
-- A lead is deleted only if: it belongs to an in-scope campaign (re-checked on the lead record), status == 3 (completed),
-  email_reply_count == 0, and no interest status set. Repliers, interested, unsubscribed, bounced and active leads stay.
-- Deletes use DELETE /leads with campaign_id + explicit ids + status 3, so the API itself cannot widen the scope.
+- A campaign is in scope only if a Deb*/Debanjan custom tag is on the campaign itself, or its name starts with DM_.
+- A lead is deleted only if: it belongs to an in-scope campaign (re-checked on the lead record), status == 3 (completed; with --bounced also -1),
+  email_reply_count == 0, and no interest status set. Repliers, interested, unsubscribed, active and (without --bounced) bounced leads stay.
+- Deletes use DELETE /leads with campaign_id + explicit ids + their status, so the API itself cannot widen the scope.
 """
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ import os
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import requests
@@ -78,18 +80,21 @@ def scoped_campaigns(prefixes: list[str], exclude: str) -> dict[str, dict]:
     tags = {t["id"]: t["label"] for t in paged("/custom-tags")}
     mine = {i: l for i, l in tags.items() if any(l.startswith(p) for p in prefixes)}
     camp_tags: dict[str, set[str]] = {}
-    for m in paged("/custom-tag-mappings"):
-        if m.get("tag_id") in mine and m.get("resource_type") == 2:
-            camp_tags.setdefault(m["resource_id"], set()).add(mine[m["tag_id"]])
+    for tag_id, label in mine.items():  # not /custom-tag-mappings: that list drops links at page breaks (2026-12-29)
+        for c in paged("/campaigns", {"tag_ids": tag_id}):
+            camp_tags.setdefault(c["id"], set()).add(label)
     names = {c["id"]: c["name"] for c in paged("/campaigns")}
+    for cid, name in names.items():
+        if name.startswith("DM_"):
+            camp_tags.setdefault(cid, {"by name"})
     return {cid: {"name": names.get(cid, "?"), "tags": sorted(t), "excluded": bool(re.search(exclude, names.get(cid, "")))}
             for cid, t in camp_tags.items() if cid in names}
 
 
-def finished_leads(cid: str) -> list[dict]:
+def finished_leads(cid: str, status: int = 3) -> list[dict]:
     out, after = [], None
     while True:
-        body = {"campaign": cid, "filter": "FILTER_VAL_COMPLETED", "limit": 100}
+        body = {"campaign": cid, "filter": {3: "FILTER_VAL_COMPLETED", -1: "FILTER_VAL_BOUNCED"}[status], "limit": 100}
         if after:
             body["starting_after"] = after
         j = req("POST", "/leads/list", json=body)
@@ -99,11 +104,11 @@ def finished_leads(cid: str) -> list[dict]:
             return out
 
 
-def deletable(lead: dict, cid: str) -> bool:
+def deletable(lead: dict, cid: str, status: int = 3) -> bool:
     # status 3 alone is not "finished the sequence": stop_for_company marks colleagues of a replier Completed
     # ("domain_complete") without sending them anything (2026-11-10: 7 such leads were deleted before this check).
     summary = str(lead.get("status_summary") or "")
-    return (lead.get("campaign") == cid and lead.get("status") == 3 and not lead.get("email_reply_count")
+    return (lead.get("campaign") == cid and lead.get("status") == status and not lead.get("email_reply_count")
             and lead.get("lt_interest_status") in (None, "") and bool(lead.get("timestamp_last_contact"))
             and "domain_complete" not in summary)
 
@@ -114,6 +119,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max", type=int, default=0, help="hard cap on deletes this run (required with --apply)")
     ap.add_argument("--exclude", default=DEFAULT_EXCLUDE)
     ap.add_argument("--tags", default="Deb")
+    ap.add_argument("--bounced", action="store_true", help="also delete bounced leads that never replied")
     a = ap.parse_args(argv)
     if a.apply and a.max <= 0:
         ap.error("--apply needs --max N")
@@ -121,16 +127,21 @@ def main(argv: list[str] | None = None) -> int:
     camps = scoped_campaigns([p.strip() for p in a.tags.split(",") if p.strip()], a.exclude)
     ts = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     plan, backup = [], []
+    todo = [(cid, st) for cid, c in camps.items() if not (a.exclude and c["excluded"]) for st in ((3, -1) if a.bounced else (3,))]
+    with ThreadPoolExecutor(6) as pool:
+        found = dict(zip(todo, pool.map(lambda t: finished_leads(*t), todo)))
     for cid, c in sorted(camps.items(), key=lambda kv: kv[1]["name"]):
-        if c["excluded"]:
+        if a.exclude and c["excluded"]:
             print(f"skip (excluded) {c['name']}")
             continue
-        leads = finished_leads(cid)
-        ok = [l for l in leads if deletable(l, cid)]
-        print(f"{len(ok):5d} deletable / {len(leads):5d} finished | {c['name']} [{','.join(c['tags'])}]")
-        if ok:
-            plan.append((cid, c["name"], [l["id"] for l in ok]))
-            backup += [dict(l, campaign_name=c["name"]) for l in ok]
+        for status in (3, -1) if a.bounced else (3,):
+            leads = found[cid, status]
+            ok = [l for l in leads if deletable(l, cid, status)]
+            if leads:
+                print(f"{len(ok):5d} deletable / {len(leads):5d} {'finished' if status == 3 else 'bounced'} | {c['name']} [{','.join(c['tags'])}]")
+            if ok:
+                plan.append((cid, c["name"], status, [l["id"] for l in ok]))
+                backup += [dict(l, campaign_name=c["name"]) for l in ok]
     total = sum(len(ids) for *_, ids in plan)
     bpath = OUT / f"backup_{ts}.csv"
     if backup:
@@ -144,12 +155,12 @@ def main(argv: list[str] | None = None) -> int:
     deleted = 0
     if a.apply:
         budget = a.max
-        for cid, name, ids in plan:
+        for cid, name, status, ids in plan:
             for i in range(0, len(ids), 50):  # the bulk DELETE removes at most 50 leads per call (2026-11-10)
                 chunk = ids[i:i + 50][:budget]
                 if not chunk:
                     break
-                n = int(req("DELETE", "/leads", json={"campaign_id": cid, "ids": chunk, "status": 3}).get("count") or 0)
+                n = int(req("DELETE", "/leads", json={"campaign_id": cid, "ids": chunk, "status": status}).get("count") or 0)
                 deleted += n
                 budget -= len(chunk)
                 if n != len(chunk):
