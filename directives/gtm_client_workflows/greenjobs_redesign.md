@@ -765,8 +765,8 @@ script cannot break them by accident.
 - 2026-11-20 (Gaia feed sync): `gaia_feed_sync.py` (wp-json → canonical feed.json + feed.xml, dictionary/title/Jev mapping with review queue, copied-advert dedupe + Jev noul, idempotent outputs, gates), `gaia_feed_mapping.json`, `gaia_feed_eval.py` + hand-labelled E1 (83 jobs) / E2 (1,183 pairs) fixtures, 25 offline tests in `build/run_tests.sh`.
 - 2026-12-28 (B12 edge cache): `platform_worker/src/edge_cache.js` puts the board's job version in the cache key, so
   a job write or expiry shows within ~15 s at every edge (+ browser max-age=60) instead of 5 min. Any new job writer
-  must bump `jobs.version` and `updated_at`. Promotion-only, logo and company-name changes: <= 615 s (shared
-  job rows up to 315 s old + page up to 300 s); a late D1 answer makes the ~15 s at most 25 s; the static pages'
+  must bump `jobs.version` and `updated_at`. Promotion-only, logo and company-name changes: <= 630 s (shared
+  job rows up to 330 s old + page up to 300 s); a late D1 answer makes the ~15 s at most 25 s; the static pages'
   sessionStorage job set: still <= 5 min. Tests: `platform/edge_cache_b12.test.mjs`.
 - 2026-11-20 (boards -> Worker wiring): alert + newsletter forms are live (`src/js/api.js`): `GET /api/config`
   gives ALERTS_ENABLED / NEWSLETTER_ENABLED; off, unknown or no API = "coming soon", nothing posted; on = JSON POST

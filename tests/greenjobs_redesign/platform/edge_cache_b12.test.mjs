@@ -404,9 +404,9 @@ test('PERF B: a second, different address of the board reads no job rows; a job 
   assert.equal(heavy(e.w), 2, 'the job page needs the full row');
   await e.get(`${HOST.ie}/ie/jobs/?q=alpha`, 'b');
   assert.equal(heavy(e.w), 3, 'another data centre has its own');
-  e.w.advance(316 * 1000);
+  e.w.advance(331 * 1000);
   await e.get(`${HOST.ie}/ie/jobs/?q=beta`);
-  assert.equal(heavy(e.w), 4, 'the rows live 315 s');
+  assert.equal(heavy(e.w), 4, 'the rows live 330 s');
 });
 
 test('PERF B: a job write makes the page and the shared rows unused; the other board keeps its own', async () => {
@@ -551,17 +551,38 @@ test('PERF D: a page made from 250 s old rows leaves rows that another address f
   assert.equal(s.age(), 0);
 });
 
-test('PERF D: rows of 315 s are never used, even when the cache still hands them out', async () => {
+test('PERF D: the rows outlive a page made from 14.999 s old rows, even when that page is stored 14 s later', async () => {
+  const s = await sharedRows();
+  s.e.w.advance(14999);
+  const put = s.e.dcs.a.put.bind(s.e.dcs.a);
+  s.e.dcs.a.put = (req, res) => { if (req.url.includes('?n=1')) s.e.w.advance(14000); return put(req, res); };
+  assert.ok((await s.visit()).shown);
+  await s.settle();
+  s.e.dcs.a.put = put;
+  assert.equal(s.asked, 0, 'fresh rows: not read again');
+  assert.equal(s.age(), 28.999, 'the page was stored 14 s after its request');
+  const page = [...s.e.dcs.a.map].find(([k]) => k.includes('?n=1'))[1];
+  s.e.w.advance(page.until - s.e.w.clock.now.getTime() - 1); // the last moment the page is in the cache
+  s.mode = 'hold';
+  const b = await s.visit();
+  assert.ok(b.shown && b.ms < 500, `no wait for D1: ${b.ms} ms`);
+  assert.equal(s.asked, 1, 'only the read after the answer');
+  s.release();
+  await s.settle();
+  assert.equal(s.age(), 0);
+});
+
+test('PERF D: rows of 330 s are never used, even when the cache still hands them out', async () => {
   const s = await sharedRows();
   s.entry().until = Infinity;
-  s.e.w.advance(314 * 1000);
+  s.e.w.advance(329 * 1000);
   s.mode = 'fail';
-  assert.ok((await s.visit()).shown, '314 s: still served');
+  assert.ok((await s.visit()).shown, '329 s: still served');
   await s.settle();
   s.mode = 'ok';
   s.e.w.db.sqlite.prepare('UPDATE jobs SET title = ?1').run('Pangolin Ecologist'); // not a job write: same version
   s.e.w.advance(1000);
-  assert.ok(!(await s.visit()).shown, '315 s: D1 asked before the answer');
+  assert.ok(!(await s.visit()).shown, '330 s: D1 asked before the answer');
   await s.settle();
   assert.equal(s.age(), 0);
 });
@@ -605,7 +626,10 @@ test('PERF D: a D1 or a cache write that never answers does not block later read
   await pass(3000);
   assert.ok((await s.visit()).shown);
   assert.equal(s.asked, 2, 'the two tries of within.js; the second visit started none');
-  await pass(12000);
+  await pass(11500);
+  assert.ok((await s.visit()).shown);
+  assert.equal(s.asked, 2, '14.5 s: the second try may still answer, so no other read is started');
+  await pass(500);
   await s.settle();
   s.mode = 'ok';
   const put = s.e.dcs.a.put.bind(s.e.dcs.a);
