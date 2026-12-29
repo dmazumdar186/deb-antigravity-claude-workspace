@@ -1,0 +1,35 @@
+Live checks for tracker rows A3, A4, A6 and F18
+Where: production, both boards, release b1d344a53983b73518fc7475d95f76b173051ecd
+When: 29 Dec 2026, 04:44 to 05:48 UTC. Internal test account and test inbox only.
+
+A3 Description spacing (read only)
+  332 of 332 job pages answered 200 (IE 163, UK 169); 4,949 neighbouring text blocks measured.
+  Pages with a gap under 4 px: IE 1 of 163, UK 3 of 169, the same at 1280 px and 390 px.
+  Before the fix (25 Dec): IE 21 of 163, UK 36 of 169.
+  The 5 pairs left are all a list inside a list, where no gap is normal.
+  Screenshots of both boards at desktop and phone width reviewed separately: spacing PASS on 4 of 4.
+  Render test description_spacing_footer_labels.test.mjs on b1d344a53 in Chromium: 53 pass, 0 fail, 0 skipped.
+  Not covered: odd content inside some job records (cause 3 of the 25 Dec note) waits for the operator.
+
+A4 CV on every application email (test jobs, all closed afterwards)
+  Page form, guest       IE 201, mail 1a2c01d956545807; UK 201, mail 1a2c01d973dfbb46
+  One click, signed in   IE mail 1a2c01f274ce70c4; UK 303, mail 1a2c0530626b7108
+  Saved CV form          IE mail 1a2c01f555dbd92e; UK 201, mail 1a2c056edeb239c0
+  A second UK one click with a CV uploaded on the UK board: 303, mail 1a2c056c039c4064
+  All 7 employer mails carry the file cv.pdf.
+  Direct to client: each test job sent its mail straight to the job's own contact address, here the test inbox.
+  UK sign-in for these runs used a link mailed by the IE board (accounts are shared). A sign-in mail sent
+  by the UK board itself is not proven here: row H33.
+  Found: the form offers a saved CV only if it was uploaded on the same board; one click sends the current
+  CV from either board. The first UK form run (05:43) offered no saved CV for that reason. Not changed.
+  The 4 UK test jobs answer 410 and the UK board still lists 169 jobs with no test job among them.
+
+A6 Footer wording (read only)
+  Both boards show her two labels, "The GreenJobs Network of Websites:" and "B Corp Certification:",
+  each followed by the sentence she sent (mail 1a241dba88b7d84e, approval 1a241de8575f0d24).
+  Screenshots at desktop and phone width: footer PASS on 4 of 4.
+
+F18 Apply button label (read only)
+  Label overflow is 0 px on 332 of 332 job pages at 1280 px and 390 px.
+  Longest label: "Apply on jbaconsulting.current-vacancies.com" on a UK page.
+  Screenshots at desktop and phone width: buttons PASS on 4 of 4.
