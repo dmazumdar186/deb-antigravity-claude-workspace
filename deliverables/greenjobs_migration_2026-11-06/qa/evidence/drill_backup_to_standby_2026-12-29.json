@@ -1,0 +1,51 @@
+{
+  "drill": "data_store fallback: last night's database backup published to the second host",
+  "date": "2026-12-29",
+  "backup": {
+    "key": "d1/2026-12-29.sql.gz",
+    "parts": 3,
+    "bytes": 288510807,
+    "sha256": "713adc9cd72bbbcc7ec2497c790aa54a07e13fb4daaeab47f3e7d8369e6c24dc",
+    "fetched_utc": "17:00:50"
+  },
+  "restore": {
+    "finished_utc": "17:01:58",
+    "statements": 5099545
+  },
+  "published": {
+    "date": "2026-12-29",
+    "jobs_live_at": "2026-12-29T17:01:58Z",
+    "jobs": {
+      "ie": 161,
+      "uk": 167
+    },
+    "project": "greenjobs-mirror",
+    "url": "https://greenjobs-mirror.vercel.app",
+    "deployment_id": "dpl_GjFieFJuhhjp9h3thCax9fu31qB7",
+    "state": "READY",
+    "files": 632,
+    "banner_pages": 404,
+    "probe": {
+      "ie": {
+        "status": 200,
+        "banner": true
+      },
+      "uk": {
+        "status": 200,
+        "banner": true
+      }
+    },
+    "pass": true
+  },
+  "published_utc": "17:05:52",
+  "live_board_counts_17_08_utc": {
+    "ie": 161,
+    "uk": 167
+  },
+  "copy_equal_to_live_counts": true,
+  "not_proven": [
+    "visitors sent to the copy by a DNS change",
+    "an application mail sent through the copy"
+  ],
+  "restored_database_deleted_after_run": true
+}

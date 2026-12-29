@@ -192,7 +192,9 @@
   "employer_console": {
    "paths": [
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/console.js",
-    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/employer.js"
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/employer.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/jobfile.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/job_file.js"
    ],
    "cases": [
     "J1-POST-001",

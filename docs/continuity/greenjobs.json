@@ -62,9 +62,9 @@
     {
      "how": "The same read-only boards served by a second host (Vercel project greenjobs-mirror, ops/mirror_deploy.py --sqlite --live)",
      "failure_domain": "second-host",
-     "status": "not_drilled",
-     "last_drill": null,
-     "evidence": "tests/greenjobs_redesign/ops/test_continuity_layers.py (offline); not deployed from an export yet"
+     "status": "ready",
+     "last_drill": "2026-12-29",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/drill_backup_to_standby_2026-12-29.json (backup of 29 Dec restored and published: IE 161, UK 167, equal to the live counts)"
     }
    ]
   },
