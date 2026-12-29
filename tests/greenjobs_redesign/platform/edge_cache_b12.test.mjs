@@ -404,9 +404,9 @@ test('PERF B: a second, different address of the board reads no job rows; a job 
   assert.equal(heavy(e.w), 2, 'the job page needs the full row');
   await e.get(`${HOST.ie}/ie/jobs/?q=alpha`, 'b');
   assert.equal(heavy(e.w), 3, 'another data centre has its own');
-  e.w.advance(301 * 1000);
+  e.w.advance(316 * 1000);
   await e.get(`${HOST.ie}/ie/jobs/?q=beta`);
-  assert.equal(heavy(e.w), 4, 'the rows live 300 s');
+  assert.equal(heavy(e.w), 4, 'the rows live 315 s');
 });
 
 test('PERF B: a job write makes the page and the shared rows unused; the other board keeps its own', async () => {
@@ -551,17 +551,17 @@ test('PERF D: a page made from 250 s old rows leaves rows that another address f
   assert.equal(s.age(), 0);
 });
 
-test('PERF D: rows of 300 s are never used, even when the cache still hands them out', async () => {
+test('PERF D: rows of 315 s are never used, even when the cache still hands them out', async () => {
   const s = await sharedRows();
   s.entry().until = Infinity;
-  s.e.w.advance(299 * 1000);
+  s.e.w.advance(314 * 1000);
   s.mode = 'fail';
-  assert.ok((await s.visit()).shown, '299 s: still served');
+  assert.ok((await s.visit()).shown, '314 s: still served');
   await s.settle();
   s.mode = 'ok';
   s.e.w.db.sqlite.prepare('UPDATE jobs SET title = ?1').run('Pangolin Ecologist'); // not a job write: same version
   s.e.w.advance(1000);
-  assert.ok(!(await s.visit()).shown, '300 s: D1 asked before the answer');
+  assert.ok(!(await s.visit()).shown, '315 s: D1 asked before the answer');
   await s.settle();
   assert.equal(s.age(), 0);
 });

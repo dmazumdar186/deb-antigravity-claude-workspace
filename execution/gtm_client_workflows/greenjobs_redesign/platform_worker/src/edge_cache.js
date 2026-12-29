@@ -11,12 +11,12 @@
 // next to nothing there); at worst VERSION_SECONDS + D1_LATE_MS = 25 s, when D1 answers late. Plus the visitor's own
 // browser copy (max-age=60). While D1 does not answer at all, the last known version stays in use.
 // Not covered (jobs row untouched): a promotion bought without a job edit, a logo, a company name. These take up to
-// 600 s: a page may be rendered from shared rows up to 300 s old (jobRows below) and then lives up to 300 s itself.
+// 615 s: a page may be rendered from shared rows up to 315 s old (jobRows below) and then lives up to 300 s itself.
 //
 // Shared rows: every list, search, stats, home and board JSON address of a board is made from the same live job
 // rows, so those rows are cached once per board, version and data centre, and a new address costs no job query. A
 // page made from rows older than ROWS_FRESH_SECONDS has them read again after the answer, so the rows live on for at
-// least ROWS_SECONDS - ROWS_FRESH_SECONDS = 285 s after any page made from them (when that read succeeds).
+// least ROWS_SECONDS - ROWS_FRESH_SECONDS = 300 s after any page made from them (when that read succeeds).
 
 import { boardOrigin } from './formpage.js';
 import { nowIso } from './util.js';
@@ -24,7 +24,7 @@ import { TimeLimit, within } from './within.js';
 
 export const VERSION_SECONDS = 15;
 const KEEP_SECONDS = 600; // how long the last known version is kept for a D1 outage (longer than any entry lives)
-const ROWS_SECONDS = 300; // how long the shared live job rows are used, counted from when their read was started
+const ROWS_SECONDS = 315; // how long shared job rows are used, from the start of their read: a page's 300 s + ROWS_FRESH_SECONDS
 const ROWS_FRESH_SECONDS = 15; // older rows are still served at once, and read again after the answer
 const ROWS_REFRESH_MS = 20000; // limit for that read: over the two tries of within.js (15 s), under waitUntil's 30 s
 const D1_WAIT_MS = 1000; // no version known yet
