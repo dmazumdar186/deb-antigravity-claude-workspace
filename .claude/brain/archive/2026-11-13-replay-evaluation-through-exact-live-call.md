@@ -3,7 +3,7 @@ id: 2026-11-13-replay-evaluation-through-exact-live-call
 triggers: eval, benchmark, replay, metrics, recall, precision, evaluator
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-13
 confirmed: 2026-11-13
 source: f12b5c2

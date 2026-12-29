@@ -3,7 +3,7 @@ id: 2026-11-15-show-client-portrait-photo-full-natural
 triggers: photo, image, crop, object-fit, cover, aspect ratio, full size, portrait, clipped, jeevana
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-15
 confirmed: 2026-11-15
 source: 9b2f8fffd669 jeevana revamp: every photo of her shown whole at natural ratio

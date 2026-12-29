@@ -3,7 +3,7 @@ id: 2026-11-14-never-leave-wrangler-inside-cloudflare-pages
 triggers: wrangler, pages dev, .dev.vars, deploy, cloudflare pages
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-14
 confirmed: 2026-11-14
 source: 7501c8180d1e jeevana reviews build: .dev.vars/.wrangler kept out of Pages output dir

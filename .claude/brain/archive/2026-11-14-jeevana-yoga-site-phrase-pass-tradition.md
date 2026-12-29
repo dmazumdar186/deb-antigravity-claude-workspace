@@ -3,7 +3,7 @@ id: 2026-11-14-jeevana-yoga-site-phrase-pass-tradition
 triggers: yoga, sanskrit, sutra, veda, iast, jeevana, yoga copy, tradition lens
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-14
 confirmed: 2026-11-14
 source: 5f654d49efb2 jeevana final copy round: tradition fixes (YS 1.2, IAST names)

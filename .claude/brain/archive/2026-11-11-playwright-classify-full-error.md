@@ -3,7 +3,7 @@ id: 2026-11-11-playwright-classify-full-error
 triggers: playwright, click timeout, linkedin connect, browser automation, retry, scraper
 scope: code
 strength: 2
-status: active
+status: archived
 created: 2026-11-11
 confirmed: 2026-11-11
 source: fe4a55d
