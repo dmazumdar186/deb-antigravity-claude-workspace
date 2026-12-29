@@ -2159,6 +2159,18 @@ def ci_company_009(rec):
     payload_node_tests(rec, (COMPANY_EDGE, REG_DUP), T2_COMPANY)
 
 
+# Release 4 (29 Dec 2026): staff name filters and accented letters (H40).
+COMPANIES = "companies.test.mjs"
+T4_ACCENTS = (
+    "H40: a name filter finds accented names whatever the case of the query or of the stored name",
+    "H40: an ASCII query keeps plain lower(); every listed accent at once stays inside the D1 depth limit",
+)
+
+
+def ci_company_010(rec):
+    payload_node_tests(rec, (COMPANIES,), T4_ACCENTS)
+
+
 def ci_accounts_011(rec):
     """GRE-1 region split: the release's Worker tests, then its Python classifier: a job for the whole country and a
     remote job get two different regions, and both names agree with the Worker's taxonomy."""
@@ -2290,6 +2302,7 @@ CI = {
     "J6-EMAIL-004": ci_email_004,
     "J2-APPS-003": ci_apps_003,
     "J1-COMPANY-009": ci_company_009,
+    "J1-COMPANY-010": ci_company_010,
     "J1-ACCOUNTS-011": ci_accounts_011,
     "J3-SEARCH-007": ci_search_007,
     "J1-POST-007": ci_post_007,

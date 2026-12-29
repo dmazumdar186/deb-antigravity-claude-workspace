@@ -1104,6 +1104,12 @@
    "tests": [],
    "note": "Written for release 2 of 28 Dec. Its test files (h5_edge_cases.test.mjs and registration_duplicates_b13.test.mjs) are only on that release branch, so it cannot run on a main checkout."
   },
+  "J1-COMPANY-010": {
+   "state": "NEVER_RUN",
+   "run": "",
+   "tests": [],
+   "note": "Written for release 4 on 29 Dec (H40). The named tests of companies.test.mjs are only on that release branch, so the case fails on a main checkout."
+  },
   "J2-APPS-003": {
    "state": "STAGING_RUN",
    "run": "staging run 52421777818, 29 Dec",

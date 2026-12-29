@@ -90,6 +90,11 @@ jobs:
           mapfile -t files < "$RUNNER_TEMP/py.txt"
           python execution/infrastructure/workspace_sast.py --files "${files[@]}"
 
+      - name: Python 3.11 syntax check (most GreenJobs jobs run 3.11, the tests run 3.13)
+        run: |
+          python -c 'import sys; assert sys.version_info[:2] == (3, 11), sys.version'
+          python -m compileall -q -f execution/gtm_client_workflows/greenjobs_redesign
+
       - name: Syntax check changed JavaScript
         if: steps.changed.outputs.count != '0'
         run: |
