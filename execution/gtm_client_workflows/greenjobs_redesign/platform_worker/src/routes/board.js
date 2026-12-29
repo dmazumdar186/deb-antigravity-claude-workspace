@@ -48,11 +48,16 @@ export function canonicalOrigin(env, site, url) {
 
 const parseList = (s) => { try { const v = JSON.parse(s || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } };
 
-const SELECT = `SELECT j.id, j.site, j.title, j.location, j.sal_min, j.sal_max, j.currency, j.period, j.sal_text, j.summary, j.description,
+// Two forms of the same row. LIST leaves out the description (about half of the bytes) unless `text` has to be made
+// from it: no stored search_text, or one that may not be shown because the contacts are hidden. FULL is for the pages
+// that print description_html: a job page and the landing pages' JSON-LD.
+const LIST = { description: 'CASE WHEN f.search_text IS NULL OR COALESCE(pr.hide_contact, 0) = 1 THEN j.description END', text: 'substr(f.search_text, 1, 1500)' };
+const FULL = { description: 'j.description', text: 'f.search_text' };
+const select = (form) => `SELECT j.id, j.site, j.title, j.location, j.sal_min, j.sal_max, j.currency, j.period, j.sal_text, j.summary, ${form.description} AS description,
   j.apply_mode, j.apply_url, j.status, j.posted_at, j.closing_at, j.created_at, j.updated_at, e.name AS employer, e.name_norm AS employer_norm, e.logo_key,
   COALESCE(fl.featured, 0) AS featured, COALESCE(pr.hide_contact, 0) AS hide_contact,
   f.sectors_json AS f_sectors, f.regions_json AS f_regions, f.job_type AS f_type, f.workplace AS f_workplace, f.contract_json AS f_contract,
-  f.loc_class AS f_loc, f.level AS f_level, f.is_agency AS f_agency, f.unverified_cur AS f_unverified, f.search_text AS f_text
+  f.loc_class AS f_loc, f.level AS f_level, f.is_agency AS f_agency, f.unverified_cur AS f_unverified, ${form.text} AS f_text
   FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_facets f ON f.job_id = j.id
   LEFT JOIN job_flags fl ON fl.job_id = j.id LEFT JOIN job_promotions pr ON pr.job_id = j.id`;
 
@@ -67,7 +72,7 @@ function derived(r, origin) {
   const get = () => {
     if (html === null) {
       const hit = MEMO.get(key);
-      if (hit) html = hit;
+      if (hit) html = hit; // a blank (a LIST row has no description) is never a hit, so it cannot blank a job page
       else {
         html = descriptionHtml(r.description, `${origin}/`, renderDescription);
         if (hide) html = redactContacts(html); // E06: the employer chose HideContactDetails
@@ -110,11 +115,14 @@ export function toJob(r, site, origin) {
   };
 }
 
-/** Every live, unexpired job of a site: featured first, then newest (normalise()'s sort: posted desc, then title desc). */
-export async function liveJobs(env, site, at, origin) {
-  const { results } = await env.DB.prepare(`${SELECT} WHERE j.site = ?1 AND ${liveWhere('j', '?2')} LIMIT ?3`)
-    .bind(site, at, MAX_LIVE).all();
-  const jobs = results.filter((r) => isLive(r, at)).map((r) => toJob(r, site, origin));
+/** Every live, unexpired job of a site: featured first, then newest (normalise()'s sort: posted desc, then title desc).
+ * description_html is only there with { full: true }. Without it the rows come from the edge when they are there. */
+export async function liveJobs(env, site, at, origin, { full = false } = {}) {
+  const fromD1 = async () => (await env.DB.prepare(`${select(full ? FULL : LIST)} WHERE j.site = ?1 AND ${liveWhere('j', '?2')} LIMIT ?3`)
+    .bind(site, at, MAX_LIVE).all()).results;
+  const shared = !full && env.jobRows && env.jobRows.site === site ? env.jobRows : null;
+  const rows = shared ? await shared.read(fromD1) : await fromD1();
+  const jobs = rows.filter((r) => isLive(r, at)).map((r) => toJob(r, site, origin));
   // featured first (GAP 7: the live search results list featured adverts first), then normalise()'s order
   jobs.sort((a, b) => (Number(b.featured) - Number(a.featured)) || (a.posted < b.posted ? 1 : a.posted > b.posted ? -1 : a.title < b.title ? 1 : a.title > b.title ? -1 : 0));
   return jobs;
@@ -245,7 +253,7 @@ export async function boardRoute(request, env, hostSite, now, ctx = null) {
   const today = todayUtc(now);
   const origin = canonicalOrigin(env, site, url);
   const indexable = env.ROBOTS_INDEX === '1';
-  const jobs = await liveJobs(env, site, nowIso(now), origin);
+  const jobs = await liveJobs(env, site, nowIso(now), origin, { full: kind === 'jobs' && Boolean(slug) });
 
   if (kind === 'jobs' && slug) {
     const id = idOfSlug(site, slug);

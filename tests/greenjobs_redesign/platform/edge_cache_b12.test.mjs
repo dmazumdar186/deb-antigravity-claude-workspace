@@ -3,7 +3,10 @@
 // honours s-maxage on the test clock. Real multi-data-centre behaviour is modelled as two separate caches.
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adminRequest, makeWorld, seedJob, validJobBody } from './helpers.mjs';
+import { adminRequest, makeWorld, seedJob, validJobBody, workerModule } from './helpers.mjs';
+
+const { canonicalOrigin, employersIndexHtml, liveJobs } = await workerModule('routes/board.js');
+const { LANDINGS } = await workerModule('site_assets.gen.js');
 
 const HOST = { ie: 'https://greenjobs.ie', uk: 'https://greenjobs.co.uk' };
 const EDGE_S = 15; // worst-case edge staleness the design promises
@@ -271,4 +274,322 @@ test('B12: a visitor cannot choose the version, and the version address is not p
   assert.equal((await e.write('POST', `/api/admin/jobs/${id}/close`, { version: 1 })).status, 200);
   assert.ok(!(await e.get(old)).text.includes('Zebrafish Ecologist'), 'asking for an old key renders the live state');
   assert.equal((await e.get(`${HOST.ie}/api/_jobs-version?site=ie`)).status, 404);
+});
+
+// ---- shared live job rows, lists without descriptions, a slow D1 (perf, 29 Dec 2026) -----------------------------
+
+const never = () => new Promise(() => {});
+const until = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
+const TAIL = 'Last line of the full advert.';
+const long = (word) => `${word} ${'Survey peatland habitats across Munster. '.repeat(60)} ${TAIL}`;
+const isRows = (k) => k.includes('/api/_jobs-rows');
+const isVersion = (k) => k.includes('/api/_jobs-version');
+
+function facet(w, id, { text, sectors = ['Wind energy'], regions = ['Dublin'], loc = 'ie' }) {
+  w.db.sqlite.prepare(`INSERT INTO job_facets (job_id, sectors_json, regions_json, loc_class, search_text, taxonomy_version, set_by, updated_at)
+    VALUES (?1, ?2, ?3, ?4, ?5, 1, 'import', 't')`).run(id, JSON.stringify(sectors), JSON.stringify(regions), loc, text);
+}
+/** Every kind of row: stored text (short, and at the 1500 cap with astral characters), hidden contacts, no facets, no summary, no closing date.
+ *  The Worker remembers sanitised descriptions per job id and updated_at for the whole process: each board gets its own
+ *  time of day, so one test (or the other side of a comparison) can never supply a description another one lost. */
+let boardN = 0;
+function mixedBoard(w) {
+  const dub = LANDINGS.ie.find((l) => l.region === 'Dublin' || l.kind !== 'sector');
+  const f = { regions: [dub.region] };
+  const secret = 'Call Jane on 087 123 4567 or jane.doe@acme.example.com.';
+  const add = (n, o) => seedJob(w, { id: `ie:strat:${n}`, employer: `Employer ${n % 3}`, posted_at: `2026-11-0${(n % 6) + 1}T09:00:00Z`, ...o });
+  const noSummary = (id) => w.db.sqlite.prepare("UPDATE jobs SET summary = '' WHERE id = ?1").run(id);
+  facet(w, add(9201, { title: 'Stored text', description: long('Alpha') }), { ...f, text: 'Alpha stored text' });
+  facet(w, add(9202, { title: 'Long text', description: long('Beta') }), { ...f, text: `${'\u{1F33F} leaf '.repeat(214)}en` });
+  const hidden = add(9203, { title: 'Hidden contacts', description: `${secret} ${long('Gamma')}`, summary: secret });
+  facet(w, hidden, { ...f, text: `${secret} stored` });
+  noSummary(add(9204, { title: 'No facets row', description: long('Delta') }));
+  const both = add(9205, { title: 'Hidden, no summary', description: `${secret} ${long('Epsilon')}` });
+  noSummary(both);
+  facet(w, both, { ...f, text: `${secret} stored` });
+  const bare = add(9206, { title: 'Stored text, no summary', description: long('Zeta'), closing_at: null });
+  noSummary(bare);
+  facet(w, bare, { ...f, text: 'Zeta stored text' });
+  facet(w, add(9207, { title: 'Facets without text', description: long('Eta') }), { ...f, text: null });
+  for (const id of [hidden, both]) {
+    w.db.sqlite.prepare(`INSERT INTO job_promotions (job_id, premium, feature_score, hide_contact, source, updated_at)
+      VALUES (?1, 0, NULL, 1, 'import', '2026-11-01T09:00:00Z')`).run(id);
+  }
+  w.db.sqlite.prepare('UPDATE jobs SET updated_at = ?1').run(`2026-11-01T09:00:${String(++boardN).padStart(2, '0')}Z`);
+  return { landing: dub.slug, secret, refs: [9201, 9202, 9203, 9204, 9205, 9206, 9207].map(String) };
+}
+/** The same database, whose list query reads the whole row, as before the change. */
+function fullReads(db, seen) {
+  return {
+    batch: (x) => db.batch(x),
+    prepare(sql) {
+      const whole = sql.replace(/CASE WHEN .*? END AS description/, 'j.description AS description')
+        .replace('substr(f.search_text, 1, 1500) AS f_text', 'f.search_text AS f_text');
+      if (whole !== sql) seen.push(whole);
+      return db.prepare(whole);
+    },
+  };
+}
+
+test('PERF A: lists without the descriptions print exactly what the full rows print', async () => {
+  const w = await makeWorld();
+  const { landing } = mixedBoard(w);
+  const old = await makeWorld();
+  mixedBoard(old);
+  const seen = [];
+  const full = { ...old.env, DB: fullReads(old.db, seen) };
+  const paths = ['/ie/jobs/', '/ie/jobs/?q=survey', '/ie/jobs/?q=leaf', '/ie/jobs/?q=stored', '/ie/employers/employer-0/', '/api/jobs?view=board&site=ie',
+    '/api/jobs?view=board&site=ie&text=0', '/api/stats?site=ie', '/api/home?site=ie', '/sitemap-jobs.xml', '/jobboard/xmlfeeds/jobfeed.asp?type=RSS'];
+  const ask = async (env, path) => {
+    const res = await w.handler.fetch(new Request(`${HOST.ie}${path}`), env, {});
+    return { status: res.status, text: await res.text() };
+  };
+  for (const path of paths) {
+    const before = seen.length;
+    const want = await ask(full, path);
+    assert.ok(seen.length > before, `${path}: the comparison really read full rows`);
+    const got = await ask(w.env, path);
+    assert.equal(got.status, 200, path);
+    assert.deepEqual(got, want, path);
+  }
+  const at = new Date('2026-11-07T10:00:00Z');
+  const ix = (env) => employersIndexHtml(env, 'ie', at, new URL(`${HOST.ie}/ie/employers/`));
+  assert.equal(await ix(w.env), await ix(full));
+  assert.match(await ix(w.env), /employer-0/);
+  // pages that print descriptions still have them
+  const land = await ask(w.env, `/ie/${landing}/`);
+  assert.equal(land.status, 200);
+  const ld = land.text.split(TAIL).length - 1;
+  assert.ok(ld >= 6, `landing JSON-LD carries the full adverts, got ${ld}`);
+});
+
+test('PERF A: a list query brings back a description only for the rows that need one', async () => {
+  const w = await makeWorld();
+  mixedBoard(w);
+  await w.handler.fetch(new Request(`${HOST.ie}/ie/jobs/`), w.env, {});
+  const sql = w.db.log.find((s) => /FROM jobs j LEFT JOIN employers/.test(s));
+  const rows = w.db.q(sql, 'ie', '2026-11-07T10:00:00Z', 5000);
+  assert.deepEqual(rows.filter((r) => r.description != null).map((r) => r.id).sort(), ['ie:strat:9203', 'ie:strat:9204', 'ie:strat:9205', 'ie:strat:9207']);
+  assert.equal([...rows.find((r) => r.id === 'ie:strat:9202').f_text].length, 1500);
+});
+
+test('PERF A: job pages keep the full description after a list was rendered, and hidden contacts stay hidden', async () => {
+  const e = await edge();
+  const { refs, secret } = mixedBoard(e.w);
+  await e.get(`${HOST.ie}/ie/jobs/`);
+  // even a list row whose description is asked for must not leave a blank behind for the job page
+  const origin = canonicalOrigin(e.w.env, 'ie', new URL(HOST.ie)); // as the job page's
+  for (const j of await liveJobs(e.w.env, 'ie', '2026-11-07T10:00:00Z', origin)) assert.equal(typeof j.description_html, 'string');
+  for (const ref of refs) {
+    const r = await e.get(`${HOST.ie}/ie/jobs/${ref}/`);
+    assert.equal(r.status, 200, ref);
+    assert.ok(r.text.split(TAIL).length > 2, `${ref}: body and JSON-LD carry the whole advert`);
+    if (['9203', '9205'].includes(ref)) for (const x of ['087 123 4567', 'jane.doe@acme.example.com']) assert.ok(!r.text.includes(x), `${ref} hides ${x}`);
+  }
+  assert.ok(secret.includes('087 123 4567'));
+});
+
+test('PERF B: a second, different address of the board reads no job rows; a job page still reads its own', async () => {
+  const e = await edge();
+  mixedBoard(e.w);
+  await e.get(`${HOST.ie}/ie/jobs/`);
+  assert.equal(heavy(e.w), 1);
+  const at = (re) => e.w.db.log.findIndex((s) => re.test(s));
+  assert.ok(at(/MAX\(updated_at\)/) < at(/FROM jobs j LEFT JOIN employers/), 'the version is read before the rows filed under it');
+  const others = ['/ie/jobs/?q=alpha', '/ie/jobs/?page=1', '/ie/employers/employer-1/', '/api/jobs?view=board&site=ie', '/api/stats?site=ie', '/api/home?site=ie', '/sitemap-jobs.xml'];
+  for (const p of others) assert.equal((await e.get(`${HOST.ie}${p}`)).status, 200, p);
+  assert.equal(heavy(e.w), 1, 'seven more addresses, no job list read');
+  assert.ok((await e.get(`${HOST.ie}/ie/jobs/?q=stored`)).text.includes('Stored text'));
+  await e.get(`${HOST.ie}/ie/jobs/9201/`);
+  assert.equal(heavy(e.w), 2, 'the job page needs the full row');
+  await e.get(`${HOST.ie}/ie/jobs/?q=alpha`, 'b');
+  assert.equal(heavy(e.w), 3, 'another data centre has its own');
+  e.w.advance(61 * 1000);
+  await e.get(`${HOST.ie}/ie/jobs/?q=beta`);
+  assert.equal(heavy(e.w), 4, 'the rows live 60 s');
+});
+
+test('PERF B: a job write makes the page and the shared rows unused; the other board keeps its own', async () => {
+  const e = await edge();
+  const id = seedJob(e.w, { id: 'ie:strat:9211', title: 'Zebrafish Ecologist' });
+  seedJob(e.w, { id: 'uk:strat:9212', site: 'uk', title: 'Peatland Officer' });
+  await e.get(`${HOST.ie}/ie/jobs/`);
+  await e.get(`${HOST.uk}/uk/jobs/`);
+  const old = [...e.dcs.a.map.keys()].filter((k) => isRows(k) && k.includes('site=ie'));
+  assert.equal(old.length, 1);
+  e.w.advance(1000);
+  assert.equal((await e.write('POST', `/api/admin/jobs/${id}/close`, { version: 1 })).status, 200);
+  e.w.db.log.length = 0;
+  e.dcs.a.hits.length = 0;
+  for (const p of ['/ie/jobs/', '/ie/jobs/?q=zebrafish', '/api/jobs?view=board&site=ie']) {
+    assert.ok(!(await e.get(`${HOST.ie}${p}`)).text.includes('Zebrafish Ecologist'), `${p}: closed job gone`);
+  }
+  assert.equal(heavy(e.w), 1, 'read once under the new version, then shared');
+  assert.ok(!e.dcs.a.hits.includes(old[0]), 'the old rows entry is never read again');
+  const uk = (await e.get(`${HOST.uk}/uk/jobs/?q=peatland`)).text;
+  assert.ok(uk.includes('Peatland Officer') && heavy(e.w) === 1, 'the UK rows are still shared');
+});
+
+test('PERF B: a job that closes while its rows are shared is not shown from them', async () => {
+  const e = await edge();
+  seedJob(e.w, { id: 'ie:strat:9221', title: 'Zebrafish Ecologist', closing_at: '2026-11-07T10:00:10Z' });
+  assert.ok((await e.get(`${HOST.ie}/ie/jobs/`)).text.includes('Zebrafish Ecologist'));
+  e.w.advance(12 * 1000); // the version is still trusted (< 15 s)
+  assert.ok(!(await e.get(`${HOST.ie}/ie/jobs/?sort=x`)).text.includes('Zebrafish Ecologist'));
+  assert.equal(heavy(e.w), 1, 'served from the shared rows');
+});
+
+test('PERF B: a broken, foreign or silent rows entry means D1 is asked', async () => {
+  const e = await edge();
+  console.error = () => {};
+  seedJob(e.w, { id: 'ie:strat:9231', title: 'Zebrafish Ecologist' });
+  await e.get(`${HOST.ie}/ie/jobs/`);
+  const key = [...e.dcs.a.map.keys()].find(isRows);
+  let n = 0;
+  const shows = async (why) => {
+    const before = heavy(e.w);
+    const r = await e.get(`${HOST.ie}/ie/jobs/?n=${++n}`);
+    assert.equal(r.status, 200, why);
+    assert.ok(r.text.includes('Zebrafish Ecologist'), why);
+    assert.equal(heavy(e.w), before + 1, `${why}: D1 asked`);
+  };
+  for (const body of ['not json', '', '{}', 'null', '[null]', '[{"site":"ie"}]', '[{"id":"uk:strat:1","site":"uk","status":"live"}]']) {
+    e.dcs.a.map.set(key, { ...e.dcs.a.map.get(key), body });
+    await shows(JSON.stringify(body));
+  }
+  const match = e.dcs.a.match.bind(e.dcs.a);
+  e.dcs.a.match = (req) => (isRows(req.url) ? never() : match(req));
+  const t = Date.now();
+  await shows('no answer');
+  assert.ok(Date.now() - t < 800, `a silent cache costs 300 ms, took ${Date.now() - t}`);
+  e.dcs.a.match = async (req) => { if (isRows(req.url)) throw new Error('cache down'); return match(req); };
+  await shows('cache error');
+});
+
+test('PERF B: no shared rows without a version, without ctx, with an Origin header, or without a Cache API', async () => {
+  const e = await edge({ ALLOWED_ORIGINS: 'https://greenjobs.ie' });
+  console.error = () => {};
+  seedJob(e.w, { id: 'ie:strat:9241', title: 'Zebrafish Ecologist' });
+  const url = `${HOST.ie}/api/jobs?view=board&site=ie`;
+  const reads = async (why, req, env, ctx) => {
+    const before = heavy(e.w);
+    e.dcs.a.hits.length = 0;
+    const jobs = [];
+    globalThis.caches = why === 'no Cache API' ? undefined : { default: e.dcs.a };
+    const res = await e.w.handler.fetch(req, env, ctx ? { waitUntil: (p) => jobs.push(p) } : {});
+    assert.equal(res.status, 200, why);
+    assert.ok((await res.text()).includes('Zebrafish Ecologist'), why);
+    await Promise.all(jobs);
+    assert.equal(heavy(e.w), before + 1, `${why}: D1 asked`);
+    assert.equal(e.dcs.a.hits.filter(isRows).length, 0, `${why}: rows not read`);
+  };
+  const db = e.w.env.DB;
+  const noVersion = { ...e.w.env, DB: { batch: (x) => db.batch(x), prepare(sql) { if (/MAX\(updated_at\)/.test(sql)) throw new Error('D1_ERROR'); return db.prepare(sql); } } };
+  await reads('no version', new Request(url), noVersion, true);
+  await reads('no ctx', new Request(`${url}&limit=9`), e.w.env, false);
+  assert.equal([...e.dcs.a.map.keys()].filter(isRows).length, 0, 'nothing filed so far');
+  e.dcs.a.map.clear();
+  await e.get(`${HOST.ie}/ie/jobs/`); // now the rows are there
+  assert.equal([...e.dcs.a.map.keys()].filter(isRows).length, 1);
+  await reads('Origin header', new Request(url, { headers: { Origin: 'https://greenjobs.ie' } }), e.w.env, true);
+  await reads('no Cache API', new Request(url), e.w.env, true);
+  await reads('no ctx, rows there', new Request(url), e.w.env, false);
+});
+
+test('PERF B: the shared rows and the version are not addresses a visitor can open', async () => {
+  const e = await edge();
+  seedJob(e.w, { id: 'ie:strat:9251', title: 'Zebrafish Ecologist' });
+  await e.get(`${HOST.ie}/ie/jobs/`);
+  const keys = [...e.dcs.a.map.keys()].filter((k) => isRows(k) || isVersion(k));
+  assert.equal(keys.length, 2, keys.join(' '));
+  for (const u of [...keys, `${HOST.ie}/api/_jobs-rows`, `${HOST.ie}/api/_jobs-version`]) {
+    const r = await e.get(u);
+    assert.equal(r.status, 404, u);
+    assert.ok(!r.text.includes('Zebrafish'), u);
+  }
+});
+
+/** A board in the cache under a known version, whose job was then closed elsewhere, with a D1 that holds back the
+ *  version query until release(). `visit` answers before the background work is done; `settle` waits for that work. */
+async function slowVersion({ known = true } = {}) {
+  const e = await edge();
+  console.error = () => {};
+  const id = seedJob(e.w, { id: 'ie:strat:9301', title: 'Zebrafish Ecologist' });
+  const list = `${HOST.ie}/ie/jobs/`;
+  if (known) await e.get(list);
+  e.w.advance(20 * 1000);
+  e.w.db.sqlite.prepare("UPDATE jobs SET status = 'closed', version = version + 1, updated_at = '2026-11-07T10:00:15Z' WHERE id = ?1").run(id);
+  const db = e.w.env.DB;
+  let release;
+  let asked = 0;
+  const gate = new Promise((ok) => { release = ok; });
+  const hold = (st) => {
+    const { bind, first } = st;
+    st.bind = (...p) => hold(bind.apply(st, p));
+    st.first = async () => { asked++; const err = await gate; if (err) throw err; return first.call(st); };
+    return st;
+  };
+  e.w.env.DB = { batch: (x) => db.batch(x), prepare: (sql) => (/MAX\(updated_at\)/.test(sql) ? hold(db.prepare(sql)) : db.prepare(sql)) };
+  const jobs = [];
+  const visit = async (url = list) => {
+    globalThis.caches = { default: e.dcs.a };
+    const t = Date.now();
+    const res = await e.w.handler.fetch(new Request(url), e.w.env, { waitUntil: (p) => jobs.push(p) });
+    return { status: res.status, text: await res.text(), ms: Date.now() - t };
+  };
+  const stored = () => JSON.parse(new TextDecoder().decode([...e.dcs.a.map].find(([k]) => isVersion(k))[1].body));
+  return { e, visit, release, stored, asked: () => asked, settle: () => Promise.all(jobs) };
+}
+
+test('PERF C: a silent D1 with a known version: the cached page within 600 ms, then the late version is used', async () => {
+  const s = await slowVersion();
+  const old = s.stored().v;
+  const a = await s.visit();
+  assert.ok(a.ms < 600, `answered in ${a.ms} ms`);
+  assert.ok(a.text.includes('Zebrafish Ecologist'), 'the last known copy');
+  const b = await s.visit();
+  assert.ok(b.ms < 200 && s.asked() === 1, 'the next visitor does not wait or ask again');
+  s.release();
+  await s.settle();
+  assert.notEqual(s.stored().v, old, 'the late version is stored');
+  s.e.w.advance(1000);
+  const c = await s.visit();
+  assert.ok(!c.text.includes('Zebrafish Ecologist'), 'the next request uses it');
+  assert.equal(s.asked(), 1, 'without asking D1 again');
+});
+
+test('PERF C: a slow write of the old version cannot replace the late one', async () => {
+  const s = await slowVersion();
+  const old = s.stored().v;
+  const put = s.e.dcs.a.put.bind(s.e.dcs.a);
+  let writes = 0;
+  s.e.dcs.a.put = async (req, res) => { if (isVersion(req.url) && ++writes === 1) await until(120); return put(req, res); };
+  await s.visit();
+  s.release();
+  await s.settle();
+  await until(200); // past the slow write, whether or not the background work waited for it
+  assert.equal(writes, 2);
+  assert.notEqual(s.stored().v, old);
+});
+
+test('PERF C: a late D1 error keeps the last known version and never surfaces', async () => {
+  const s = await slowVersion();
+  const old = s.stored().v;
+  assert.equal((await s.visit()).status, 200);
+  s.release(new Error('D1_ERROR: late'));
+  await s.settle();
+  assert.equal(s.stored().v, old);
+  assert.ok((await s.visit()).text.includes('Zebrafish Ecologist'));
+});
+
+test('PERF C: with no known version D1 still gets its full second', async () => {
+  const s = await slowVersion({ known: false });
+  // a stored "none" is not a known version either
+  s.e.dcs.a.map.set(`${HOST.ie}/api/_jobs-version?site=ie`, { body: JSON.stringify({ v: 'none', t: s.e.w.clock.now.getTime() - 20000 }), status: 200, headers: [], until: Infinity });
+  setTimeout(s.release, 650);
+  const a = await s.visit();
+  assert.ok(a.ms >= 600 && a.ms < 1000, `waited for the answer: ${a.ms} ms`);
+  await s.settle();
+  assert.match(s.stored().v, /^2026-11-07\./);
+  assert.ok([...s.e.dcs.a.map.keys()].some((k) => /\/ie\/jobs\/\?gjv=2026-11-07\./.test(k)), 'filed under the real version');
 });

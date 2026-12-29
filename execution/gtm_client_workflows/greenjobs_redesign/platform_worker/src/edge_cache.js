@@ -9,17 +9,23 @@
 // centre, per 15 s of traffic; a cached hit in between costs D1 nothing. Entries keep their own s-maxage (<= 300 s).
 // Staleness: at most VERSION_SECONDS at the edge (a write also deletes the version where it was handled, so next to
 // nothing there), plus the visitor's own browser copy (max-age=60).
-// Not covered (jobs row untouched, so up to 300 s as before): a promotion bought without a job edit, a logo, a
-// company name.
+// Not covered (jobs row untouched): a promotion bought without a job edit, a logo, a company name. These take up to
+// 360 s: a page may be rendered from shared rows up to 60 s old (jobRows below) and then lives up to 300 s itself.
+//
+// Shared rows: every list, search, stats, home and board JSON address of a board is made from the same live job
+// rows, so those rows are cached once per board, version and data centre, and a new address costs no job query.
 
 import { boardOrigin } from './formpage.js';
 import { nowIso } from './util.js';
-import { within } from './within.js';
+import { TimeLimit, within } from './within.js';
 
 export const VERSION_SECONDS = 15;
 const KEEP_SECONDS = 600; // how long the last known version is kept for a D1 outage (longer than any entry lives)
-const D1_WAIT_MS = 1000; // a slow D1 must not hold back a page that is in the cache
-const CACHE_WAIT_MS = 1000; // a cache that does not answer counts as "not in the cache"
+const ROWS_SECONDS = 60; // how long the shared live job rows are kept
+const D1_WAIT_MS = 1000; // no version known yet
+const D1_WAIT_KNOWN_MS = 400; // a slow D1 must not hold back a page that is in the cache: the last known version is used
+const D1_LATE_MS = 10000; // how long the answer that missed the wait is still accepted, after the visitor is served
+const CACHE_WAIT_MS = 300; // a cache that does not answer counts as "not in the cache"
 const VERSION_RE = /^[0-9A-Za-z.-]{1,120}$/;
 const NO_VERSION = 'none'; // D1 did not answer and no version is known
 
@@ -33,11 +39,12 @@ export const VERSION_SQL = `SELECT m.u AS u, (SELECT MAX(closing_at) FROM jobs W
 const edgeCache = () => (typeof caches !== 'undefined' && caches && caches.default ? caches.default : null);
 // Under /api/ so it is on a Worker route: no other origin can answer or fill it.
 const versionUrl = (origin, site) => `${origin}/api/_jobs-version?site=${site}`;
+const rowsUrl = (origin, site, v) => `${origin}/api/_jobs-rows?site=${site}&gjv=${v}`;
 
 async function readVersion(env, site, now) {
   const at = nowIso(now);
   const st = env.DB.prepareRaw ? env.DB.prepareRaw(VERSION_SQL) : env.DB.prepare(VERSION_SQL);
-  const row = await within(st.bind(site, at).first(), D1_WAIT_MS, 'job version');
+  const row = await st.bind(site, at).first();
   // The day is included because a date-only closing date ends at midnight UTC.
   return [at.slice(0, 10), row.u || '', row.n, row.x || ''].join('.').replace(/[^0-9A-Za-z.-]/g, '');
 }
@@ -52,36 +59,75 @@ async function jobsVersion(cache, env, site, now, origin, ctx) {
   } catch { /* unreadable: read it from D1 */ }
   const age = last ? now.getTime() - last.t : -1;
   if (age >= 0 && age < VERSION_SECONDS * 1000) return last.v;
+  const known = last && last.v !== NO_VERSION;
+  const asked = readVersion(env, site, now);
   let v;
+  let late = false;
   try {
-    v = await readVersion(env, site, now);
+    v = await within(asked, known ? D1_WAIT_KNOWN_MS : D1_WAIT_MS, 'job version');
   } catch (e) {
-    // D1 is down or over its limit: keep serving what is cached (entries still end after s-maxage) and ask again
-    // in VERSION_SECONDS, not on every request.
+    // D1 is slow, down or over its limit: keep serving what is cached (entries still end after s-maxage) and ask
+    // again in VERSION_SECONDS, not on every request. An answer that is only late is stored when it arrives.
+    late = e instanceof TimeLimit;
     console.error('worker: job version not read, last known one kept', e && e.name ? e.name : 'Error', site);
     v = last ? last.v : NO_VERSION;
   }
-  ctx.waitUntil(quiet(() => cache.put(new Request(key), new Response(JSON.stringify({ v, t: now.getTime() }), {
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${KEEP_SECONDS}` },
-  }))));
+  // `t` is when the question was asked, so a late answer is never trusted for longer than VERSION_SECONDS after it.
+  const save = (x) => cache.put(new Request(key), jsonEntry({ v: x, t: now.getTime() }, KEEP_SECONDS));
+  ctx.waitUntil((async () => {
+    await quiet(() => save(v)); // first, so it cannot overwrite the late answer
+    if (late) await quiet(async () => save(await within(asked, D1_LATE_MS, 'late job version')), 'late job version not stored');
+  })());
   return v;
 }
 
-async function quiet(fn) {
+const jsonEntry = (data, seconds) => new Response(JSON.stringify(data), {
+  headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${seconds}` },
+});
+
+/**
+ * The live job rows of `site` under version `v`, shared by every address of the board in this data centre. `v` was
+ * read before any row is, so the rows are never older than the version they are filed under. read(fromD1) answers
+ * the rows; an entry that is absent, unreadable or not this board's rows means D1 is asked as usual. The caller
+ * still checks each row's closing date.
+ */
+function jobRows(cache, ctx, origin, site, v) {
+  const key = rowsUrl(origin, site, v);
+  return {
+    site,
+    async read(fromD1) {
+      try {
+        const rows = await within((async () => {
+          const hit = await cache.match(new Request(key));
+          return hit && hit.status === 200 ? hit.json() : null;
+        })(), CACHE_WAIT_MS, 'edge cache');
+        if (Array.isArray(rows) && rows.every((r) => r && typeof r.id === 'string' && r.site === site)) return rows;
+      } catch (e) {
+        console.error('worker: shared job rows not read, D1 asked', e && e.name ? e.name : 'Error', site);
+      }
+      const rows = await fromD1();
+      ctx.waitUntil(quiet(() => cache.put(new Request(key), jsonEntry(rows, ROWS_SECONDS))));
+      return rows;
+    },
+  };
+}
+
+async function quiet(fn, what = 'edge cache write failed') {
   try {
     await fn();
   } catch (e) {
-    console.error('worker: edge cache write failed', e && e.name ? e.name : 'Error');
+    console.error(`worker: ${what}`, e && e.name ? e.name : 'Error');
   }
 }
 
 /**
  * Serve a public GET from the edge cache, or `produce` and store it. Requests with an Origin header are not cached
- * (CORS varies). Absent Cache API (tests, local) = no caching. `produce` may return null (not a board path).
+ * (CORS varies). Absent Cache API (tests, local) = no caching. `produce` may return null (not a board path). It is
+ * given the env to render with: the same one plus, when a version is known, `jobRows` (used by board.js liveJobs).
  */
 export async function cached(request, ctx, { env, site, now }, produce) {
   const cache = edgeCache();
-  if (!cache || request.method !== 'GET' || request.headers.get('Origin')) return produce();
+  if (!cache || request.method !== 'GET' || request.headers.get('Origin')) return produce(env);
   const canStore = Boolean(ctx && typeof ctx.waitUntil === 'function');
   const url = new URL(request.url);
   // The version is read before the page is rendered, so an entry is never older than the version it is filed under.
@@ -95,7 +141,7 @@ export async function cached(request, ctx, { env, site, now }, produce) {
     console.error('worker: edge cache not read, page rendered', e && e.name ? e.name : 'Error');
   }
   if (hit) return hit;
-  const res = await produce();
+  const res = await produce({ ...env, jobRows: canStore && v !== NO_VERSION ? jobRows(cache, ctx, url.origin, site, v) : null });
   if (res && [200, 404, 410].includes(res.status) && canStore) ctx.waitUntil(quiet(() => cache.put(key, res.clone())));
   return res;
 }

@@ -45,7 +45,7 @@ export async function landingRoute(request, env, hostSite, now) {
   const today = todayUtc(now);
   const origin = canonicalOrigin(env, site, url);
   const indexable = env.ROBOTS_INDEX === '1';
-  const all = await liveJobs(env, site, nowIso(now), origin);
+  const all = await liveJobs(env, site, nowIso(now), origin, { full: true }); // JSON-LD carries the descriptions
   const eo = edOrigins(env);
   const html = landingPage({ site, today, spec, all, canonical: `${origin}/${site}/${slug}/`, indexable, reqHost: url.hostname, edOrigins: eo });
   if (!html) return htmlResponse(gonePage({ site, today, status: 404, title: '', nJobs: all.length, indexable, reqHost: url.hostname, edOrigins: eo, jobs: all }), 404);

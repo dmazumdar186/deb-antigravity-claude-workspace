@@ -115,7 +115,7 @@ async function employersIndex(request, env, site, now, url, originFetch, ctx) {
 /** The live figures for stampPage: the /api/stats answer (edge-cached like it); null = do not stamp. */
 async function stampStats(env, site, now, url, ctx) {
   try {
-    const res = await cached(new Request(`${url.origin}/api/stats?site=${site}&stamp=1`), ctx, { env, site, now }, () => statsRoute(env, site, now, new URL(`${url.origin}/api/stats?site=${site}`), {}));
+    const res = await cached(new Request(`${url.origin}/api/stats?site=${site}&stamp=1`), ctx, { env, site, now }, (env) => statsRoute(env, site, now, new URL(`${url.origin}/api/stats?site=${site}`), {}));
     const stats = res.status === 200 ? await res.clone().json() : null;
     return liveValues(stats) ? stats : null;
   } catch (e) {
@@ -441,7 +441,7 @@ export function createHandler(deps = {}) {
       if (slash) return new Response(null, { status: 301, headers: { Location: `${slash}${url.search}`, 'Cache-Control': 'public, max-age=3600' } });
       let page;
       try {
-        page = await cached(request, ctx, { env, site, now }, async () => markWorkerRender((await boardRoute(request, env, site, now)) || (await landingRoute(request, env, site, now))));
+        page = await cached(request, ctx, { env, site, now }, async (env) => markWorkerRender((await boardRoute(request, env, site, now)) || (await landingRoute(request, env, site, now))));
       } catch (e) {
         if (!livePage) throw e;
         const msg = e && typeof e.message === 'string' && e.message.startsWith('D1_') ? e.message.slice(0, 200) : '';
@@ -454,7 +454,7 @@ export function createHandler(deps = {}) {
       const empIndex = EMPLOYERS_INDEX.exec(path);
       if (empIndex && empIndex[1] === site && (method === 'GET' || method === 'HEAD')) {
         if (request.headers.get(FALLBACK_HEADER)) return liveUnavailable(); // a proxy handed our own subrequest back: no loop
-        return cached(request, ctx, { env, site, now }, () => employersIndex(request, env, site, now, url, originFetch, ctx));
+        return cached(request, ctx, { env, site, now }, (env) => employersIndex(request, env, site, now, url, originFetch, ctx));
       }
       // Every other page under /{site}/ is a static page (home, insights, guides, sector overview ...): served from
       // the origin with the live job figures stamped in. A request that already is our own origin subrequest handed
@@ -468,11 +468,11 @@ export function createHandler(deps = {}) {
 
     const cors = corsHeaders(request, env);
     if (cors === null) return err('origin_not_allowed', 403);
-    if (method === 'GET' && path === '/api/stats') return cached(request, ctx, { env, site: readSite(url, site), now }, () => statsRoute(env, site, now, url, cors));
+    if (method === 'GET' && path === '/api/stats') return cached(request, ctx, { env, site: readSite(url, site), now }, (env) => statsRoute(env, site, now, url, cors));
     if (method === 'GET' && path === '/api/config') return configRoute(env, readSite(url, site), cors);
-    if (method === 'GET' && path === '/api/home') return cached(request, ctx, { env, site: readSite(url, site), now }, () => homeRoute(env, readSite(url, site), now, url, cors));
+    if (method === 'GET' && path === '/api/home') return cached(request, ctx, { env, site: readSite(url, site), now }, (env) => homeRoute(env, readSite(url, site), now, url, cors));
     if (method === 'GET' && path === '/api/jobs' && url.searchParams.get('view') === 'board') {
-      return cached(request, ctx, { env, site: readSite(url, site), now }, () => boardJobsRoute(env, readSite(url, site), now, url, cors));
+      return cached(request, ctx, { env, site: readSite(url, site), now }, (env) => boardJobsRoute(env, readSite(url, site), now, url, cors));
     }
     if (method === 'GET' && path === '/api/jobs') return listJobs(env, site, now, cors, url);
     const m = JOB_PATH.exec(path);
