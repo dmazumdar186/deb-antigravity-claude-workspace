@@ -297,7 +297,8 @@ def main(argv=None) -> int:
         return 2
     if a.execute and a.sink == "r2":
         try:
-            H.key_secret(), H.cf_env()
+            H.key_secret()
+            H.require_wrangler(H.cf_env())
         except H.HandoffError as e:
             print(f"refused: {e}", file=sys.stderr)
             return 2

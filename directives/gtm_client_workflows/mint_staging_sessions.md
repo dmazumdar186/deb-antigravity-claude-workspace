@@ -29,6 +29,9 @@ Secrets `GREENJOBS_STAGING_GJ_STAFF_SESSION` / `GREENJOBS_STAGING_GJ_NONSTAFF_SE
    combination before sign-in (exit 2), so no code or session is spent on a run that cannot start.
 
 ## Steps: cloud session refresh (proxy returns 403 on GitHub secrets, no hidden terminal)
+0. Run `npm ci` in `execution/gtm_client_workflows/greenjobs_redesign/platform_worker` first (a fresh cloud clone has no
+   wrangler; since 29 Dec 2026 the tool refuses before a code is mailed). If the release plan lists an identity case such as
+   J1-SIGNIN-007, finish steps 1-2 BEFORE the staging dispatch: run 52484302350 failed on that case alone.
 1. Run step 2 above with `--sink r2 --code-file .tmp/gj_code` (background). Needs env `GREENJOBS_STAGING_BUILD_TOKEN`
    (shared key; same value as GitHub secret `GREENJOBS_STAGING_BUILD_TOKEN`) and a staging-gj Cloudflare token
    (`GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN` or `CLOUDFLARE_API_TOKEN`; account must be the staging-gj account).
