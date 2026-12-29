@@ -216,3 +216,5 @@ Live (Cloudflare only, github.io retired 2026-09-22 and redirecting): https://gr
 
 **Enforcement bypass**: 2026-11-26 git push --no-verify on claude/laughing-hypatia-dshzk7 (and main after a signed pipeline-auditor PASS). Reason: pre-push workspace SAST blocks on 5 pre-existing HIGH ruff style findings (SIM114/SIM102/SIM103/SIM905) in greenjobs_redesign/{accounts_import,capture_live_brand,ops/common,strategies_export_bot}.py and infrastructure/answer_map.py, none touched by this session; client code left for its own staged change. Audit gate is not bypassed.
 **Enforcement bypass**: 2026-11-27 git push --no-verify on claude/laughing-hypatia-dshzk7 and main (lesson reword + paired value/effort gate, pipeline-auditor round 2 PASS on a97c7380). Reason: the same 5 pre-existing HIGH ruff findings as 2026-11-26 (greenjobs_redesign x4, answer_map.py), none touched. Audit gate run explicitly before the main push; not bypassed.
+
+- 2026-12-29 GreenJobs: releases b8b27b56 and f4fee8e8 can no longer be staged with main's tooling; they can still be the production rollback target.
