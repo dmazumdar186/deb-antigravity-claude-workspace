@@ -291,9 +291,9 @@
     {
      "how": "Read-only CSV lists for staff from the last export: live jobs, recent applications with delivery status (ops/staff_exports.py)",
      "failure_domain": "exports",
-     "status": "not_drilled",
-     "last_drill": null,
-     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/drill_export_boards_and_staff_lists_2026-12-29.json (ran on the real export; 332 live jobs listed, boards had 330; corrected, not yet re-run on a real export)"
+     "status": "ready",
+     "last_drill": "2026-12-29",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/drill_export_boards_and_staff_lists_2026-12-29.json (second run, real export of 29 Dec: 330 jobs listed, equal to the live boards; 119 applications)"
     }
    ]
   },

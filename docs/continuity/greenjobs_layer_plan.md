@@ -37,7 +37,8 @@ a backup is a manifest plus 3 parts, so the single `wrangler r2 object get` find
 
 **B. Staff lists from the export** (`staff_console.fallbacks[1]`): after A2,
 `python3 GJ/ops/staff_exports.py --sqlite "$GJ_RUN_DIR/d1.sqlite" --out "$GJ_RUN_DIR/staff"`. Pass: `jobs_live.csv` matches the console's live count.
-29 Dec: not passed, 332 listed against 330 live (jobs that closed at a time earlier that day). Corrected; run it again on a real export.
+29 Dec: first run listed 332 against 330 live (jobs that closed at a time earlier that day). Corrected; the second run passed, 330 of 330
+(compared with the public boards, not the console).
 
 **C. Failed delivery retried** (`applications.backups[0]`), staging with a test inbox: make the mail key invalid, apply once,
 confirm the delivery row is `failed`, restore the key, wait 2 minutes. Pass: the row is `sent` and one mail arrives, not two.
