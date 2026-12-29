@@ -68,7 +68,7 @@ def active_exceptions(d, today: date) -> list[dict]:
 
 def accepted_until(dep: dict, vuln: dict, exceptions: list[dict]) -> str | None:
     """Expiry date of the exception that covers this advisory, or None. A released fix ends the exception."""
-    if vuln.get("fix_versions"):
+    if vuln.get("fix_versions") != []:  # a fix exists, or the field is missing
         return None
     ids = {vuln.get("id"), *(vuln.get("aliases") or [])}
     for r in exceptions:

@@ -130,6 +130,11 @@ def patch_lines(patches: Any) -> list[str]:
     n, q = au.get("npm_high_critical"), au.get("pip_advisories")
     if au.get("at") is None or n is None or q is None:
         sec = f"- Security check of the tools we use: {NM}"
+    elif n + q and n + q == len(au.get("accepted") or []):
+        sec = (
+            f"- Security check of the tools we use ({au['at']}): {n + q} known issue(s) found, "
+            "no fixed version released yet, checked weekly"
+        )
     elif n + q:
         sec = f"- Security check of the tools we use ({au['at']}): {n + q} known issue(s) found, being fixed"
     else:

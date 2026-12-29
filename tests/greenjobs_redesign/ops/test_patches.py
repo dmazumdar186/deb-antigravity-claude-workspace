@@ -149,6 +149,7 @@ def test_audit_exception_passes_in_date_and_stays_visible(tmp_path, today):
         {"today": "2026-12-28"},
         {"version": "13.0.1"},
         {"vuln": {"fix_versions": ["13.0.1"]}},
+        {"vuln": {"fix_versions": None}},
         {"vuln": {"id": "CVE-2", "aliases": []}},
         {"exc": {"package": "other"}},
         {"exc": {"expires_on": "2027-01-29"}},
@@ -160,6 +161,14 @@ def test_audit_exception_passes_in_date_and_stays_visible(tmp_path, today):
 def test_audit_exception_that_does_not_apply_still_fails(tmp_path, kw):
     rc, a = _audit_rc(tmp_path, **kw)
     assert rc == 1 and a["accepted"] == [] and len(a["findings"]) == 1
+
+
+def test_monthly_report_does_not_call_an_accepted_advisory_being_fixed():
+    au = {"at": "2026-12-29", "npm_high_critical": 0, "pip_advisories": 1}
+    line = MR.patch_lines({"audit": {**au, "accepted": ["x"]}})[0]
+    assert "1 known issue(s)" in line and "being fixed" not in line
+    au["pip_advisories"] = 2
+    assert "being fixed" in MR.patch_lines({"audit": {**au, "accepted": ["x"]}})[0]
 
 
 def test_audit_unreadable_exceptions_file_accepts_nothing():
