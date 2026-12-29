@@ -59,7 +59,8 @@ rebuild it with the new API key. The source workspace is shared, so only the ope
   <sender name>` holding only the owed emails (operator, 2026-12-29: "Draft follow-ups"), with the same history
   variables. The old thread cannot be continued, so the first owed email reuses the subject that person got
   (`{{old_subject}}`), "the message below" becomes "the message I sent you", and only inboxes that already wrote to that
-  group send. The operator approves subjects and copy before switching any on, at least 3 days after the pause.
+  group send. Reusing the original subjects is the operator's choice
+  (2026-12-29: "Reuse original subjects"). They review each draft and switch it on themselves, at least 3 days after the pause.
 - **Blocklist goes last:** Instantly skips blocklisted addresses on import. Bounced and unsubscribed leads are added to it.
 - **Interest labels** get a new number in the new workspace; leads and subsequence conditions are remapped.
 - **Interrupted write:** creates are never blind-retried. The next run reuses an object with the same name.
