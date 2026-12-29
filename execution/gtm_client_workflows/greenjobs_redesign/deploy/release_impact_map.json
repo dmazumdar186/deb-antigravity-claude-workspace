@@ -191,6 +191,16 @@
     "J3-SEARCH-003"
    ]
   },
+  "release_2_landing_pages": {
+   "comment": "routes/landing.js (the sector pages, made from the live rows including the descriptions their JSON-LD carries). J3-SEARCH-001 opens a sector landing on both boards and compares its count with a recompute and /api/stats; J3-SEARCH-008 requires the release's own unit tests (light rows print what the full rows print) at the release sha.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/landing.js"
+   ],
+   "cases": [
+    "J3-SEARCH-001",
+    "J3-SEARCH-008"
+   ]
+  },
   "release_2_live_counts": {
    "comment": "live_stamp.js (counts written into the built pages at the edge), edge_cache.js (list pages follow a closed job) and ops/board_counts.py (the guard that compares every live count; the release's own copy is run by live_counts_h30). J3-SEARCH-008 requires the release's own unit tests of all three at the release sha.",
    "globs": [
