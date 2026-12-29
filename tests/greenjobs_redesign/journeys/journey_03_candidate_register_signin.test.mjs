@@ -4,7 +4,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chromium, startSite, mailLink, registerCandidate, row, count, mailTo } from './_helpers/harness.mjs';
+import { chromium, startSite, mailLink, registerCandidate, typingTime, row, count, mailTo } from './_helpers/harness.mjs';
 
 const { browser, reason } = await chromium();
 after(async () => { if (browser) await browser.close(); });
@@ -45,6 +45,7 @@ test('journey 03: candidate registers, signs in by magic link, link is single us
     try {
       await p2.goto(`${s.origin('ie')}/ie/account/`);
       await p2.fill('#ac-email', EMAIL);
+      typingTime(s);
       await Promise.all([p2.waitForLoadState('load'), p2.click('form[action$="/account/sign-in"] button[type=submit]')]);
       const signInPath = mailLink(s.w, '/account/verify?t=');
       const signInToken = tokenOf(signInPath);

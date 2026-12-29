@@ -132,7 +132,9 @@ export async function startSite({ env = {}, seed = () => {}, staff = false, live
     ie: `http://127.0.0.1:${port}`,
     uk: `http://localhost:${port}`,
     origin: (siteKey) => (siteKey === 'uk' ? `http://localhost:${port}` : `http://127.0.0.1:${port}`),
-    close: () => new Promise((r) => server.close(r)),
+    // closeAllConnections: server.close() alone waits forever on a connection the browser opened ahead and never used,
+    // so a failed journey hung the whole CI job for 24 minutes (run 52459121029, 29 Dec 2026).
+    close: () => new Promise((r) => { server.close(r); server.closeAllConnections(); }),
   };
 }
 
@@ -175,12 +177,21 @@ export function count(w, sql, ...params) {
   return row(w, sql, ...params)?.n ?? 0;
 }
 
+/**
+ * The time a person needs to fill in a form. The world's clock stands still, so without this every form is sent 0 s after
+ * it was opened, which the sign-up bot check rightly turns away (minimum 2 to 3 s). Call it just before the submit click.
+ */
+export function typingTime(s, ms = 10_000) {
+  s.w.advance(ms);
+}
+
 /** Register a candidate through the real pages, then confirm the registration link from the recording transport. */
 export async function registerCandidate(page, s, site, { email, name = 'Synthetic Candidate' }) {
   await page.goto(`${s.origin(site)}/${site}/account/register`);
   await page.fill('form[action$="/account/register"] [name=email]', email);
   await page.fill('form[action$="/account/register"] [name=name]', name);
   await page.check('form[action$="/account/register"] [name=privacy]');
+  typingTime(s);
   await Promise.all([page.waitForLoadState('load'), page.click('form[action$="/account/register"] button[type=submit]')]);
   await page.goto(s.origin(site) + mailLink(s.w, '/account/register/verify?t='));
   await Promise.all([page.waitForLoadState('load'), page.click('form[action$="/account/register/verify"] button[type=submit]')]);
@@ -190,6 +201,7 @@ export async function registerCandidate(page, s, site, { email, name = 'Syntheti
 export async function signIn(page, s, site, email) {
   await page.goto(`${s.origin(site)}/${site}/account/`);
   await page.fill('#ac-email', email);
+  typingTime(s);
   await Promise.all([page.waitForLoadState('load'), page.click('form[action$="/account/sign-in"] button[type=submit]')]);
   await page.goto(s.origin(site) + mailLink(s.w, '/account/verify?t='));
   await Promise.all([page.waitForLoadState('load'), page.click('form[action$="/account/verify"] button[type=submit]')]);
@@ -218,6 +230,7 @@ export async function registerApprovedCompany(page, s, { email, company = 'Synth
   await page.fill('#rc-phone', '+353 1 000 0000');
   await page.selectOption('#rc-sites', site);
   await page.check('form[action$="/account/register-company"] [name=privacy]');
+  typingTime(s);
   await Promise.all([page.waitForLoadState('load'), page.click('form[action$="/account/register-company"] button[type=submit]')]);
   await page.goto(s.origin(site) + mailLink(s.w, '/account/register/verify?t='));
   await Promise.all([page.waitForLoadState('load'), page.click('form[action$="/account/register/verify"] button[type=submit]')]);
