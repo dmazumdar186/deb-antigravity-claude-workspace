@@ -183,6 +183,24 @@ def test_followup_drafts_hold_only_the_owed_emails(monkeypatch, midbox):
     assert run(monkeypatch, midbox, f) == 0 and len(f.posts) == n
 
 
+def test_tag_links_the_list_skips_are_still_exported():
+    link = lambda r, k: {"id": f"m-{r}", "tag_id": "t1", "resource_type": k, "resource_id": r}
+
+    class Fake:
+        readable = True
+
+        def all(self, path, **q):
+            if path == "custom-tag-mappings":  # the plain list leaves out a@x.com and c2
+                return [link(q["resource_ids"], 2 if q["resource_ids"] == "c2" else 1)] * self.readable if q else [link("b@x.com", 1)]
+            return [{"email": "a@x.com"}, {"email": "b@x.com"}] if path == "accounts" else [{"id": "c2"}]
+
+    c = Fake()
+    assert {m["resource_id"] for m in im.tag_links(c, [{"id": "t1"}])} == {"a@x.com", "b@x.com", "c2"}
+    c.readable = False
+    with pytest.raises(RuntimeError, match="cannot be read"):
+        im.tag_links(c, [{"id": "t1"}])
+
+
 def test_by_campaign_keeps_each_campaign_apart(midbox):
     d = midbox / "data"
     im.write(d / "campaigns.jsonl", [*im.read(d / "campaigns.jsonl"), {"id": "c2", "name": "C/2", "status": 0, "sequences": [{"steps": [step("other", subject="T")]}]}])

@@ -72,8 +72,12 @@ rebuild it with the new API key. The source workspace is shared, so only the ope
   daily counters show 6,237 before that date (0 served) and an exact match per campaign from it on. That fits a rolling
   90-day limit (not documented, not proven), so a later export may hold less: keep every earlier export and its archive.
   Counters and daily totals still cover the older sends. Replies go back further.
+- **The tag-link list skips links.** `custom-tag-mappings` pages by creation time, so links created together are lost at a page
+  break (2026-12-29: 598 of 607 returned). `tag_links()` checks each tag's inbox and campaign filters and fetches what the
+  list left out. Never read a missing row in that list as a removed tag. The other lists gave the same rows at 2 page sizes.
 - The source had 0 subsequences on 2026-12-29, so that path has only been read against the spec.
 
 ## Changelog
 
 - 2026-12-29: created.
+- 2026-12-29: `by-campaign` added (operator: leads and email copies under each campaign); tag links read in full.

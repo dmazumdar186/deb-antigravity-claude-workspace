@@ -148,11 +148,26 @@ def pull(c: Client, p: Path, path: str, query: dict) -> int:
     return len(rows)
 
 
+def tag_links(c: Client, tags: list) -> list[dict]:
+    """Every tag link. The custom-tag-mappings list skips links that share a creation time across a page break
+    (2026-12-29: 598 of 607), so each tag's own inbox and campaign filters say what must be there."""
+    key = lambda m: (m["tag_id"], m["resource_type"], m["resource_id"])  # noqa: E731
+    got = {key(m): m for m in c.all("custom-tag-mappings")}
+    for t in tags:
+        want = {(t["id"], 1, a["email"]) for a in c.all("accounts", tag_ids=t["id"])} \
+            | {(t["id"], R_CAMPAIGN, x["id"]) for x in c.all("campaigns", tag_ids=t["id"])}
+        for k in sorted(want - set(got)):
+            got.update({key(m): m for m in c.all("custom-tag-mappings", resource_ids=k[2]) if m["resource_id"] == k[2]})
+            if k not in got:
+                raise RuntimeError(f"tag link {k} exists but cannot be read")
+    return list(got.values())
+
+
 def scope(c: Client) -> dict:
     """Split the shared workspace by owner. Anything not provably the operator's is listed, never pulled."""
     tags = c.all("custom-tags")
     label = {t["id"]: t["label"] for t in tags}
-    maps = c.all("custom-tag-mappings")
+    maps = tag_links(c, tags)
     on = defaultdict(set)
     for m in maps:
         on[(m["resource_type"] == R_CAMPAIGN, m["resource_id"])].add(label.get(m["tag_id"], "?"))
