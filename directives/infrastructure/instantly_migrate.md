@@ -1,0 +1,66 @@
+# Instantly workspace migration
+
+## Purpose
+
+Move the operator's own Instantly data to a new workspace: export it, prove the copy is complete, keep it safe,
+rebuild it with the new API key. The source workspace is shared, so only the operator's part is exported.
+
+## When to invoke
+
+- "Move my Instantly to another account", "export my Instantly data", "import into the new Instantly".
+
+## Inputs
+
+- `INSTANTLY_API_KEY`: env. Source workspace. Only reads are made with it.
+- `INSTANTLY_NEW_API_KEY`: env. Target workspace, `restore --apply` only. The script refuses the source workspace.
+- Ownership rule: campaign tag starting `Deb` or equal to `JT`, or a name starting `JT - ` / `DM_Jacob Tyler`; inboxes by
+  tag. Everything else is listed in `data/meta.json` (`other_campaigns`: name, tags, status) and not pulled.
+
+## Outputs
+
+- `.tmp/instantly_export/data/`: JSONL per object. Holds personal data and this repo is public: never commit it.
+- `.tmp/instantly_export/verify_report.json`, `MANIFEST.json`, `parts/` + `SHA256SUMS`, `restore_state.json`.
+- Archive: private folder in the operator's Drive (their own outreach data, not client files).
+
+## Steps
+
+1. `export`: resumable; run it again after any stop. Emails are capped at 20 requests a minute (100 per request).
+2. Check 1 + 2, `verify`: a second pull with another page size and reverse order, compared by ID and content, plus
+   Instantly's own lead and sent counters. Exit 1: something is missing or differs. Exit 3: the copy holds all the API
+   returns, but Instantly counted more than it still holds.
+3. `pack`, upload `parts/` + `SHA256SUMS` to Drive, download them again.
+4. Check 3, `check-archive --parts <downloaded>`: hashes and row counts of every file inside the archive.
+5. Cutover: pause the operator's campaigns, then repeat 1 to 4 with a new `--dir`. A copy taken while campaigns run is
+   out of date from the next send.
+6. New account: the operator connects the inboxes and sets `INSTANTLY_NEW_API_KEY`.
+7. `restore` (dry run), then `restore --apply`. Re-run it after connecting more inboxes: finished work is skipped.
+8. Create the reply-notifier webhook by hand with its secret header, and point the notifier at the new key.
+
+## Exit Criteria
+
+- `verify` exits 0, or exits 3 with every row in `below_instantly_counter` explained to the operator.
+- `check-archive` exits 0 on the parts downloaded from Drive.
+- `restore --apply` exits 0: no missing leads, no unconnected inboxes. Every campaign is still a draft.
+
+## Scripts (Layer 3)
+
+- `execution/infrastructure/instantly_migrate.py`; tests `tests/test_instantly_migrate_unit.py`.
+
+## Edge cases
+
+- **The API cannot import** past emails, send history, analytics or warmup history. They stay in the archive.
+- **Inbox passwords and webhook header values** are never returned by the API, so neither is in the archive. Inbox signature
+  and reply-to were not in any account record returned on 2026-12-29: check them by hand.
+- **Who may be emailed again:** a lead's status is read-only, so a contacted lead put back in a campaign would restart at
+  step 1. Only never-contacted leads go into the new campaign. All others go to a list `<campaign> | history` with
+  old status, last step and reply count as custom variables.
+- **Blocklist goes last:** Instantly skips blocklisted addresses on import. Bounced and unsubscribed leads are added to it.
+- **Interest labels** get a new number in the new workspace; leads and subsequence conditions are remapped.
+- **Interrupted write:** creates are never blind-retried. The next run reuses an object with the same name.
+- Emails of leads deleted before the export (`instantly_prune_finished.py`) can be gone at the source: sent counters then
+  exceed exported emails. That script's backup CSVs hold those leads.
+- The source had 0 subsequences on 2026-12-29, so that path has only been read against the spec.
+
+## Changelog
+
+- 2026-12-29: created.

@@ -1,0 +1,204 @@
+"""Offline tests for execution/infrastructure/instantly_migrate.py: a fake Instantly workspace, no network."""
+import argparse
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+spec = importlib.util.spec_from_file_location(
+    "instantly_migrate", Path(__file__).resolve().parents[1] / "execution/infrastructure/instantly_migrate.py")
+im = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(im)
+
+
+class Fake:
+    """Target workspace. Drops blocklisted addresses on lead import, as Instantly does."""
+
+    def __init__(self, ws="00000000-0000-0000-0000-000000000001", die_after=None, landed=False):
+        self.landed, self.keys = landed, set()
+        self.ws, self.db, self.n, self.posts, self.die = ws, {}, 0, [], die_after
+        self.db["accounts"] = [{"id": "me@x.co", "email": "me@x.co"}]
+
+    def call(self, method, path, json=None, params=None):
+        if path == "workspaces/current":
+            return {"id": self.ws}
+        assert "activate" not in path and "reply" not in path
+        if method == "PATCH":
+            return {}
+        self.posts.append(path)
+        if self.die and len(self.posts) == self.die:
+            if self.landed:  # the write reached Instantly but the answer was lost
+                self.write(path, json)
+            raise RuntimeError("cut off")
+        return self.write(path, json)
+
+    def write(self, path, json):
+        if json.get("idempotency_key") in self.keys:
+            return {"leads_uploaded": len(json["leads"])}
+        self.keys.add(json.get("idempotency_key") or object())
+        if path == "leads/add":
+            blocked = {b for b in self.db.get("block", [])}
+            ok = [r for r in json["leads"] if r["email"] not in blocked]
+            where = json.get("campaign_id") or json["list_id"]
+            self.db.setdefault("leads", []).extend({**r, "id": f"l{len(self.db['leads']) if 'leads' in self.db else 0}{r['email']}{where}", "where": where} for r in ok)
+            return {"leads_uploaded": len(ok)}
+        if path == "block-lists-entries/bulk-create":
+            self.db.setdefault("block", []).extend(json["bl_values"])
+            return {}
+        if path == "custom-tags/toggle-resource":
+            return {}
+        self.n += 1
+        row = {**json, "id": f"n{self.n}", "interest_status": -7}
+        self.db.setdefault(path, []).append(row)
+        return row
+
+    def all(self, path, limit=100, **q):
+        if path == "leads/list":
+            return [x for x in self.db.get("leads", []) if x["where"] in q.values()]
+        return self.db.get(path, [])
+
+
+def lead(i, **k):
+    return {"id": f"L{i}", "email": f"p{i}@c.com", "status": 1, "payload": {"firstName": "A", "email": f"p{i}@c.com", "hook": "h"}, **k}
+
+
+@pytest.fixture
+def box(tmp_path):
+    d = tmp_path / "data"
+    leads = [lead(1), lead(2, timestamp_last_contact="t", status_summary={"lastStep": {"stepID": "0_1_0"}}),
+             lead(3, status=-2), lead(4, status=-1, timestamp_last_contact="t", lt_interest_status=-499)]
+    im.write(d / "campaigns.jsonl", [{"id": "c1", "name": "C", "campaign_schedule": {}, "email_list": ["me@x.co", "gone@x.co"], "email_tag_list": ["t1"]}])
+    im.write(d / "leads/c1.jsonl", leads)
+    im.write(d / "lead_lists.jsonl", [{"id": "li1", "name": "Held"}])
+    im.write(d / "list_leads/li1.jsonl", [lead(9)])
+    im.write(d / "tags.jsonl", [{"id": "t1", "label": "Deb"}])
+    im.write(d / "tag_mappings.jsonl", [{"id": "m1", "tag_id": "t1", "resource_id": "c1", "resource_type": 2}])
+    im.write(d / "lead_labels.jsonl", [{"id": "lb", "label": "Not in Use", "interest_status_label": "negative", "interest_status": -499}])
+    im.write(d / "blocklist.jsonl", [{"id": "b", "bl_value": "bad.com"}])
+    im.write(d / "accounts.jsonl", [{"email": "me@x.co", "daily_limit": 5}])
+    im.write(d / "subsequences.jsonl", [])
+    im.write(d / "email_bodies.jsonl", [])
+    (d / "meta.json").write_text(json.dumps({"workspace": {"id": "old"}}))
+    return tmp_path
+
+
+def run(monkeypatch, box, fake, apply=True):
+    monkeypatch.setattr(im, "Client", lambda env: fake)
+    return im.cmd_restore(argparse.Namespace(dir=box, apply=apply, parts=None))
+
+
+def test_dry_run_never_opens_a_client(monkeypatch, box):
+    monkeypatch.setattr(im, "Client", lambda env: pytest.fail("dry run opened a client"))
+    assert im.cmd_restore(argparse.Namespace(dir=box, apply=False, parts=None)) == 0
+
+
+def test_refuses_the_source_workspace(monkeypatch, box):
+    f = Fake(ws="old")
+    with pytest.raises(SystemExit, match="SOURCE"):
+        run(monkeypatch, box, f)
+    assert f.posts == []
+
+
+def test_every_lead_lands_and_only_untouched_ones_can_be_emailed(monkeypatch, box):
+    f = Fake()
+    assert run(monkeypatch, box, f) == 0
+    camp = f.db["campaigns"][0]["id"]
+    assert {x["email"] for x in f.db["leads"] if x["where"] == camp} == {"p1@c.com"}
+    assert {x["email"] for x in f.db["leads"]} == {f"p{i}@c.com" for i in (1, 2, 3, 4, 9)}
+    assert f.posts[-1] == "block-lists-entries/bulk-create"  # after the leads, or they would be dropped
+    assert set(f.db["block"]) == {"bad.com", "p3@c.com", "p4@c.com"}
+    assert f.db["campaigns"][0]["email_list"] == ["me@x.co"]
+    assert next(x for x in f.db["leads"] if x["email"] == "p4@c.com")["lt_interest_status"] == -7
+    assert next(x for x in f.db["leads"] if x["email"] == "p2@c.com")["custom_variables"]["old_last_step"] == "0_1_0"
+
+
+def test_second_run_writes_nothing(monkeypatch, box):
+    f = Fake()
+    run(monkeypatch, box, f)
+    n = len(f.posts)
+    assert run(monkeypatch, box, f) == 0 and len(f.posts) == n
+
+
+@pytest.mark.parametrize("landed", [False, True])
+@pytest.mark.parametrize("k", range(1, 10))
+def test_cut_off_anywhere_then_resumed_gives_the_same_result(monkeypatch, box, k, landed):
+    f = Fake(die_after=k, landed=landed)
+    with pytest.raises(RuntimeError):
+        run(monkeypatch, box, f)
+    f.die = None
+    assert run(monkeypatch, box, f) == 0
+    assert len(f.db["leads"]) == 5 and len(f.db["campaigns"]) == 1 and len(f.db["lead-lists"]) == 2
+    assert len(f.db["custom-tags"]) == len(f.db["lead-labels"]) == 1
+
+
+class Source:
+    """Source workspace for verify: one campaign, one inbox."""
+
+    def __init__(self, leads, mails, sent):
+        self.leads, self.mails, self.sent = leads, mails, sent
+
+    def call(self, method, path, **kw):
+        return [{"campaign_id": "c1", "leads_count": len(self.leads), "emails_sent_count": self.sent}]
+
+    def all(self, path, limit=100, **q):
+        return {"leads/list": self.leads if q.get("campaign") == "c1" else [], "emails": self.mails}.get(path, [])
+
+
+@pytest.mark.parametrize("case,code", [("same", 0), ("lead missing", 1), ("mail missing", 1), ("body differs", 1), ("counter higher", 3)])
+def test_verify_catches_each_gap(monkeypatch, tmp_path, case, code):
+    d = tmp_path / "data"
+    camp = {"id": "c1", "name": "C"}
+    sc = {"campaigns": [camp], "accounts": [{"email": "me@x.co"}], "tags": [], "mappings": []}
+    d.mkdir()
+    (d / "meta.json").write_text(json.dumps({**sc, "started": "2026-12-29"}))
+    leads = [lead(1, timestamp_created="2026-01-01"), lead(2, timestamp_created="2026-01-01")]
+    mails = [{"id": f"m{i}", "ue_type": 1, "campaign_id": "c1", "body": "b", "timestamp_created": "2026-01-01"} for i in (1, 2)]
+    im.write(d / "leads/c1.jsonl", leads[:1] if case == "lead missing" else leads)
+    kept = mails[:1] if case == "mail missing" else [{**m, "body": "cut"} for m in mails] if case == "body differs" else mails
+    im.write(d / "emails/c1.jsonl", kept)
+    im.write(d / "inbox_emails/me@x.co.jsonl", kept)
+    monkeypatch.setattr(im, "Client", lambda env: Source(leads, mails, 5 if case == "counter higher" else 2))
+    monkeypatch.setattr(im, "scope", lambda c: sc)
+    assert im.cmd_verify(argparse.Namespace(dir=tmp_path)) == code
+
+
+def test_missing_lead_is_reported(monkeypatch, box, capsys):
+    f = Fake()
+    f.db["block"] = ["p2@c.com"]
+    assert run(monkeypatch, box, f) == 1
+    assert "p2@c.com" in capsys.readouterr().out
+
+
+def test_archive_round_trip_and_damage(box):
+    ns = argparse.Namespace(dir=box, apply=False, parts=None)
+    assert im.cmd_pack(ns) == 0 and im.cmd_check_archive(ns) == 0
+    p = next((box / "parts").glob("*.000"))
+    b = bytearray(p.read_bytes())
+    b[50] ^= 1
+    p.write_bytes(bytes(b))
+    with pytest.raises(SystemExit, match="hash differs"):
+        im.cmd_check_archive(ns)
+
+
+def test_pull_resumes_without_loss_or_repeat(tmp_path):
+    pages = {None: ([{"id": 1}, {"id": 2}], "a"), "a": ([{"id": 3}], "b"), "b": ([{"id": 4}], None)}
+
+    class C:
+        broke = False
+
+        def pages(self, path, query, limit=100, cursor=None):
+            while True:
+                if cursor == "b" and not self.broke:
+                    self.broke = True
+                    raise RuntimeError("cut")
+                items, nxt = pages[cursor]
+                yield items, nxt
+                if not nxt:
+                    return
+                cursor = nxt
+    c, p = C(), tmp_path / "x.jsonl"
+    with pytest.raises(RuntimeError):
+        im.pull(c, p, "emails", {})
+    assert not p.exists()
+    assert im.pull(c, p, "emails", {}) == 4 and [r["id"] for r in im.read(p)] == [1, 2, 3, 4]
