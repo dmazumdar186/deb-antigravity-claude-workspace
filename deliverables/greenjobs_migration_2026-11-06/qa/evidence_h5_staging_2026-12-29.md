@@ -1,5 +1,9 @@
 # H5 edge, boundary and negative cases on STAGING, 29 Dec 2026
 
+## Run 2: 52510787651, release ee1c89a5c (accent search), 2026-12-29T11:28:37Z, 241 s, 201 requests: 124 PASS, 0 FAIL, 0 not run
+
+Same 124 cases as the table below, on both boards. The four cases that failed in run 1 passed. Not covered: an accepted 254-character email address.
+
 ## Run 1: 52505646403, release c8396e519, 10:57:30 UTC, 283 s, 215 requests: 120 PASS, 4 FAIL, 0 not run
 
 Cause of the 4 failures: the staging database gave no answer for about a minute (slowest reads 4,205 ms at 11:00 against 21 ms or less in the other minutes; no audit row between 11:00:04 and 11:01:01). The staff sign-in check then refuses with 503 `auth_unavailable`, as designed. `enable.again` failed only because `enable.reopen` had not run.
