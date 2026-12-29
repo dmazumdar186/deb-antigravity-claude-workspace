@@ -14,7 +14,7 @@ rebuild it with the new API key. The source workspace is shared, so only the ope
 - `INSTANTLY_API_KEY`: env. Source workspace. Only reads are made with it.
 - `INSTANTLY_NEW_API_KEY`: env. Target workspace, `restore --apply` only. The script refuses the source workspace.
 - Ownership rule: campaign tag starting `Deb` or equal to `JT`, or a name starting `JT - ` / `DM_Jacob Tyler`; inboxes by
-  tag. Everything else is listed in `data/meta.json` (`other_campaigns`: name, tags, status) and not pulled.
+  tag. Scope confirmed by the operator on 2026-12-29: these 67 campaigns, not the rest. Everything else is listed in `data/meta.json` (`other_campaigns`: name, tags, status) and not pulled.
 
 ## Outputs
 
