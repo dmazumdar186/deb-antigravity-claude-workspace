@@ -1,0 +1,230 @@
+{
+ "layer": "applications.backups[0]",
+ "date": "2026-12-29",
+ "verdict": "PASS",
+ "mode": "local copy: the real Worker source in workerd (wrangler dev --local), empty local D1 (schema.sql + all migrations) and R2, synthetic data; nothing sent, nothing on production or staging touched; spend 0.00",
+ "command": "node execution/gtm_client_workflows/greenjobs_redesign/ops/drill_application_retry.mjs --wrangler <wrangler/bin/wrangler.js> --evidence <file>",
+ "proven": [
+  "an application posted while the mail provider answers 503 is stored with its CV and marked failed",
+  "it survives stopping and starting the Worker",
+  "the cron retries it after the 5 minute lease, keeps it for later when the retry fails too, and delivers it on the next retry once the provider is back",
+  "exactly one mail accepted, CV attached, same idempotency key on all 3 attempts; the next 2 ticks sent nothing"
+ ],
+ "not_proven": [
+  "the deployed production Worker, its cron trigger and its real D1 and R2 (storing there was proven on 9 Dec)",
+  "Resend itself: the provider was a stand-in on 127.0.0.1 behind the product's own transport code",
+  "arrival in an employer's mailbox",
+  "an outage longer than the 48 h retry window, or Cloudflare down"
+ ],
+ "run": {
+  "drill": "ops/drill_application_retry.mjs",
+  "at": "2026-12-29T16:00:21.541Z",
+  "pass": true,
+  "error": null,
+  "checks": {
+   "stored_failed_after_restart": true,
+   "failed_retry_kept_for_later": true,
+   "row_sent": true,
+   "one_mail_accepted_with_cv": true,
+   "same_idempotency_key": true
+  },
+  "log": [
+   {
+    "t_s": 31,
+    "step": "database ready",
+    "migrations_already_in_schema": []
+   },
+   {
+    "t_s": 33,
+    "step": "applied, provider down",
+    "http": 201,
+    "delivery": "queued",
+    "provider_calls": 1
+   },
+   {
+    "t_s": 34,
+    "step": "worker stopped",
+    "rows": [
+     {
+      "delivery_status": "failed",
+      "cv_stored": 1
+     }
+    ]
+   },
+   {
+    "t_s": 36,
+    "step": "worker started again"
+   },
+   {
+    "t_s": 37,
+    "step": "cron tick 1",
+    "result": {
+     "retried": 0,
+     "failed": 0
+    },
+    "provider_up": false,
+    "provider_calls": 1,
+    "accepted": 0
+   },
+   {
+    "t_s": 97,
+    "step": "cron tick 2",
+    "result": {
+     "retried": 0,
+     "failed": 0
+    },
+    "provider_up": false,
+    "provider_calls": 1,
+    "accepted": 0
+   },
+   {
+    "t_s": 157,
+    "step": "cron tick 3",
+    "result": {
+     "retried": 0,
+     "failed": 0
+    },
+    "provider_up": false,
+    "provider_calls": 1,
+    "accepted": 0
+   },
+   {
+    "t_s": 216,
+    "step": "cron tick 4",
+    "result": {
+     "retried": 0,
+     "failed": 0
+    },
+    "provider_up": false,
+    "provider_calls": 1,
+    "accepted": 0
+   },
+   {
+    "t_s": 276,
+    "step": "cron tick 5",
+    "result": {
+     "retried": 0,
+     "failed": 0
+    },
+    "provider_up": false,
+    "provider_calls": 1,
+    "accepted": 0
+   },
+   {
+    "t_s": 335,
+    "step": "cron tick 6",
+    "result": {
+     "retried": 1,
+     "failed": 1
+    },
+    "provider_up": false,
+    "provider_calls": 2,
+    "accepted": 0
+   },
+   {
+    "t_s": 335,
+    "step": "provider up again"
+   },
+   {
+    "t_s": 395,
+    "step": "cron tick 7",
+    "result": {
+     "retried": 0,
+     "failed": 0
+    },
+    "provider_up": true,
+    "provider_calls": 2,
+    "accepted": 0
+   },
+   {
+    "t_s": 454,
+    "step": "cron tick 8",
+    "result": {
+     "retried": 0,
+     "failed": 0
+    },
+    "provider_up": true,
+    "provider_calls": 2,
+    "accepted": 0
+   },
+   {
+    "t_s": 514,
+    "step": "cron tick 9",
+    "result": {
+     "retried": 0,
+     "failed": 0
+    },
+    "provider_up": true,
+    "provider_calls": 2,
+    "accepted": 0
+   },
+   {
+    "t_s": 573,
+    "step": "cron tick 10",
+    "result": {
+     "retried": 0,
+     "failed": 0
+    },
+    "provider_up": true,
+    "provider_calls": 2,
+    "accepted": 0
+   },
+   {
+    "t_s": 633,
+    "step": "cron tick 11",
+    "result": {
+     "retried": 0,
+     "failed": 0
+    },
+    "provider_up": true,
+    "provider_calls": 2,
+    "accepted": 0
+   },
+   {
+    "t_s": 692,
+    "step": "cron tick 12",
+    "result": {
+     "retried": 1,
+     "failed": 0
+    },
+    "provider_up": true,
+    "provider_calls": 3,
+    "accepted": 1
+   },
+   {
+    "t_s": 752,
+    "step": "cron tick 13",
+    "result": {
+     "retried": 0,
+     "failed": 0
+    },
+    "provider_up": true,
+    "provider_calls": 3,
+    "accepted": 1
+   },
+   {
+    "t_s": 811,
+    "step": "cron tick 14",
+    "result": {
+     "retried": 0,
+     "failed": 0
+    },
+    "provider_up": true,
+    "provider_calls": 3,
+    "accepted": 1
+   },
+   {
+    "t_s": 813,
+    "step": "end",
+    "rows": [
+     {
+      "delivery_status": "sent",
+      "cv_stored": 1
+     }
+    ],
+    "provider_calls": 3,
+    "accepted": 1
+   }
+  ]
+ }
+}

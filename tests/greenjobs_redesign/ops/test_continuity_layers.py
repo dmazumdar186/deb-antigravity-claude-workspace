@@ -164,6 +164,20 @@ def test_staff_exports(run_dir, capsys):
     assert stat.S_IMODE((out / "applications.csv").stat().st_mode) == 0o600
 
 
+def test_staff_exports_closing_time_earlier_today_is_closed_as_on_the_boards(run_dir):
+    """29 Dec drill on the real export: a day-only comparison listed one closed job per board as live."""
+    db, out = make_sqlite(run_dir), run_dir / "csv"
+    with sqlite3.connect(db) as c:
+        ids = [i for (i,) in c.execute("SELECT id FROM jobs WHERE status = 'live' AND site = 'ie' ORDER BY id")]
+        for i, closing in zip(ids, ("2026-12-28T11:59:00Z", "2026-12-28")):
+            c.execute("UPDATE jobs SET closing_at = ? WHERE id = ?", (closing, i))
+        board = {r[0] for ed in ("ie", "uk") for r in c.execute(M.release.live_jobs_sql(ed, AT, None))}
+    assert staff_exports.main(["--sqlite", str(db), "--out", str(out), "--at", AT]) == 0
+    with open(out / "jobs_live.csv", encoding="utf-8-sig", newline="") as f:
+        got = {r["job_id"] for r in csv.DictReader(f)}
+    assert got == board and ids[0] not in got and ids[1] in got
+
+
 def test_maintenance_page_is_self_contained(tmp_path):
     assert maintenance_page.main(["--out", str(tmp_path / "m")]) == 0
     t = (tmp_path / "m" / "index.html").read_text(encoding="utf-8")

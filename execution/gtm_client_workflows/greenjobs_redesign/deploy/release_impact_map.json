@@ -1,5 +1,5 @@
 {
- "version": "2026-12-28.1",
+ "version": "2026-12-29.1",
  "note": "path glob -> feature -> case ids. A changed file matching no glob requires ALL cases. Globs use fnmatch on repo-relative paths. Scoped lane (operator 22 Dec 2026, release_impact_gate.py plan/scoped): an unmapped file REFUSES the lane; only the mapped cases run and all of them must PASS. Known gap (23 Dec 2026): the presentation cases check mobile layout, public counts and page timing; none asserts a logo, footer or badge. A presentation release therefore also needs a real-browser look at the changed pages after it is live.",
  "features": {
   "presentation": {
@@ -309,6 +309,20 @@
    "cases": [
     "J3-SEARCH-001",
     "J3-SEARCH-009"
+   ]
+  },
+  "f5_job_files": {
+   "comment": "F5: a job can carry one description file (job_file.js rules and store, routes/jobfile.js upload, removal and download). J2-JOBS-008 runs job_file_f5.test.mjs at the release sha (ci): both boards, other companies refused, wrong and oversized files refused, storage and database failures. The live staff refusals (J1-PERM-003, J1-PERM-004) and the two job-posting cases are required too. Not covered: a real R2 bucket, the staff form in a browser, virus scanning.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/job_file.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/jobfile.js"
+   ],
+   "cases": [
+    "J2-JOBS-008",
+    "J2-JOBS-007",
+    "J1-POST-006",
+    "J1-PERM-003",
+    "J1-PERM-004"
    ]
   },
   "h40_accent_search": {

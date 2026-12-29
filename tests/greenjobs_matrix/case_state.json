@@ -576,6 +576,12 @@
    "tests": [],
    "note": ""
   },
+  "J2-JOBS-008": {
+   "state": "NEVER_RUN",
+   "run": "",
+   "tests": [],
+   "note": "Written for release 5 on 29 Dec (F5). job_file_f5.test.mjs is only on that release branch, so the case fails on a main checkout."
+  },
   "J2-JOBS-007": {
    "state": "OFFLINE_TEST",
    "run": "",

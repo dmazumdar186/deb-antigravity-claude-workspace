@@ -26,10 +26,12 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import dpa_guard  # noqa: E402
 
+# "Live" as on the boards (release.live_jobs_sql): a closing time earlier today is already closed.
 JOBS_SQL = """SELECT j.site, j.id AS job_id, j.title, e.name AS employer, j.location, j.posted_at, j.closing_at,
   j.apply_mode, j.apply_email, j.apply_url
 FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id
-WHERE j.status = 'live' AND (j.closing_at IS NULL OR substr(j.closing_at, 1, 10) >= substr(:at, 1, 10))
+WHERE j.status = 'live' AND (j.closing_at IS NULL OR CASE WHEN length(j.closing_at) <= 10
+  THEN j.closing_at >= substr(:at, 1, 10) ELSE j.closing_at > :at END)
 ORDER BY j.site, j.id"""
 APPS_SQL = """SELECT a.site, a.submitted_at, a.delivery_status, a.routed_to, j.title AS job, e.name AS employer,
   a.applicant_name, a.applicant_email, a.phone, a.cover_note, a.cv_key, a.id AS application_id
@@ -74,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(f"{src.as_uri()}?mode=ro", uri=True)
     try:
-        jobs = write_csv(c, JOBS_SQL, {"at": at.date().isoformat()}, out / "jobs_live.csv")
+        jobs = write_csv(c, JOBS_SQL, {"at": at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}, out / "jobs_live.csv")
         since = (at - timedelta(days=a.days)).date().isoformat()
         apps = write_csv(c, APPS_SQL, {"since": since}, out / "applications.csv")
     except sqlite3.Error as e:

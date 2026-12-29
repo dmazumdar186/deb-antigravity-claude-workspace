@@ -31,6 +31,7 @@ FILES = {
     "J3-ALERTS-005": ((ms.ALERT_LISTS, ms.ALERT_UNITS), ms.T3_ALERTS),
     "J3-ALERTS-006": ((ms.LISTMAIL,), ms.T3_REMINDER_CAP),
     "J1-COMPANY-010": ((ms.COMPANIES,), ms.T4_ACCENTS),
+    "J2-JOBS-008": ((ms.JOB_FILES,), ms.T5_JOB_FILES),
 }
 BROWSER = ms.T2_REGIONS_BROWSER
 node = pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
