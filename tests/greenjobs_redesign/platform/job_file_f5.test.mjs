@@ -94,7 +94,9 @@ for (const s of ['ie', 'uk']) {
     assert.equal((await visit(w, id)).status, 404);
     assert.equal(await jobPage(w, id), plain);
     assert.deepEqual(w.db.q(`SELECT action, actor, entity FROM audit_log WHERE entity_id = ?1 AND action LIKE 'job.file%' ORDER BY id`, id).map((a) => [a.action, a.actor, a.entity]),
-      [['job.file_set', OWN, 'job'], ['job.file_set', OWN, 'job'], ['job.file_remove', OWN, 'job']]);
+      [['job.file_set_attempt', OWN, 'job'], ['job.file_set', OWN, 'job'],
+        ['job.file_set_attempt', OWN, 'job'], ['job.file_set', OWN, 'job'],
+        ['job.file_remove_attempt', OWN, 'job'], ['job.file_remove', OWN, 'job']]);
     const after0 = w.db.q('SELECT title, description FROM jobs WHERE id = ?1', id)[0];
     assert.deepEqual([after0.title, after0.description], [v0.title, v0.description]);
   });
@@ -264,6 +266,32 @@ test('storage down: the page still shows, without the link; the upload and downl
   Object.assign(w.r2, { head, get, put });
   assert.equal((await upload(w, id, OWN, docxBytes(), { idem })).status, 200);
   assert.ok((await jobPage(w, id)).includes('(Word)'));
+});
+
+test('the database fails: before the file is stored nothing changes; after it the attempt is on record and a retry completes', async () => {
+  const w = await world();
+  const id = 'ie:strat:9001';
+  const rows = () => w.db.q(`SELECT action FROM audit_log WHERE entity_id = ?1 AND action LIKE 'job.file%' ORDER BY id`, id).map((r) => r.action);
+  const { batch } = w.env.DB;
+  const failOn = (nth) => { let n = 0; w.env.DB.batch = function b(...a) { n += 1; if (n === nth) throw new Error('down'); return batch.apply(this, a); }; };
+  const idem = crypto.randomUUID();
+  failOn(1);
+  assert.equal((await upload(w, id, OWN, PDF_BYTES, { idem })).status, 503);
+  assert.deepEqual([files(w), rows()], [[], []]);
+  failOn(2);
+  assert.equal((await upload(w, id, OWN, PDF_BYTES, { idem })).status, 503);
+  assert.deepEqual([files(w), rows()], [[jobFileKey(id)], ['job.file_set_attempt']]);
+  w.env.DB.batch = batch;
+  const done = await upload(w, id, OWN, PDF_BYTES, { idem });
+  assert.equal(done.status, 200);
+  assert.deepEqual(rows(), ['job.file_set_attempt', 'job.file_set']);
+  const rm = crypto.randomUUID();
+  failOn(2);
+  assert.equal((await call(w, 'POST', id, '/remove', OWN, { idem: rm })).status, 503);
+  assert.deepEqual([files(w), rows().at(-1)], [[], 'job.file_remove_attempt']);
+  w.env.DB.batch = batch;
+  assert.equal((await call(w, 'POST', id, '/remove', OWN, { idem: rm })).status, 200);
+  assert.equal(rows().at(-1), 'job.file_remove');
 });
 
 test('through the edge cache: a file added or removed in another data centre shows within 30 seconds', async (t) => {

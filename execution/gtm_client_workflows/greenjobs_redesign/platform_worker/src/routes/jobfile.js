@@ -79,6 +79,14 @@ async function writeFile(ctx, id, remove, opts) {
   const ids = [id];
   const tid = opts.employer ? null : twinIdOf(id);
   if (tid && (await db.prepare('SELECT 1 AS x FROM jobs WHERE id = ?1').bind(tid).first())) ids.push(tid);
+  const t = nowIso(now);
+  const detail = JSON.stringify(remove ? { ids } : { ids, ext: kind.ext, size: bytes.length });
+  // The attempt is on record before the file changes: a database failure afterwards can never leave a change without a trace.
+  try {
+    await db.batch(ids.map((x) => db.prepare(SQL_AUDIT).bind(t, actor, `${action}_attempt`, 'job', x, idemKey, detail)));
+  } catch (e) {
+    return storeDown(e);
+  }
   try {
     for (const x of ids) {
       if (remove) await env.CVS.delete(jobFileKey(x));
@@ -87,12 +95,14 @@ async function writeFile(ctx, id, remove, opts) {
   } catch (e) {
     return storeDown(e); // a retry writes the same keys again
   }
-  const t = nowIso(now);
-  const detail = JSON.stringify(remove ? { ids } : { ids, ext: kind.ext, size: bytes.length });
-  await db.batch(ids.flatMap((x) => [
-    db.prepare(SQL_TOUCH).bind(x, t),
-    db.prepare(SQL_AUDIT).bind(t, actor, action, 'job', x, idemKey, detail),
-  ]));
+  try {
+    await db.batch(ids.flatMap((x) => [
+      db.prepare(SQL_TOUCH).bind(x, t),
+      db.prepare(SQL_AUDIT).bind(t, actor, action, 'job', x, idemKey, detail),
+    ]));
+  } catch (e) {
+    return storeDown(e); // the same request sent again completes the record
+  }
   const saved = remove ? null : describeJobFile({ httpMetadata: { contentType: kind.type }, size: bytes.length });
   return json({ id, version: (await current()).version, file: view(saved) });
 }
