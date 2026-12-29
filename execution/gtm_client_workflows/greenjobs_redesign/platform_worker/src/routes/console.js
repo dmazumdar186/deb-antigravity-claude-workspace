@@ -158,6 +158,18 @@ export function storedToEditor(stored, parse) {
   return s.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>').join('\n');
 }
 
+/** Pure (F5): why the job description file was not added or removed, in plain words. Embedded in console.js. */
+export function fileErrorText(status, data) {
+  const code = data && typeof data.error === 'string' ? data.error : '';
+  if (code === 'file_too_large') return 'the file is larger than 5 MB.';
+  if (code === 'file_empty') return 'the file is empty.';
+  if (code === 'unsupported_file') return 'it is not a PDF or Word file.';
+  if (code === 'unauthenticated' || status === 401) return 'you are signed out. Sign in again and try once more.';
+  if (code === 'forbidden' || code === 'not_found') return 'this account cannot change the file of this job.';
+  if (code === 'rate_limited' || status === 429) return 'too many requests. Wait a minute and try again.';
+  return 'the site could not complete this just now. Wait a minute and try again.';
+}
+
 /**
  * Pure (B5.1, prod E2E 3 Dec): the console line for a refused save, from the API's status and error code. Each code
  * gets a true message; only the real version clash (stale_version) says someone else edited the job. `staff` is the
@@ -243,6 +255,10 @@ ${moreRegions('uk')}
 <textarea id="desc" name="description" maxlength="20000" rows="10" hidden tabindex="-1" aria-hidden="true"></textarea>
 <p id="desc-count" class="hint count">0 characters</p>
 <p id="desc-hint" class="hint">Type as in a document: Enter starts a new paragraph, Shift+Enter a new line. Select text, then use a button (Ctrl+B bold, Ctrl+I italic, Ctrl+U underline, Ctrl+Z undo). Heading turns the line into a heading and back. Links: https://, http:// or mailto: only.</p></div>
+<div class="desc"><label for="jd-file">Job description file (PDF or Word, up to 5 MB)</label>
+<input id="jd-file" type="file" accept=".pdf,.doc,.docx" aria-describedby="jd-hint">
+<p id="jd-hint" class="hint">Optional. Visitors can download it from the job page. The description above is still needed: search uses it.</p>
+<p id="jd-now" class="hint" hidden><span id="jd-text"></span> <a id="jd-open">Download</a> <button type="button" id="jd-remove">Remove file</button></p></div>
 <label>Closing date <input name="closing" type="date"></label>
 <label>Apply via <select name="apply_mode"><option value="email">Email (on-site form)</option><option value="link">External link (ATS)</option></select></label>
 <label data-apply-for="email">Apply email (blank = site default inbox) <input name="apply_email" type="email" maxlength="254"></label>
@@ -316,6 +332,49 @@ const CONSOLE_JS = `'use strict';
     try { data = await res.json(); } catch (e) { data = {}; }
     return { status: res.status, data };
   }
+  // F5: the job description file. It is sent after the job itself is saved, as raw bytes, to that job's own address.
+  const FILE_MAX = 5 * 1024 * 1024;
+  const fileErrorText = ${fileErrorText.toString()};
+  const fileInput = document.getElementById('jd-file');
+  const fileNow = document.getElementById('jd-now');
+  const fileUrl = (id) => '/api/admin/jobs/' + encodeURIComponent(id) + '/file';
+  async function sendFile(id, file) {
+    try {
+      const res = await fetch(fileUrl(id), { method: 'POST', credentials: 'same-origin', body: file,
+        headers: { 'Content-Type': 'application/octet-stream', 'Idempotency-Key': crypto.randomUUID() } });
+      let data = {};
+      try { data = await res.json(); } catch (e) { data = {}; }
+      return res.status < 400 ? '' : fileErrorText(res.status, data);
+    } catch (e) { return 'the request did not reach the site. Check your connection and try again.'; }
+  }
+  // The file the opened job already has (nothing for a new or copied job: a copy starts without the file).
+  async function showFile(id) {
+    if (!fileNow) return;
+    fileNow.hidden = true;
+    if (!id) return;
+    let r = null;
+    try { r = await api('GET', fileUrl(id) + '/info'); } catch (e) { return; }
+    const f = r.status === 200 ? r.data.file : null;
+    if (!f || form.elements.job_id.value !== id) return; // another job was opened meanwhile
+    document.getElementById('jd-text').textContent = 'Current file: ' + f.label + ', ' + (f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : (f.size / 1048576).toFixed(1) + ' MB') + '. Choose another file to replace it.';
+    document.getElementById('jd-open').href = fileUrl(id);
+    fileNow.hidden = false;
+  }
+  if (fileNow) document.getElementById('jd-remove').addEventListener('click', async () => {
+    const id = form.elements.job_id.value;
+    if (!id || saving || !window.confirm('Remove the file from this job? Visitors can no longer download it.')) return;
+    let r = null;
+    saving = true;
+    try { r = await api('POST', fileUrl(id) + '/remove', {}); } catch (e) { r = null; } finally { saving = false; }
+    if (!r || r.status >= 400) { say('File not removed: ' + (r ? fileErrorText(r.status, r.data) : 'the request did not reach the site. Check your connection and try again.')); return; }
+    if (form.elements.job_id.value === id) {
+      fileNow.hidden = true;
+      // the removal was one version step; a larger step means someone else edited the job, and Save must still say so
+      if (r.data.version === Number(form.elements.version.value) + 1) form.elements.version.value = String(r.data.version);
+    }
+    say('File removed.');
+    load();
+  });
   function cell(text) { const td = document.createElement('td'); td.textContent = text == null ? '' : String(text); return td; }
   function button(label, fn) { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.addEventListener('click', fn); return b; }
   function showView(urls) {
@@ -494,6 +553,8 @@ const CONSOLE_JS = `'use strict';
       el.value = v == null ? '' : String(v);
     }
     form.elements.job_id.value = j.id;
+    if (fileInput) fileInput.value = '';
+    showFile(j.id);
     const secs = j.sectors || [];
     form.elements.sector1.value = secs[0] || ''; form.elements.sector2.value = secs[1] || ''; form.elements.sector3.value = secs[2] || '';
     const site = j.id.split(':')[0];
@@ -540,6 +601,7 @@ const CONSOLE_JS = `'use strict';
     copying = null; storedDesc = null; form.elements.closing.required = false;
     HTMLFormElement.prototype.reset.call(form); form.elements.job_id.value = ''; form.elements.version.value = '';
     form.elements['site_' + SITE].checked = true;
+    showFile('');
     syncMode(); syncSites(); showView([]); loadEditor();
     document.getElementById('form-title').textContent = 'Post a job';
   });
@@ -568,6 +630,11 @@ const CONSOLE_JS = `'use strict';
     const descOut = storedDesc != null ? storedDesc : f.description.value; // unedited: byte-identical, CR included
     if (editor && !descOut.trim()) { say('Not saved: write a description.'); editor.focus(); return; }
     if (descOut.length > 20000) { say('Not saved: the description is ' + (descOut.length - 20000) + ' characters over the 20,000 limit (formatting counts). Shorten it and save again.'); if (editor) editor.focus(); return; }
+    const file = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+    if (file && (file.size > FILE_MAX || !file.size || !/\\.(pdf|docx?)$/i.test(file.name))) {
+      say('Not saved: ' + fileErrorText(400, { error: file.size > FILE_MAX ? 'file_too_large' : file.size ? 'unsupported_file' : 'file_empty' }) + ' Choose another job description file or clear the choice.');
+      fileInput.focus(); return;
+    }
     const body = {};
     for (const k of ['title', 'employer', 'location', 'description', 'summary', 'closing', 'apply_mode', 'sal_text', 'currency', 'status', 'job_type', 'workplace', 'period']) {
       if (f[k].value !== '') body[k] = f[k].value;
@@ -601,10 +668,18 @@ const CONSOLE_JS = `'use strict';
     if (!r) { say('Not done: the request did not reach the site; check your connection and try again'); return; }
     if (r.status >= 400) say(saveErrorText(r.status, r.data, STAFF));
     else {
-      say('Saved. It is on the public board within 5 minutes.');
       const urls = r.data.urls || (r.data.url ? [r.data.url] : []);
       document.getElementById('new-job').click();
       if (body.status !== 'draft') showView(urls);
+      let fileError = '';
+      if (file) { // the form is already empty again, so opening another job while the file is on its way loses nothing
+        const ids = [r.data.id].concat(r.data.ids || []).filter(Boolean);
+        say('Saved. Sending the file, please keep this page open...');
+        saving = true;
+        fileError = await sendFile(ids.find((x) => x.indexOf(SITE + ':') === 0) || ids[0], file);
+        saving = false;
+      }
+      say(fileError ? 'The job is saved, but the file was not added: ' + fileError + ' Open the job with Edit to add the file.' : 'Saved. It is on the public board within 5 minutes.');
     }
     load();
   });

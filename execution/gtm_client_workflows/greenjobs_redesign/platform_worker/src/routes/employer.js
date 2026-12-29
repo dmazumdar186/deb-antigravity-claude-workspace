@@ -47,6 +47,7 @@ import { htmlPage } from '../accounts/routes.js';
 import { employerScopeHintHtml } from '../accounts/scope_hints.js';
 import { candidateFolderAddAllowed, charge, cvAccessActive, employerEntitlementRoute, entitlementRow, folderVisibleIds, promoteJob, refund } from '../accounts/entitlements.js';
 import { employerApplicationsRoute } from './applications.js';
+import { jobFileRoute, writeContentType } from './jobfile.js';
 
 const JOB_PATH = /^\/api\/employer\/jobs\/([^/]+)$/;
 const CLOSE_PATH = /^\/api\/employer\/jobs\/([^/]+)\/close$/;
@@ -334,6 +335,8 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
   }
   const method = request.method;
   const ctx = { env, site, now, request, actor: who.email };
+  // F5: the job description file, for the company's own jobs only (staff on /employer: any job, as elsewhere here)
+  const jobFile = () => jobFileRoute(ctx, path, { employer: !who.staff, scope: (id) => jobInScope(env.DB, id.slice(0, 2), id, who) });
 
   if (method === 'GET') {
     if (path === '/employer') return new Response(null, { status: 301, headers: { Location: '/employer/' } });
@@ -357,6 +360,8 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
     }
     if (path === '/employer/console.css') return consoleAsset('console.css');
     if (path === '/api/employer/jobs') return listOwn(ctx, who);
+    const file = await jobFile();
+    if (file) return file;
     const extra = await extrasGet(ctx, who, path, new URL(request.url));
     if (extra) return extra;
     const apps = await employerApplicationsRoute({ ...ctx, path }, who, path, new URL(request.url));
@@ -367,7 +372,7 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
   }
   if (method !== 'POST' && method !== 'PUT') return err('method_not_allowed', 405);
   if (request.headers.get('Origin') !== new URL(request.url).origin) return err('csrf', 403);
-  if (!(request.headers.get('Content-Type') || '').toLowerCase().startsWith('application/json')) return err('unsupported_media_type', 415);
+  if (!(request.headers.get('Content-Type') || '').toLowerCase().startsWith(writeContentType(method, path))) return err('unsupported_media_type', 415);
   const idemKey = request.headers.get('Idempotency-Key') || '';
   if (!UUID_RE.test(idemKey)) return err('idempotency_key_required', 400);
   ctx.idemKey = idemKey.toLowerCase();
@@ -375,6 +380,8 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
   if (method === 'POST' && path === '/api/employer/jobs') return createOwn(ctx, who);
   const fw = await foldersWrite(ctx, who, method, path);
   if (fw) return fw;
+  const file = await jobFile();
+  if (file) return file;
   const promote = PROMOTE_PATH.exec(path);
   if (method === 'POST' && promote) {
     const pp = parseJobId(promote[1], site);

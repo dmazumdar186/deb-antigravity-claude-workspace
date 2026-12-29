@@ -93,6 +93,10 @@ export class FakeR2 {
     if (!o) return null;
     return { httpMetadata: o.httpMetadata, arrayBuffer: async () => o.bytes.buffer.slice(0) };
   }
+  async head(key) {
+    const o = this.objects.get(key);
+    return o ? { size: o.bytes.length, httpMetadata: o.httpMetadata, customMetadata: o.customMetadata } : null;
+  }
   async delete(key) {
     this.objects.delete(key);
   }

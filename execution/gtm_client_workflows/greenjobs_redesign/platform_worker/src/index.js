@@ -28,6 +28,7 @@ import { decideReview, listReview, REVIEW_DECIDE_PATH, reviewAsset, reviewHtml }
 import { BOARD_JOBS_PARAMS, boardJobsRoute, boardRoute, configRoute, employersIndexHtml, homeRoute, htmlResponse, pageParams, SITE_PARAMS, statsRoute } from './routes/board.js';
 import { isLivePagePath, landingRoute, slashRedirectPath } from './routes/landing.js';
 import { exportJobs, getJob, JOBS_PARAMS, listJobs } from './routes/public.js';
+import { JOB_FILE_PATH, jobFileRoute, PUBLIC_JOB_FILE_PATH, publicJobFile, writeContentType } from './routes/jobfile.js';
 import { corsHeaders, preflight, siteForHost } from './site.js';
 import { liveValues, stampPage } from './live_stamp.js';
 import { clientIp, err, intVar, json, nowIso, sha256Hex, todayUtc, UUID_RE } from './util.js';
@@ -47,6 +48,7 @@ import { newsletterAdmin, newsletterConsoleHtml, newsletterConsoleJs, newsletter
 const JOB_PATH = /^\/api\/jobs\/([^/]+)$/;
 const ADMIN_JOB_PATH = /^\/api\/admin\/jobs\/([^/]+)$/;
 const ADMIN_CLOSE_PATH = /^\/api\/admin\/jobs\/([^/]+)\/close$/;
+const STAFF_FILES = { employer: false, scope: async () => ({ ok: true }) }; // F5: staff may handle the file of any job
 const NEWSLETTER_ADMIN = /^\/api\/admin\/newsletters(\/|$)/;
 const OLD_JOB_PATH = /^\/jobs\/(\d{1,20})\/[^/]*\.asp$/i;
 // Cron retry lease: a row a tick claimed is not picked again for 5 min (> 25 rows x 10 s send timeout).
@@ -324,6 +326,7 @@ export function createHandler(deps = {}) {
       if (path === '/api/admin/employer-logos') return auth.kind === 'staff' ? listEmployerLogos(ctx) : err('forbidden', 403);
       const m = ADMIN_JOB_PATH.exec(path);
       if (m) return getAdminJob(ctx, m[1]);
+      if (JOB_FILE_PATH.test(path)) return auth.kind === 'staff' ? jobFileRoute(ctx, path, STAFF_FILES) : err('forbidden', 403);
       return err('not_found', 404);
     }
     if (method !== 'POST' && method !== 'PUT') return err('method_not_allowed', 405);
@@ -338,7 +341,7 @@ export function createHandler(deps = {}) {
 
     // CSRF: same-origin Origin header and a JSON body are both required on every write.
     if (request.headers.get('Origin') !== new URL(request.url).origin) return err('csrf', 403);
-    if (!(request.headers.get('Content-Type') || '').toLowerCase().startsWith('application/json')) return err('unsupported_media_type', 415);
+    if (!(request.headers.get('Content-Type') || '').toLowerCase().startsWith(writeContentType(method, path))) return err('unsupported_media_type', 415);
     const idemKey = request.headers.get('Idempotency-Key') || '';
     if (!UUID_RE.test(idemKey)) return err('idempotency_key_required', 400);
     ctx.idemKey = idemKey.toLowerCase();
@@ -387,6 +390,7 @@ export function createHandler(deps = {}) {
     if (NEWSLETTER_ADMIN.test(path)) return newsletterAdmin({ ...ctx, transport: deps.mailTransport }, path);
     const review = REVIEW_DECIDE_PATH.exec(path);
     if (method === 'POST' && review) return decideReview(ctx, review[1]);
+    if (JOB_FILE_PATH.test(path)) return auth.kind === 'staff' ? jobFileRoute(ctx, path, STAFF_FILES) : err('forbidden', 403); // a person, never a service token
     const close = ADMIN_CLOSE_PATH.exec(path);
     if (method === 'POST' && close) return closeJob(ctx, close[1]);
     const edit = ADMIN_JOB_PATH.exec(path);
@@ -411,6 +415,8 @@ export function createHandler(deps = {}) {
     if (wrongEd) return wrongEd;
     // Staff-uploaded employer logos (routes/logos.js): read from R2 by the employer's current D1 key, on any host.
     if (isLogoServePath(path)) return serveLogo(request, env, site, path);
+    const jobFile = PUBLIC_JOB_FILE_PATH.exec(path); // F5: only while the job is live (routes/jobfile.js)
+    if (jobFile && (method === 'GET' || method === 'HEAD')) return publicJobFile({ env, site, now, request }, jobFile[1]);
 
     // Feed import is server to server: an Access JWT (staff or an allow-listed service token) or bearer BUILD_TOKEN.
     if (path === '/api/admin/import') {

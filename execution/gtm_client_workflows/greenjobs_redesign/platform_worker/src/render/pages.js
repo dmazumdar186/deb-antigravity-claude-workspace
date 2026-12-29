@@ -159,7 +159,7 @@ export function employerLink(site, name) {
 }
 
 /** One job page: the per-job loop body of build_edition(). */
-export function jobPage(j, jobs, { site, today, canonical, indexable, reqHost = '', edOrigins = null }) {
+export function jobPage(j, jobs, { site, today, canonical, indexable, reqHost = '', edOrigins = null, file = null }) {
   const ed = edition(site);
   const domain = esc(SHELL[site].site);
   const similar = similarJobs(j, jobs, ed.currency, 4);
@@ -186,7 +186,9 @@ export function jobPage(j, jobs, { site, today, canonical, indexable, reqHost = 
     ['Salary', salaryCell], ['Salary source', salarySourceLine(j)], ['Advertised by', j.agency ? 'Recruitment agency' : 'Direct employer'],
     ['Posted', j.posted ? dateLong(j.posted) : ''], ['Closes', j.closing ? dateLong(j.closing) : ''], ['Sector', j.sectors.join(', ')]];
   const dl = rows.filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
-  const bodyHtml = j.description_html || `<p>${esc(j.summary)}</p>`;
+  // F5: the employer's own file, a download only (routes/jobfile.js); without one the page is unchanged
+  const fileLink = file ? `<p><a href="/api/jobs/${encodeURIComponent(j.id)}/file">Download the full job description (${esc(file.label)})</a></p>` : '';
+  const bodyHtml = (j.description_html || `<p>${esc(j.summary)}</p>`) + fileLink;
   const salCaveat = sal && isUnverified(j) ? `<p class="job__sal-caveat muted" data-sal-caveat>${esc(UNVERIFIED_NOTE)}.</p>` : '';
   const closedChip = `<span class="tag tag--closed" data-closed-chip${isClosed(j, today) ? '' : ' hidden'}>Closed</span>`;
   const sector = j.sectors[0] || '';

@@ -22,6 +22,7 @@ import { isLive, liveWhere } from '../live.js';
 import { isOldPlatformUrl } from '../oldplatform.js';
 import { employerLogo } from '../render/brand.js';
 import { r2Logo } from '../render/logo_key.js';
+import { jobFileForPage } from '../job_file.js';
 
 export const PAGE_SIZE = 25;
 export const CACHE_SECONDS = 300; // edge TTL; a job write replaces the entry sooner (src/edge_cache.js)
@@ -271,7 +272,7 @@ export async function boardRoute(request, env, hostSite, now, ctx = null) {
     const id = idOfSlug(site, slug);
     const hit = id && jobs.find((j) => j.id === id);
     if (hit) {
-      const res = htmlResponse(jobPage(hit, jobs, { site, today, canonical: hit.url, indexable, reqHost: url.hostname, edOrigins: edOrigins(env) }), 200);
+      const res = htmlResponse(jobPage(hit, jobs, { site, today, canonical: hit.url, indexable, reqHost: url.hostname, edOrigins: edOrigins(env), file: await jobFileForPage(env, hit.id) }), 200);
       await countView(request, env, site, hit.id, now, ctx);
       return res;
     }
