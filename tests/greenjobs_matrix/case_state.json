@@ -1,6 +1,6 @@
 {
  "_doc": "Real state of every case in cases.json. Edit this file, then run execution/gtm_client_workflows/greenjobs_redesign/matrix_state.py --write to regenerate the table in deliverables/greenjobs_migration_2026-11-06/qa/TEST_MATRIX_STATE.md. States are defined in matrix_state.py.",
- "as_of": "2026-12-28",
+ "as_of": "2026-12-29",
  "cases": {
   "J1-SIGNIN-001": {
    "state": "OFFLINE_TEST",
@@ -319,8 +319,8 @@
    "note": ""
   },
   "J1-COMPANY-008": {
-   "state": "NEVER_RUN",
-   "run": "",
+   "state": "STAGING_RUN",
+   "run": "staging run 52421777818, 29 Dec",
    "tests": [],
    "note": "The fix is live (tracker H8, closed 28 Dec). Its test, companies_row_no_id_h8.test.mjs, is only on the release branch (b0b5b840), so nothing on main covers it."
   },
@@ -1093,32 +1093,32 @@
    "note": "The matrix runner looks for test titles that exist only on the release branches, so the case FAILS on a main checkout."
   },
   "J1-ACCOUNTS-011": {
-   "state": "NEVER_RUN",
-   "run": "",
+   "state": "STAGING_RUN",
+   "run": "staging run 52421777818, 29 Dec",
    "tests": [],
    "note": "Written for release 2 of 28 Dec. Its test files (region_split_gre1.test.mjs and test_region_split_gre1.py) are only on that release branch, so it cannot run on a main checkout."
   },
   "J1-COMPANY-009": {
-   "state": "NEVER_RUN",
-   "run": "",
+   "state": "STAGING_RUN",
+   "run": "staging run 52421777818, 29 Dec",
    "tests": [],
    "note": "Written for release 2 of 28 Dec. Its test files (h5_edge_cases.test.mjs and registration_duplicates_b13.test.mjs) are only on that release branch, so it cannot run on a main checkout."
   },
   "J2-APPS-003": {
-   "state": "NEVER_RUN",
-   "run": "",
+   "state": "STAGING_RUN",
+   "run": "staging run 52421777818, 29 Dec",
    "tests": [],
    "note": "Written for release 2 of 28 Dec. Its test files (member_apply_g76.test.mjs) are only on that release branch, so it cannot run on a main checkout."
   },
   "J3-SEARCH-008": {
-   "state": "NEVER_RUN",
-   "run": "",
+   "state": "STAGING_RUN",
+   "run": "staging run 52421777818, 29 Dec",
    "tests": [],
    "note": "Written for release 2 of 28 Dec. Its test files (live_counts_h30.test.mjs, edge_cache_b12.test.mjs and renamed_sector_gre6.test.mjs) are only on that release branch, so it cannot run on a main checkout."
   },
   "J6-EMAIL-004": {
-   "state": "NEVER_RUN",
-   "run": "",
+   "state": "STAGING_RUN",
+   "run": "staging run 52421777818, 29 Dec",
    "tests": [],
    "note": "Written for release 2 of 28 Dec. Its test files (candidate_mail_b8.test.mjs, mail_sender_f9.test.mjs and list_ramp_min_sample.test.mjs) are only on that release branch, so it cannot run on a main checkout."
   }
