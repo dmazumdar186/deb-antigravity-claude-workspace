@@ -131,6 +131,19 @@ async function stampStats(env, site, now, url, ctx) {
   return null;
 }
 /**
+ * H44: a page the Worker builds itself (account pages, the result page of a form sent without scripts) with the live
+ * job figures in its footer; it is built with 0. Status and headers (cookies, no-store) are kept. Anything that is not
+ * an HTML page with a figure to fill in goes out untouched, and so does the page when the figures cannot be read.
+ */
+async function stampOwnPage(res, env, site, now, url, ctx) {
+  if (!res.body || !/text\/html/i.test(res.headers.get('Content-Type') || '')) return res;
+  const html = await res.text();
+  const stats = html.includes('data-live=') ? await stampStats(env, site, now, url, ctx) : null;
+  const out = new Response(stats ? stampPage(html, stats, site) : html, res);
+  for (const h of ['ETag', 'Content-Length']) out.headers.delete(h);
+  return out;
+}
+/**
  * A static page (Pages, the origin behind the /{site}/* route) with the live job figures written in as it is served.
  * Fail open: the origin page goes out untouched when it is not a 200 HTML page or the figures cannot be read; the
  * origin failing = 503. Origin headers (_headers rules) are kept; only the body and its validators change.
@@ -447,7 +460,7 @@ export function createHandler(deps = {}) {
         return new Response(null, { status: 301, headers: { Location: `${board}${path}${url.search}`, 'Cache-Control': 'public, max-age=300' } });
       }
     }
-    if (isAccountPath(path)) return accountRoute({ request, env, site, url, now, rate, mailer, waitUntil: ctx && typeof ctx.waitUntil === 'function' ? (p) => ctx.waitUntil(p) : null });
+    if (isAccountPath(path)) return stampOwnPage(await accountRoute({ request, env, site, url, now, rate, mailer, waitUntil: ctx && typeof ctx.waitUntil === 'function' ? (p) => ctx.waitUntil(p) : null }), env, site, now, url, ctx);
     if (method === 'GET' && path === '/api/export/jobs') return exportJobs(request, env, now);
     if (!path.startsWith('/api/')) {
       // The /jobs* route shadows the Pages _redirects rules for old job URLs (/jobs/<n>/<title>.asp), found by the
@@ -526,8 +539,8 @@ export function createHandler(deps = {}) {
     // Cross-origin from an ALLOWED_ORIGINS board (staging: one Pages project carries both editions), ?site= names
     // the edition of the job, exactly as for the sign-ups; same-origin, the Host decides.
     // A browser form posted without JS (Accept: text/html) gets the site's HTML result page, never raw JSON (eye r3 R3-2).
-    const page = (kind, res) => (method === 'POST' && wantsHtml(request)
-      ? formResultResponse({ env, site: signupSite(url, site, cors), url, today: todayUtc(now), kind, res }) : res);
+    const page = async (kind, res) => (method === 'POST' && wantsHtml(request)
+      ? stampOwnPage(await formResultResponse({ env, site: signupSite(url, site, cors), url, today: todayUtc(now), kind, res }), env, signupSite(url, site, cors), now, url, ctx) : res);
     if (method === 'POST' && path === '/api/apply') {
       // waitUntil: the delivery (mail + status update) runs after the 201 (QA 2026-11-22 Q-PERF-APPLY); src/routes/apply.js
       const waitUntil = ctx && typeof ctx.waitUntil === 'function' ? (p) => ctx.waitUntil(p) : null;

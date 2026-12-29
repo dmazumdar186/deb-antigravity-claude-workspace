@@ -632,3 +632,45 @@ test('fix MINOR 4 + 9: approved with 0 credits says so on the account page; Allo
   const html = await (await w.fetch(req('GET', '/ie/account/', { cookie: s.cookie, json: false }))).text();
   assert.match(html, /Bright Wind Ltd: approved\. You have no job credits yet, so you cannot post a job until GreenJobs staff add credits/);
 });
+
+// H44: the pages the Worker builds itself said "0 live roles" in the footer on live, 29 Dec 2026.
+test('H44: account pages and the no-script result page carry the live job count; fail open when it cannot be read', async () => {
+  const live = (html) => /data-live="n_jobs"[^>]*>([^<]*)</.exec(html)?.[1];
+  const w = await world({ ALERTS_ENABLED: '1' });
+  seedJob(w, { id: 'ie:strat:1', title: 'Hydrologist' });
+  seedJob(w, { id: 'ie:strat:2', title: 'Ecologist' });
+  for (const path of ['/ie/account/', '/ie/account/register', '/ie/account/register-company']) {
+    const r = await w.fetch(req('GET', path, { json: false }));
+    assert.equal(r.status, 200, path);
+    assert.match(r.headers.get('Cache-Control'), /no-store/, path);
+    assert.match(r.headers.get('Content-Type'), /text\/html/, path);
+    const html = await r.text();
+    assert.equal(live(html), '2', path);
+    assert.ok(html.trimEnd().endsWith('</html>'), path);
+  }
+  const uk = await w.fetch(req('GET', '/uk/account/', { site: 'uk', json: false }));
+  assert.equal(live(await uk.text()), '0', 'the other board counts its own jobs');
+
+  const form = (path) => new Request(`https://greenjobs.ie${path}`, { method: 'POST', body: new FormData(),
+    headers: { Accept: 'text/html', Origin: 'https://greenjobs.ie', 'CF-Connecting-IP': '198.51.100.250' } });
+  const res = await w.rawFetch(form('/api/apply'));
+  assert.ok(res.status >= 400 && res.status < 500, String(res.status));
+  assert.equal(live(await res.text()), '2');
+
+  const post = await w.fetch(req('POST', '/ie/account/sign-in', { body: { email: 'known@example.com' } }));
+  assert.match(post.headers.get('Content-Type'), /json/);
+  assert.equal((await post.json()).ok, true);
+
+  const broken = await world();
+  seedJob(broken, { id: 'ie:strat:1', title: 'Hydrologist' });
+  const prepare = broken.env.DB.prepare.bind(broken.env.DB);
+  let refused = 0;
+  broken.env.DB.prepare = (sql) => {
+    if (/FROM jobs/i.test(sql)) { refused += 1; throw new Error('D1 down'); }
+    return prepare(sql);
+  };
+  const r = await broken.fetch(req('GET', '/ie/account/', { json: false }));
+  assert.equal(r.status, 200);
+  assert.match(await r.text(), /Email me a sign-in link/);
+  assert.ok(refused > 0, 'the figures were really asked for and refused');
+});

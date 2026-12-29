@@ -187,7 +187,8 @@ ${helpHtml(c.site)}
 <p>Save jobs, set up job alerts, store your CV and apply in one click.</p>
 ${await candidateFormHtml(c)}
 <h2>Hiring?</h2>
-<p><a class="btn" href="/${c.site}/account/register-company">Register your company</a> to post and manage your own jobs. Already registered? Sign in above with your email address.</p>
+<p>Register your company to post and manage your own jobs. Already registered? Sign in above with your email address.</p>
+<p><a class="btn" href="/${c.site}/account/register-company">Register your company</a></p>
 <h2>Job alerts, saved jobs and leaving GreenJobs</h2>
 <p>Job alerts: set one up from any <a href="/${c.site}/jobs/index.html">job search</a>; sign in to see, change or stop yours. Saved jobs are in your account once you sign in.
 To stop an email, use the unsubscribe link at the bottom of it. To delete your account, sign in and choose "Delete my account", or email <a href="mailto:${esc(SIGNIN_HELP[c.site] || SIGNIN_HELP.ie)}">${esc(SIGNIN_HELP[c.site] || SIGNIN_HELP.ie)}</a> from the address of your account.</p>`;
