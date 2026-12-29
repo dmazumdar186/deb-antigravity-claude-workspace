@@ -197,3 +197,25 @@ def test_promote_and_its_smoke_share_the_value_and_the_restore_smokes_do_not():
     # a restored version has its own older token: the new value there would be a false FAIL, so those stay SKIP
     users = [s.get("id") for s in steps() if "steps.build_token" in json.dumps(s)]
     assert users == ["promote", "smoke"]
+
+
+def test_a_real_run_takes_the_value_out_of_the_process_environment(
+    cfg, tmp_path, monkeypatch, no_toml_placeholders
+):
+    """Helpers started with os.environ (the ledger CLI, git) must not receive it either."""
+    monkeypatch.setenv("GREENJOBS_NEW_BUILD_TOKEN", MADE_UP)
+    rel, fake = mk(resolved(cfg), "production", tmp_path, execute=False)
+    again = release.Release(
+        rel.cfg,
+        "production",
+        rel.sha,
+        rel.ledger_dir,
+        False,
+        runner=fake.runner,
+        api=fake.api,
+        http_get=fake.http_get,
+        workdir=rel.workdir,
+    )
+    assert again.new_build_token == MADE_UP
+    assert "GREENJOBS_NEW_BUILD_TOKEN" not in again.environ
+    assert "GREENJOBS_NEW_BUILD_TOKEN" not in os.environ

@@ -1592,6 +1592,10 @@ class Release:
         self.environ = dict(os.environ) if environ is None else dict(environ)
         # H14: taken out of the environment every child process gets; only deploy_worker hands it to wrangler
         self.new_build_token = self.environ.pop("GREENJOBS_NEW_BUILD_TOKEN", "")
+        if (
+            environ is None
+        ):  # a real run: helpers started with os.environ (the ledger CLI, git) must not get it either
+            os.environ.pop("GREENJOBS_NEW_BUILD_TOKEN", None)
         self.record = new_record(env, sha, execute)
         self.log: list[str] = []
         self.sleep: Callable[[float], None] = (
