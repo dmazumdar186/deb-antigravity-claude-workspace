@@ -1,0 +1,108 @@
+name: greenjobs-h5-staging
+
+# GreenJobs (client) tracker item H5: the edge, boundary and negative cases of the staff company, logo and job screens,
+# run on STAGING by h5_staging_cases.py. Started by hand only, from main. It deploys nothing; it creates "ZZ H5" test
+# data and closes it again. It waits for a running staging release (same concurrency group) and a release waits for it.
+# Before starting: mint a fresh staff and non-staff session (directives/gtm_client_workflows/mint_staging_sessions.md).
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Empty = whatever staging serves. Else the full 40-char sha staging must serve, or the run stops"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  h5:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: staging-gj
+    concurrency:
+      group: greenjobs-deploy-staging-gj
+      cancel-in-progress: false
+    env:
+      GJ: execution/gtm_client_workflows/greenjobs_redesign
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install the pinned Python packages, wrangler (session handoff) and Playwright (form cases)
+        run: |
+          python -m pip install --quiet -r "$GJ/requirements-greenjobs.txt"
+          npm ci --prefix "$GJ/platform_worker"
+          npm install --no-save --no-package-lock --prefix . playwright@1.63.0
+          npx --prefix . playwright install --with-deps chromium
+
+      # Same sources as the staging workflow: the environment secrets, else the sealed single-use R2 handoff.
+      - name: Get the staff and non-staff Access sessions (values never echoed)
+        env:
+          STAFF_SESSION: ${{ secrets.GREENJOBS_STAGING_GJ_STAFF_SESSION }}
+          NONSTAFF_SESSION: ${{ secrets.GREENJOBS_STAGING_GJ_NONSTAFF_SESSION }}
+          GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN || secrets.GREENJOBS_CF_TOKEN || secrets.GREENJOBS_CF_TOKEN_B }}
+          GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID || '6b0991735e0b119bf486ac8a99291402' }}
+          GREENJOBS_SMOKE_BUILD_TOKEN: ${{ secrets.GREENJOBS_STAGING_BUILD_TOKEN }}
+        run: |
+          [ -n "$STAFF_SESSION" ] && echo "::add-mask::$STAFF_SESSION"
+          [ -n "$NONSTAFF_SESSION" ] && echo "::add-mask::$NONSTAFF_SESSION"
+          ( umask 077
+            [ -n "$STAFF_SESSION" ] && printf '%s\n' "$STAFF_SESSION" > "$RUNNER_TEMP/gj_staff_session"
+            [ -n "$NONSTAFF_SESSION" ] && printf '%s\n' "$NONSTAFF_SESSION" > "$RUNNER_TEMP/gj_nonstaff_session"
+            true )
+          unset STAFF_SESSION NONSTAFF_SESSION
+          for role in staff nonstaff; do
+            f="$RUNNER_TEMP/gj_${role}_session"
+            if [ ! -f "$f" ]; then
+              if python "$GJ/ops/session_handoff_r2.py" fetch --role "$role" --out "$f"; then
+                v="$(cat "$f")"; echo "::add-mask::$v"; unset v
+              else
+                rm -f "$f"; echo "::warning::no $role session (secret or R2): its cases will be NOT RUN and this run will fail"
+              fi
+            fi
+            [ -f "$f" ] && echo "GJ_MATRIX_$(echo "$role" | tr a-z A-Z)_SESSION_FILE=$f" >> "$GITHUB_ENV"
+          done
+          exit 0
+
+      - name: Run the H5 cases on staging (a FAIL or a case that did not run fails this step)
+        env:
+          RELEASE: ${{ inputs.release }}
+          GREENJOBS_SMOKE_ACCESS_CLIENT_ID: ${{ secrets.GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID }}
+          GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET: ${{ secrets.GREENJOBS_STAGING_GJ_ACCESS_CLIENT_SECRET }}
+        run: python "$GJ/h5_staging_cases.py" --execute --release "$RELEASE" --out .tmp/h5_staging
+
+      - name: Remove the Access session files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/gj_staff_session" "$RUNNER_TEMP/gj_nonstaff_session"
+
+      - name: Show the result on the run page
+        if: always()
+        run: |
+          [ -f .tmp/h5_staging/h5_results.md ] && cat .tmp/h5_staging/h5_results.md >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: h5-staging-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .tmp/h5_staging/h5_results.json
+            .tmp/h5_staging/h5_results.md
+          include-hidden-files: true
+          retention-days: 90
+          if-no-files-found: warn

@@ -1065,6 +1065,25 @@ generates `deliverables/greenjobs_migration_2026-11-06/qa/TEST_MATRIX_STATE.md` 
 nightly job `matrix-offline` runs the `ci` cases whose files are on main; add an id there when its file is merged.
 `test_case_state.py` also checks every code line and test title cited in `qa/B9_PARITY_SPEC.md`.
 
+## H5: edge, boundary and negative cases on staging (2026-12-29)
+
+`h5_staging_cases.py` runs the staff company, logo and job cases, and one regression case for each of the 9 defects of
+2026-12-28, on both staging boards. `python3 execution/gtm_client_workflows/greenjobs_redesign/h5_staging_cases.py`
+lists the cases and sends nothing.
+
+  1. Mint BOTH sessions first (`mint_staging_sessions.md`, `--role both`). They last 2 hours, and a staging release signs
+     the staff session out and uses up the handoff copy, so mint after the release, not before.
+  2. Actions > `greenjobs-h5-staging` > Run workflow, from main. Input `release` (optional): the full sha staging must
+     serve. Do not start it while one staging release runs and another waits: GitHub keeps only one waiting run per
+     group and cancels the other.
+  3. It takes about 5 minutes. Green = every case ran and passed and the clean-up counted 0 open test jobs and 0 enabled
+     test companies. A missing session or service token gives NOT RUN, which fails the run.
+  4. The result (`h5_results.md` and `.json`, no personal data) is on the run page and in the artifact for 90 days.
+  5. Test data is named `ZZ H5 <run tag> ...` and stays on staging, closed and disabled. A run that was killed is
+     cleaned by the next run. No email is sent: case `create.mail` checks it.
+  6. A new case is one row in `CASES` (or in a table above it) plus the line that records its answer; a declared case
+     that nothing records is NOT RUN. Change an expected answer only when the site was changed on purpose.
+
 ## Maintenance release gate (2026-12-15)
 
 `release_count_gate.py` has two gate modes. `strict` (default) needs all 97 cases PASS. `maintenance` (staging CD, promote, post-deploy) still reports all 97 cases and makes them non-blocking only through the reviewable policy `deploy/release_impact.json`.
