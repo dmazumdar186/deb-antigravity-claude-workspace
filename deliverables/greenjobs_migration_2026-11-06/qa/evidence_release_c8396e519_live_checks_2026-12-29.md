@@ -11,3 +11,14 @@ LIVE CHECKS AFTER THE SECOND STEP OF THE RELEASE, 29 December 2026 (UTC). Both s
 8. Daily alert email: on 29 December the run at 07:00 did not happen, because the closing-date reminder emails to employers had used up a shared limit (50 reminders that day). After the release it ran at 09:55:54 for all 75 alerts; no email was due, because no new job matched (last new live job: 21 December). Reminders and alert emails no longer share that limit.
 9. Slow database: a page waits 3 seconds, asks once more, stops after about 15 seconds; then the last good copy of the job page or job list is shown if there is one, otherwise a page "This page is not available right now. We could not load this page. Please try again in a minute." Covered by automated tests, not forced on the live sites.
 10. Fault on 29 December, before the second step: between 09:47 and 09:48 the greenjobs.ie job list answered with an error (seen at 09:47:42 and 09:47:56; well again from 09:48:11). The home pages and the greenjobs.co.uk job list stayed up. Cause: the daily database backup ran at 09:46 instead of at night and blocks the database while it runs. Its start time was moved on 29 December (merged 10:10) so that it runs at night from now on; the first night run has not happened yet.
+
+## Uptime alert drill on STAGING (H32), 29 Dec 10:50:34-10:54:37 UTC
+
+Staging Worker `greenjobs-platform-staging`, release c8396e519, uptime check switched on with a 1-minute interval.
+
+| Target | Result | Audit rows |
+|---|---|---|
+| a board page that does not exist (404) | alert raised at the second failed check in a row | `uptime.slow` 10:51:05, 10:52:05, 10:53:05, 10:54:05; `uptime.down` 10:52:05 |
+| `/ie/jobs/` (healthy) | no alert | none |
+
+Limit: staging has no alert address and no mail provider, so no email was sent. The three settings were put back; all 85 bindings equal the ones before the drill.
