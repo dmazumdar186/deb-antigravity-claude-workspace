@@ -72,6 +72,7 @@
       "c8396e519832679076cbb2db3482d95766f60780"
     ],
     "release/2026-12-29-accent-search": ["ee1c89a5c9caaf4aec48ecf8e3a79335a13e3780"],
-    "release/2026-12-29-runtime-date": ["dd5415d194730da32056883e68d4f2636839efe2"]
+    "release/2026-12-29-runtime-date": ["dd5415d194730da32056883e68d4f2636839efe2"],
+    "release/2026-12-29-uptime-origin": ["abd1bb2548aa543d13eeb4c3ce652dcbb2428792"]
   }
 }
