@@ -803,6 +803,7 @@ Staging boards (2026-11-21): `greenjobs-stg-ie` / `greenjobs-stg-uk` on pages.de
 
 **Edge Cases:**
 - A banner target into the retired board (`/browse-jobs/<employer>`, `*.cms.asp`) is never rendered (oldplatform rule): employer pages become `/{ed}/jobs/index.html?q=<employer>`, the social-network page the matching GreenJobs profile, other info pages their first outbound link (CV Writers affiliate link). `href_live` keeps the original.
+- A leaderboard never leaves the board on the static pages (client 3 Dec 2026 on banners: "just GJ site"): it opens the employer search while that employer has live roles, else its own page `/{ed}/promoted/<slug>/` (`banner_pages`, `templates/banner_page.html`, in the sitemap), which carries the outside link. Pages the Worker renders (job list, job, sector, employer, landing) still use `banner_targets` through `site_assets.gen.js`. Test: `test_banner_pages.py`.
 - The live pages expose no Strategies ClientPK and the Recruiters export has no logo column: logos map by JobPK, then employer name.
 - Same filename with different bytes on the two sites is stored as `{site}_{file}`.
 - Banners rotate per view on live; `main.js` rotates/shuffles; without JS the first of each pool shows.
