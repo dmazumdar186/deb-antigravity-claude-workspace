@@ -55,7 +55,7 @@ ProdCraft is AFV Property Services' long-term head of operations and head of tec
 - Human deliverables carry no debug, counts or machine payload; machine state goes to logs/D1.
 - Spec §3 behaviour is fixed: enquiry saved before the callback number is asked; immediate email alert on callback request.
 - Spec §5 launch tracking is fixed: visits, completed forms, callback requests (queries in `site/ops/kpi.sql`, §KPIs below).
-- Contact form category selector offers all 7 categories (buying, selling, rentals, wholesaling, investing, repossession, contractor), even while a regulated page is held.
+- Contact form category selector offers all 9 categories (buying, selling, rentals, wholesaling, investing, repossession, contractor, estate-agent, professional), even while a regulated page is held.
 - Footer shows the trading name "AFV Property Services" with a copyright line. The registered company name and number are **hidden in production** until AFV confirms them (rename from AFV Investment Ltd pending), and listed for the client (HANDOFF client item 1). No placeholder is ever rendered (build gate).
 - Every page: `<title>` ≤ 60 characters, meta description ≤ 155 (build gate).
 
@@ -137,6 +137,19 @@ Targets are guesses with no AFV history; after 4 weeks of live traffic, reset ea
 
 - 2026-11-24: Created with the ten-seat executive panel (`board/EXEC_PANEL.md`) and Phase-1 advisory memo (`board/ADVISORY_MEMO_phase1.md`).
 - 2026-11-24 (fix round 3, board r2 P2-P4/P7 + panel r2): real scripts list, env names, current decisions, output contract (hidden facts, 7 categories, SEO bounds), KPIs with targets and falsification lines; decision log moved to `deliverables/afv_property_2026-11-24/DECISION_LOG.md`.
+
+- 2026-12-29: spec R02 (AFVPS-SPEC-WEB-002-R01, About page): ten-section About page driven by `site/content/about.json`, 9 enquiry categories, spec-wording test, one-command test suite.
+
+## About page: how to change it without code (2026-12-29)
+
+Approved wording lives in `site/content/about.json` (also editable in the CMS). `qa/spec_about.mjs` compares the page with Axel's PDF word for word, so change wording only on his word and keep the new document beside the old one in `research/spec/` (not committed).
+
+1. **Founder portrait:** put the genuine photo in `site/assets/img/gen` and write its path in `founder.photo` in `about.json`, folder included (e.g. `gen/axel.webp`); until then the section runs without one. Never a generated or stock face.
+2. **Testimonial or case study:** genuine and approved by the person only; add it in `site/content/testimonials.json` (CMS: Testimonials) with its consent date. Nothing invented, no "coming soon" people.
+3. **Target market:** add the county to `about.json`; the map lights it up from `england_counties.json`.
+4. **Test everything:** `npm test` in `site/` (all suites side by side on throwaway databases, then a clean rebuild). Then `bash ../qa/lint.sh`.
+5. **Release:** commit → `npm run deploy:preview` → look at it → `npm run deploy` → record the rollback target in `HANDOFF.md`. One client document = one release; new asks go into the next one.
+6. **Launch gate:** the build refuses `launch: true` while `legal_name` is empty.
 
 ## Business email: Zoho Mail (client decision, 2026-11-26)
 

@@ -213,6 +213,52 @@
     d.addEventListener('keydown', function (e) { if (e.key === 'Escape') conceal(); });
   });
 
+  /* About: target markets. The list (links or buttons) and the county shapes highlight each other; a tap keeps the choice */
+  $$('[data-markets]').forEach(function (box) {
+    var tip = $('[data-market-tip]', box), items = $$('[data-market]', box), shapes = $$('[data-county]', box), kept = null;
+    var show = function (id) {
+      shapes.forEach(function (s) {
+        var on = s.getAttribute('data-county') === id; s.classList.toggle('is-on', on);
+        if (on) { tip.textContent = s.getAttribute('data-name'); tip.style.setProperty('--tx', s.getAttribute('data-cx')); var b = s.getBBox(); tip.style.setProperty('--ty', (b.y / s.ownerSVGElement.viewBox.baseVal.height * 100).toFixed(1)); }
+      });
+      items.forEach(function (b) { b.classList.toggle('is-on', b.getAttribute('data-market') === id); if (b.tagName === 'BUTTON') b.setAttribute('aria-pressed', String(kept === b.getAttribute('data-market'))); });
+      tip.hidden = !id;
+    };
+    var keep = function (id) { kept = kept === id ? null : id; show(kept); };
+    items.concat(shapes).forEach(function (el) {
+      var id = el.getAttribute('data-market') || el.getAttribute('data-county');
+      el.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') show(id); });
+      el.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') show(kept); });
+      el.addEventListener('focus', function () { show(id); });
+      el.addEventListener('blur', function () { show(kept); });
+      if (el.tagName !== 'A') el.addEventListener('click', function () { keep(id); });
+    });
+    d.addEventListener('keydown', function (e) { if (e.key === 'Escape' && kept) { kept = null; show(null); } });
+  });
+
+  /* About: testimonials. The track scrolls natively; arrows and dots appear when there is more than one */
+  $$('[data-carousel]').forEach(function (box) {
+    var track = $('.tst__track', box), slides = $$('.tst__item', track), at = 0;
+    if (slides.length < 2) return;
+    var go = function (i) { i = Math.max(0, Math.min(slides.length - 1, i)); track.scrollTo({ left: slides[i].offsetLeft - slides[0].offsetLeft, behavior: reduced ? 'auto' : 'smooth' }); };
+    var btn = function (cls, label, fn) { var b = d.createElement('button'); b.type = 'button'; b.className = cls; b.setAttribute('aria-label', label); b.setAttribute('aria-controls', track.id); b.addEventListener('click', fn); return b; };
+    var nav = d.createElement('div'); nav.className = 'tst__nav';
+    var prev = btn('tst__arrow tst__arrow--prev', 'Previous testimonial', function () { go(at - 1); }), next = btn('tst__arrow', 'Next testimonial', function () { go(at + 1); });
+    var dots = slides.map(function (s, i) { return btn('tst__dot', 'Testimonial ' + (i + 1) + ' of ' + slides.length, function () { go(i); }); });
+    [prev].concat(dots, [next]).forEach(function (b) { nav.appendChild(b); });
+    box.appendChild(nav);
+    var mark = function () {
+      at = Math.round(track.scrollLeft / (slides[1].offsetLeft - slides[0].offsetLeft));
+      dots.forEach(function (b, i) { b.setAttribute('aria-current', String(i === at)); });
+      prev.disabled = at === 0; next.disabled = at === slides.length - 1;
+      track.style.setProperty('height', slides[at].offsetHeight + 'px');
+    };
+    track.addEventListener('scroll', function () { w.requestAnimationFrame(mark); }, { passive: true });
+    w.addEventListener('resize', mark);
+    w.addEventListener('load', mark);
+    mark();
+  });
+
   /* motion layer: GSAP + ScrollTrigger (cdnjs) + Lenis (jsDelivr), pinned versions with SRI, then motion.js.
      Not on lead pages (calm, conversion-first) and never under reduced motion; the page is complete without it. */
   if (!reduced && !$('.lp-main') && 'IntersectionObserver' in w) {

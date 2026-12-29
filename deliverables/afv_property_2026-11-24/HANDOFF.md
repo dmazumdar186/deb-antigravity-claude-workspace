@@ -23,7 +23,7 @@
 - **Hero (wow round, supersedes the Three.js and canvas frame-sequence heroes):** see "Wow round" below.
 - Lead-page video: none yet. Each lead page shows its photoreal still; set video_webm/video_mp4/video_poster in content/lead_pages.json to render a muted looping clip (planned: Kling cinemagraphs after the Higgsfield top-up).
 - **Backend:** Cloudflare Pages Functions + D1 `afv-enquiries` (region WEUR, id `5bc4be1a-6c93-44ce-8a3a-48a3a919df71`), binding `DB`, schema `site/migrations/0001_init.sql` (tables `enquiries`, `callbacks`, `events`).
-  - `POST /api/enquiry`: validate (name, email, one of 7 categories), honeypot (`website` field: answers ok, stores nothing), Turnstile verify (required; see fix round 1), session-key dedupe (see fix round 1), rate limit 6 per ip_hash per 10 min, insert, return `{id, token}` (token = HMAC of id). Logs `form_complete`; Telegram alert in `waitUntil` (fails open).
+  - `POST /api/enquiry`: validate (name, email, one of 9 categories), honeypot (`website` field: answers ok, stores nothing), Turnstile verify (required; see fix round 1), session-key dedupe (see fix round 1), rate limit 6 per ip_hash per 10 min, insert, return `{id, token}` (token = HMAC of id). Logs `form_complete`; Telegram alert in `waitUntil` (fails open).
   - `POST /api/callback {id, token, phone, best_time}`: HMAC check, phone check, upsert into `callbacks`, status `callback_requested`, then **immediate alerts in parallel**: email + Telegram. Email failure → a second Telegram message naming the failure. Identical resubmit returns `duplicate` with no second alert. Alert outcomes are written to `events` (`alert:callback:email:ok|fail`, `alert:callback:telegram:ok|fail`).
   - `POST /api/event`: `page_view` and `form_start` (cookieless, aggregated per minute in `event_counts`), in-memory rate limit. `GET /api/health`: D1 ping.
   - Alert recipient is a constant in `site/lib/common.js`: `ALERT_TO = 'debanjan@prodcraft.fyi'`. It is not configurable by env, so no other address can receive alerts.
@@ -69,6 +69,22 @@ Backlog: `qa/JEEVANA_LESSONS_AUDIT.md` FAIL items 1, 2 and 6 (item 5, the eye re
 - **Ops via GitHub Actions:** `.github/workflows/afv_ops.yml` (`*/15 * * * *` plus `workflow_dispatch`, which defaults to a dry run) runs `site/ops/run.mjs` (Node 22, no dependencies). It uses the same dispatch code as the Worker (`ops/src/index.js`), with D1 reached through the Cloudflare D1 HTTP query API. Each run checks `/` and `/api/health`. The first run in UTC hour 03 runs retention, the first run in Monday's UTC hour 08 sends the heartbeat, and the `ops_runs` markers (migration 0003) stop a job running twice in its period. The window is the whole hour because GitHub schedules can start late. Alerts: site DOWN once, then RECOVERED. A failing job alerts once (`ops_state` `job_fail:<job>`), then sends RECOVERED. If D1 itself is unreachable, the alert goes out at most hourly. A failed job or an alert that could not be sent turns the run red. `--dry-run` probes, counts what retention would delete (`DELETE`/`UPDATE` become `SELECT COUNT(*)`), prints the Telegram text, and writes and sends nothing. `--offline` adds an empty in-memory D1 stand-in for a box without credentials. `--at <ISO>` simulates the run time. The `afv-ops` Worker stays optional: deploy it only when a cron slot is free, then disable the workflow so the jobs do not run twice. The markers would stop double retention, but uptime alerts could still double.
 - **Lazy retention:** `functions/api/enquiry.js` deletes, after each new enquiry (in `waitUntil`), at most 50 of the oldest enquiries older than `RETENTION_DAYS` (Pages var, default 365, floor 30), together with their callbacks. It fails silently and is a backstop for the scheduled job.
 - **Preview E2E:** `qa/e2e_live_r2.mjs` reads `BASE_URL` (an origin; default production).
+
+## About page, spec R02 (2026-12-29): what changed
+
+- `/about` rebuilt to AFVPS-SPEC-WEB-002-R01: ten sections in Axel's order and wording, map of England's counties with his markets, who-we-help cards, values, approach, leadership. Data: `site/content/about.json`. How to edit: directive, "About page".
+- 9 enquiry categories; `npm test` runs every suite; build blocks launch without `legal_name`.
+
+**Continuity:** backup 1: git history of the site; backup 2: D1 export (`qa/restore_rehearsal.sh`). Workaround 1: `npm run deploy` from any clone; workaround 2: upload `public/` in the Cloudflare dashboard. Fallback 1: roll back to the recorded deployment; fallback 2: the previous About page from git.
+
+**Questions for Axel (2026-12-29):**
+1. Is the company now registered as "AFV Property Services Ltd"? Name, number and registered office are needed before launch.
+2. Please send a genuine portrait of yourself.
+3. Testimonials: only real ones, with written permission for name and photo.
+4. Markets are drawn as ceremonial counties (Buckinghamshire includes Milton Keynes, West Midlands is the metropolitan county, Greater London includes the City). Correct?
+5. The Areas page still lists the 11 areas from your first document. Keep them beside the new markets, or replace them?
+6. Please have your adviser check the "below their assessed market value" line and the private lender and investor wording before launch.
+7. Are the photos on the About page fine, or do you have your own?
 
 ## Fix round 3 (2026-11-24, board r2 + panel r2 backlog): what changed
 
@@ -180,6 +196,8 @@ Three `wrangler pages dev` instances on one `--persist-to` dir (run `wrangler d1
 
 **Wow6 round (local, 2026-11-24, not deployed):** nav hover is a colour change only (the pill is aria-current alone; the "Areas" seen on /about was the hover state of the clicked link in the mid-transition still); sticky callback on a solid navy strip, footer keeps room for it, hidden while a form is in view; Selling photo = `assets/img/gen/sell-home.webp` (`sell.webp` cropped to drop the vintage car; also used on /sell-a-home). Functional `qa/results_wow6_local.json` 246/246 (fresh D1), wow `qa/results_wow6_perf.json` 19/19, Hallmark PASS, screens `qa/screens/wow6/` (+ `desktop_12_about-settled`).
 
+**2026-12-29:** `about-hero.webp` re-cut from `suffolk.webp` (box 776,0,1696,1072, light warm tone): the old crop cut a passer-by at its edge.
+
 **Wow5 round (local, 2026-11-24, not deployed):** /about hero gets a graded editorial crop (`assets/img/gen/about-hero.webp` from `suffolk.webp`, hero grade + soften + grain) sharing the text's top and bottom edges; header is its own view-transition layer that holds, then switches in the same frame as the new page (no click-time nav change); phones navigate instantly (no cross-document transition) and the sticky callback has no band; how it works is one timeline with outlined serif numerals on the drawing gold line (vertical on phones, numerals in a 40 px column). Functional `qa/results_wow5_local.json` 242/242 (fresh D1), wow `qa/results_wow5_perf.json` 18/18, Hallmark PASS, screens `qa/screens/wow5/` (production sitekey).
 
 **Wow4 round (local, 2026-11-24, not deployed):** index rows stack a full-width photo above the text at <= 800 px (no follow photo, hover effects only on fine pointers); step numerals in one fixed-width column, gutter dots removed; East Suffolk label inland on a leader, area pill tied to its dot by a leader; feature-row body follows the title (CTA pinned to the photo's bottom edge, photos 16:9 / 4:3 / 16:10); index titles never shift on hover; a clicked nav link takes the current-page state before the old page is captured. Functional `qa/results_wow4_local.json` 238/238 (fresh D1), wow `qa/results_wow4_perf.json` 18/18, Hallmark PASS, screens `qa/screens/wow4/` (production sitekey).
@@ -226,7 +244,7 @@ Nothing below shows on the site as a placeholder: each item is omitted or reword
 5. Whether "one point of contact" is true (removed until confirmed).
 6. Business email address → `site.json` `contact_email` (contact page, privacy notice contact route; today the contact form is the route).
 7. Facebook and Instagram URLs → `site.json` `social`.
-8. Axel's surname, role title, biography and photo → `pages.json` `about.founder` (`surname`, `role`, `bio`, `photo`). The /about Founder section is **hidden** until `surname`, `photo` and `bio` all exist (`founderReady()` in `build.mjs`); until then "Where we work" runs full width.
+8. Axel's genuine portrait → `content/about.json` leadership photo. Name and biography came with spec R02; the section shows without a photo until it arrives.
 9. ICO registration number (data protection fee paid?) → privacy notice.
 10. Retention period agreed by AFV (site says 12 months; `RETENTION_DAYS` = 365 in `site/ops/wrangler.toml`).
 11. Local market notes per area, written from AFV's own experience (the area pages now omit them).
@@ -246,3 +264,5 @@ Nothing below shows on the site as a placeholder: each item is omitted or reword
 - The withdrawn wholesaling PDF may still be served from Cloudflare's edge cache until the cached copy expires or is purged: verify the 301 after the next deploy (Fix round 3).
 - Page-view counts above 20 per minute per event are dropped by the write guard (undercount only at very high traffic).
 - Quote alignment (Resend → Gmail SMTP, GA4 → cookieless counters + Cloudflare Web Analytics) is still open from round 0.
+
+hallmark-house: 54 — the client's approved spec AFVPS-SPEC-WEB-002-R01 sets a section label above each About heading ("OUR STORY", "OUR VALUES"); recorded 2026-12-29.

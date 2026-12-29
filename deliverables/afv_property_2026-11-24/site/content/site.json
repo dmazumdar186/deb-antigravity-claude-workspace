@@ -12,6 +12,10 @@
   },
   "nav": [
     {
+      "label": "About us",
+      "href": "/about"
+    },
+    {
       "label": "Sell your home",
       "href": "/sell-your-home"
     },
@@ -22,10 +26,6 @@
     {
       "label": "Areas",
       "href": "/areas"
-    },
-    {
-      "label": "About",
-      "href": "/about"
     },
     {
       "label": "Guides",
@@ -64,6 +64,14 @@
     {
       "value": "contractor",
       "label": "Contractor enquiries"
+    },
+    {
+      "value": "estate-agent",
+      "label": "Estate agent enquiries"
+    },
+    {
+      "value": "professional",
+      "label": "Professional partnerships"
     }
   ],
   "best_times": [

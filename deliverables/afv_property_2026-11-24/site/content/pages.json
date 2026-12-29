@@ -1,34 +1,4 @@
 {
-  "about": {
-    "title": "About AFV Property Services",
-    "description": "AFV Property Services is a new UK property business helping people buy, sell and rent homes in four regions of England.",
-    "headline": "A property business built on straight answers.",
-    "intro": "AFV Property Services is a new property business, founded by Axel. We help people buy, sell and rent homes, and we work with investors and local trades, in East Suffolk, west London, the West Midlands and west Cumbria.",
-    "founder": {
-      "name": "Axel",
-      "role": "",
-      "bio": ""
-    },
-    "values": [
-      {
-        "title": "Plain English",
-        "text": "We explain prices, fees and timescales without jargon, and put them in writing."
-      },
-      {
-        "title": "No pressure",
-        "text": "You decide what happens next. We never ask you to sign anything on the spot."
-      },
-      {
-        "title": "Honest signposting",
-        "text": "If free, independent advice would help you more than we can, we will tell you where to find it."
-      },
-      {
-        "title": "Local focus",
-        "text": "We concentrate on a short list of areas so we can know them properly."
-      }
-    ],
-    "role": "Before you agree to anything, we set out in writing what AFV will do for you and any fee involved."
-  },
   "sell": {
     "title": "Sell your home | AFV Property Services",
     "description": "Thinking of selling a home in East Suffolk, west London, the West Midlands or west Cumbria? Get a straight answer on your options.",
