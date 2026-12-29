@@ -328,6 +328,8 @@ def validate(site: Path, jobs_by_edition: dict[str, list[dict[str, Any]]], data_
     hdr = (site / "_headers").read_text(encoding="utf-8") if (site / "_headers").exists() else None
     indexed = hdr is not None and "X-Robots-Tag" not in hdr
     job_pages: dict[str, int] = {}
+    # Jobs the live board itself lists (set by ops/mirror_deploy.py only) widen the edition rule by their own class.
+    live_loc = {ed: {j.get("loc_class") for j in jobs_by_edition.get(ed) or [] if j.get("on_live_board")} for ed in EDITION_LOC}
     alternates_by_rel: dict[str, list[tuple[str, str]]] = {}
     for page in pages:
         rel = page.relative_to(site).as_posix()
@@ -488,7 +490,7 @@ def validate(site: Path, jobs_by_edition: dict[str, list[dict[str, Any]]], data_
         em = re.match(r"^(ie|uk)/", rel)
         if em and not EXEMPT_RE.match(rel):
             # Edition rule: no role card (location badge) whose class is outside this edition's set.
-            outside = sorted({lc for lc in re.findall(r'<span class="tag tag--loc" data-loc="([^"]*)"', raw) if lc not in EDITION_LOC[em.group(1)]})
+            outside = sorted({lc for lc in re.findall(r'<span class="tag tag--loc" data-loc="([^"]*)"', raw) if lc not in EDITION_LOC[em.group(1)] | live_loc[em.group(1)]})
             if outside:
                 fails.append(f"{rel}: role card with location class {', '.join(outside)} on the {em.group(1)} edition (outside its inclusion rule)")
 
