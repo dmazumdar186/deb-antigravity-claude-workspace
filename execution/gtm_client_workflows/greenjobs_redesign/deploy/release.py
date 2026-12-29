@@ -26,6 +26,7 @@ outputs: {ledger-dir}/deploy_record.json, {ledger-dir}/ledger.jsonl, {ledger-dir
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import html
 import json
@@ -34,12 +35,13 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -1588,6 +1590,8 @@ class Release:
         # scripts confine --out to their own repo's .tmp/deliverables (15 Dec staging run 49531838124 refused _gate/.tmp).
         self.workdir = workdir or (payload_root() / ".tmp" / "greenjobs_release" / env)
         self.environ = dict(os.environ) if environ is None else dict(environ)
+        # H14: taken out of the environment every child process gets; only deploy_worker hands it to wrangler
+        self.new_build_token = self.environ.pop("GREENJOBS_NEW_BUILD_TOKEN", "")
         self.record = new_record(env, sha, execute)
         self.log: list[str] = []
         self.sleep: Callable[[float], None] = (
@@ -1613,6 +1617,16 @@ class Release:
         problems = check_wrangler_toml(self.cfg, self.env)
         if problems:
             raise GateError("wrangler.toml: " + "; ".join(problems))
+        if self.new_build_token and self.kind != "production":
+            raise GateError(
+                "GREENJOBS_NEW_BUILD_TOKEN is for production only; staging keeps its known BUILD_TOKEN"
+            )
+        if self.new_build_token and not re.fullmatch(
+            r"[A-Za-z0-9_-]{32,128}", self.new_build_token
+        ):
+            raise GateError(
+                "GREENJOBS_NEW_BUILD_TOKEN must be 32 to 128 letters, digits, - or _ (value not shown)"
+            )
         if not self.execute:
             return
         if self.environ.get("GREENJOBS_RELEASE_TARGET") != self.env:
@@ -1842,9 +1856,38 @@ class Release:
             print(f"[{self.env}] WARNING Gaia feed fetch failed ({e}); seeding from the last good snapshot, "
                   f"{age:.1f} h old (fetched {fetched}, generated {gen}, maximum {GAIA_LAST_GOOD_MAX_AGE_H} h)")
 
+    @contextlib.contextmanager
+    def build_token_args(self) -> Iterator[list[str]]:
+        """H14: wrangler arguments that put the new BUILD_TOKEN into the very version this deploy makes. A separate
+        `secret put` would make a second version that lkg.json does not name (R4 then refuses the next promote).
+        Secrets the file does not name are kept. The value goes through a 0600 file, never argv, log or record.
+        """
+        if not self.new_build_token:
+            yield []
+            return
+        print(
+            f"[{self.env}] this deploy replaces the Worker secret BUILD_TOKEN (value not shown)"
+        )
+        if not self.execute:
+            yield ["--secrets-file", "<temporary 0600 file>"]
+            return
+        fd, name = tempfile.mkstemp(
+            prefix="gj-secrets-", suffix=".json"
+        )  # mkstemp: 0600
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump({"BUILD_TOKEN": self.new_build_token}, fh)
+            yield ["--secrets-file", name]
+        finally:
+            Path(name).unlink(missing_ok=True)
+
     def deploy_worker(self) -> None:
         # RELEASE_SHA: GET /api/health reports which commit is serving (smoke and humans compare it to the sha)
-        out = self.run(f"Worker deploy -> {self.ec['worker']}", self.wr("deploy", "--var", f"RELEASE_SHA:{self.sha}"))
+        with self.build_token_args() as secret_args:
+            out = self.run(
+                f"Worker deploy -> {self.ec['worker']}",
+                self.wr("deploy", "--var", f"RELEASE_SHA:{self.sha}", *secret_args),
+            )
         vid = DRY if not self.execute else parse_worker_version(out)
         if not vid:
             raise StepError(

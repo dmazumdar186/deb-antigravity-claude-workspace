@@ -37,7 +37,10 @@ BEFORE = [
     ("Set up Node 22", None),
     ("Install pinned wrangler", None),
     ("Pull the staging record + smoke for this sha from R2", NOT_BOOT),
-    ("Fallback - the staging ledger artifact", "${{ !inputs.bootstrap_lkg && steps.r2.outcome != 'success' }}"),
+    (
+        "Fallback - the staging ledger artifact",
+        "${{ !inputs.bootstrap_lkg && steps.r2.outcome != 'success' }}",
+    ),
     ("Pull the production ledger", None),
     ("Staging smoke passed", NOT_BOOT),
     ("The staging evidence of exactly this sha", NOT_BOOT),
@@ -46,17 +49,30 @@ BEFORE = [
     ("Fail closed - target", None),
     ("Deploy lock in R2", None),
     ("Bootstrap the first LKG", "${{ inputs.bootstrap_lkg }}"),
+    (
+        "One-time production build token",
+        NOT_BOOT,
+    ),  # H14, 29 Dec: added later; never runs with bootstrap or recover
     ("Promote (previous versions", NOT_BOOT),
     ("Smoke tests against production", "steps.promote.outcome == 'success'"),
-    ("Record the promote + smoke result", "always() && steps.promote.outcome != 'skipped'"),
-    ("Automatic rollback", "failure() && (steps.smoke.outcome == 'failure' || steps.record.outcome == 'failure' || "
-     "steps.promote.outcome == 'failure') || cancelled() && steps.promote.outcome != 'skipped'"),
+    (
+        "Record the promote + smoke result",
+        "always() && steps.promote.outcome != 'skipped'",
+    ),
+    (
+        "Automatic rollback",
+        "failure() && (steps.smoke.outcome == 'failure' || steps.record.outcome == 'failure' || "
+        "steps.promote.outcome == 'failure') || cancelled() && steps.promote.outcome != 'skipped'",
+    ),
     ("Production record + smoke.json to R2", "always()"),
     ("Release the R2 deploy lock", "always()"),
     ("Ledger to job summary", "always()"),
     ("Upload deploy ledger artifact", "always()"),
-    ("Alert - the production promote attempt failed", "always() && steps.promote.outcome != 'skipped' && "
-     "(steps.promote.outcome != 'success' || steps.smoke.outcome != 'success' || steps.record.outcome != 'success')"),
+    (
+        "Alert - the production promote attempt failed",
+        "always() && steps.promote.outcome != 'skipped' && "
+        "(steps.promote.outcome != 'success' || steps.smoke.outcome != 'success' || steps.record.outcome != 'success')",
+    ),
 ]
 PRINTS = ("The inputs this run compares", "After a stop, name the input")
 RECOVER = {

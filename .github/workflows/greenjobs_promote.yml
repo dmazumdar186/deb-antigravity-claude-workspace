@@ -498,6 +498,22 @@ jobs:
           [ -f "$LEDGER/lkg.json" ] || { echo "::error::bootstrap returned without writing lkg.json"; exit 1; }
           echo "lkg.json bootstrapped from live production and pushed to R2; nothing was deployed"
 
+      # H14 (29 Dec): Cloudflare never gives a Worker secret back, so the export check had no value to use. Each promote
+      # makes a fresh one; release.py ships it inside the same Worker version it deploys (no extra version: lkg.json
+      # stays true) and the smoke below uses it. It lives only in this job, masked. With GREENJOBS_PROD_BUILD_TOKEN set,
+      # that value is the Worker's own and nothing is replaced.
+      - name: One-time production build token for the export check (masked; never stored)
+        id: build_token
+        if: ${{ !inputs.bootstrap_lkg }}
+        env:
+          STORED: ${{ secrets.GREENJOBS_PROD_BUILD_TOKEN }}
+        run: |
+          [ -z "$STORED" ] || { echo "GREENJOBS_PROD_BUILD_TOKEN is set: the Worker keeps its token"; exit 0; }
+          t="$(openssl rand -hex 32)"
+          [ "${#t}" = 64 ] || { echo "::error::could not make a build token"; exit 1; }
+          echo "::add-mask::$t"
+          echo "value=$t" >> "$GITHUB_OUTPUT"
+
       - name: Promote (previous versions, D1 Time Travel bookmark, migration gate, migrate, Worker, boards)
         id: promote
         if: ${{ !inputs.bootstrap_lkg }}
@@ -507,6 +523,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
           ALLOW_DESTRUCTIVE: ${{ inputs.allow_destructive }}
           GH_TOKEN: ${{ github.token }}   # release.py verify_promotable re-checks greenjobs-ci for this sha (C4)
+          GREENJOBS_NEW_BUILD_TOKEN: ${{ steps.build_token.outputs.value }}   # H14; empty = the Worker keeps its token
         run: |
           extra=()
           [ "$ALLOW_DESTRUCTIVE" = "true" ] && extra+=(--allow-destructive)
@@ -527,7 +544,7 @@ jobs:
         if: steps.promote.outcome == 'success'
         env:
           CANARY: ${{ inputs.canary }}
-          GREENJOBS_SMOKE_BUILD_TOKEN: ${{ secrets.GREENJOBS_PROD_BUILD_TOKEN }}
+          GREENJOBS_SMOKE_BUILD_TOKEN: ${{ steps.build_token.outputs.value || secrets.GREENJOBS_PROD_BUILD_TOKEN }}
           GREENJOBS_SMOKE_ACCESS_CLIENT_ID: ${{ inputs.canary && secrets.GREENJOBS_PROD_ACCESS_CLIENT_ID || '' }}
           GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET: ${{ inputs.canary && secrets.GREENJOBS_PROD_ACCESS_CLIENT_SECRET || '' }}
         run: |
