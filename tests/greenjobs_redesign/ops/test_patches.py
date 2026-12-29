@@ -112,6 +112,85 @@ def test_audit_missing_or_garbage_is_not_measured_and_fails(tmp_path):
     assert a["npm_high_critical"] is None and a["pip_advisories"] is None
 
 
+EXC = {
+    "id": "CVE-1",
+    "package": "Pillow",
+    "version": "13.0.0",
+    "approved_by": "operator",
+    "approved_on": "2026-12-29",
+    "expires_on": "2027-01-28",
+    "reason": "r",
+}
+VULN = {"id": "GHSA-1", "aliases": ["CVE-1"], "fix_versions": []}
+
+
+def _audit_rc(tmp_path, exc=None, vuln=None, version="13.0.0", today="2027-01-10"):
+    npm = _w(tmp_path, "n.json", {"vulnerabilities": {}})
+    dep = {"name": "pillow", "version": version, "vulns": [{**VULN, **(vuln or {})}]}
+    pip = _w(tmp_path, "p.json", {"dependencies": [dep]})
+    e = _w(tmp_path, "e.json", {"exceptions": [{**EXC, **(exc or {})}]})
+    out = tmp_path / "o.json"
+    args = ["--npm", npm, "--pip", pip, "--exceptions", e, "--write-json", out]
+    rc = A.main([str(x) for x in args] + ["--today", today])
+    return rc, json.loads(out.read_text())["audit"]
+
+
+@pytest.mark.parametrize("today", ["2026-12-29", "2027-01-28"])
+def test_audit_exception_passes_in_date_and_stays_visible(tmp_path, today):
+    rc, a = _audit_rc(tmp_path, today=today)
+    assert rc == 0 and a["findings"] == [] and a["pip_advisories"] == 1
+    assert a["accepted"] == ["pillow==13.0.0 GHSA-1 (accepted until 2027-01-28)"]
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {"today": "2027-01-29"},
+        {"today": "2026-12-28"},
+        {"version": "13.0.1"},
+        {"vuln": {"fix_versions": ["13.0.1"]}},
+        {"vuln": {"fix_versions": None}},
+        {"vuln": {"id": "CVE-2", "aliases": []}},
+        {"exc": {"package": "other"}},
+        {"exc": {"expires_on": "2027-01-29"}},
+        {"exc": {"expires_on": "soon"}},
+        {"exc": {"approved_by": ""}},
+        {"exc": {"reason": None}},
+    ],
+)
+def test_audit_exception_that_does_not_apply_still_fails(tmp_path, kw):
+    rc, a = _audit_rc(tmp_path, **kw)
+    assert rc == 1 and a["accepted"] == [] and len(a["findings"]) == 1
+
+
+def test_monthly_report_does_not_call_an_accepted_advisory_being_fixed():
+    au = {"at": "2026-12-29", "npm_high_critical": 0, "pip_advisories": 1}
+    line = MR.patch_lines({"audit": {**au, "accepted": ["x"]}})[0]
+    assert "1 known issue(s)" in line and "being fixed" not in line
+    au["pip_advisories"] = 2
+    assert "being fixed" in MR.patch_lines({"audit": {**au, "accepted": ["x"]}})[0]
+
+
+def test_audit_unreadable_exceptions_file_accepts_nothing():
+    day = date(2027, 1, 10)
+    for bad in (None, [], "x", {"exceptions": {}}, {"exceptions": ["x", None, 1]}):
+        assert A.active_exceptions(bad, day) == []
+
+
+def test_real_exceptions_are_valid_and_their_reason_holds():
+    rows = json.loads(A.EXCEPTIONS.read_text(encoding="utf-8"))["exceptions"]
+    for r in rows:
+        assert A.active_exceptions(
+            {"exceptions": [r]}, date.fromisoformat(r["approved_on"])
+        ), r["id"]
+    # The pillow exception rests on this project never calling ImageMath.
+    if any(r["package"] == "pillow" for r in rows):
+        users = [p for p in G.rglob("*.py") if "node_modules" not in p.parts]
+        assert users
+        for p in users:
+            assert "ImageMath" not in p.read_text(encoding="utf-8", errors="replace"), p
+
+
 def test_patch_state_merges_idempotently(tmp_path):
     p = tmp_path / "i" / "patches.json"
     PS.merge_write(p, "audit", {"a": 1})
@@ -171,18 +250,34 @@ def _run_issue_step(tmp_path, script, compat=None):
     bin_.mkdir()
     log = tmp_path / "gh.log"
     gh = bin_ / "gh"
-    gh.write_text(f'#!/bin/bash\necho "$*" >> "{log}"\n[ "$1 $2" = "issue list" ] && echo 52\nexit 0\n', encoding="utf-8")
+    gh.write_text(
+        f'#!/bin/bash\necho "$*" >> "{log}"\n[ "$1 $2" = "issue list" ] && echo 52\nexit 0\n',
+        encoding="utf-8",
+    )
     gh.chmod(0o755)
     f = tmp_path / "step.sh"
     f.write_text(script, encoding="utf-8")
     env = {
-        "PATH": f"{bin_}:/usr/bin:/bin", "RUNNER_TEMP": str(tmp_path), "GITHUB_RUN_ID": "7",
-        "GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "o/r",
+        "PATH": f"{bin_}:/usr/bin:/bin",
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_RUN_ID": "7",
+        "GITHUB_SERVER_URL": "https://github.com",
+        "GITHUB_REPOSITORY": "o/r",
     }
-    p = subprocess.run([BASH, "--noprofile", "--norc", "-e", "-o", "pipefail", str(f)], env=env, capture_output=True,
-                       text=True, encoding="utf-8", errors="replace")
+    p = subprocess.run(
+        [BASH, "--noprofile", "--norc", "-e", "-o", "pipefail", str(f)],
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     body = a / "body.md"
-    return p, body.read_text(encoding="utf-8") if body.exists() else "", log.read_text(encoding="utf-8")
+    return (
+        p,
+        body.read_text(encoding="utf-8") if body.exists() else "",
+        log.read_text(encoding="utf-8"),
+    )
 
 
 @pytest.mark.skipif(BASH is None, reason="bash not installed")
@@ -193,7 +288,10 @@ def test_audit_issue_step_updates_the_issue_with_and_without_compat(tmp_path):
         d.mkdir()
         p, body, calls = _run_issue_step(d, script, compat)
         assert p.returncode == 0, p.stderr
-        assert "- ws (high)" in body and "Run: https://github.com/o/r/actions/runs/7" in body
+        assert (
+            "- ws (high)" in body
+            and "Run: https://github.com/o/r/actions/runs/7" in body
+        )
         assert ("compat 95 days old" in body) is (compat is not None)
         assert "issue edit 52" in calls
 
@@ -201,14 +299,23 @@ def test_audit_issue_step_updates_the_issue_with_and_without_compat(tmp_path):
 @pytest.mark.skipif(BASH is None, reason="bash not installed")
 def test_audit_issue_step_old_form_is_the_december_failure(tmp_path):
     old = '{ cat "$RUNNER_TEMP/a/audit.md"; echo; cat "$RUNNER_TEMP/a/compat.md" 2>/dev/null; echo; } > "$RUNNER_TEMP/a/body.md"\n'
-    p, _, calls = _run_issue_step(tmp_path, "gh label create x || true\n" + old + "gh issue edit 52\n")
+    p, _, calls = _run_issue_step(
+        tmp_path, "gh label create x || true\n" + old + "gh issue edit 52\n"
+    )
     assert p.returncode != 0
     assert "issue edit" not in calls
 
 
 def test_audit_finding_still_fails_the_job():
     steps = _audit_steps()
-    fail, issue = steps["Fail the job on a finding"], steps["Open or update the single alert issue"]
+    fail, issue = (
+        steps["Fail the job on a finding"],
+        steps["Open or update the single alert issue"],
+    )
     assert fail["run"].strip() == "exit 1"
-    assert fail["if"] == issue["if"] == "steps.sum.outputs.rc != '0' || steps.compat.outputs.rc != '0'"
+    assert (
+        fail["if"]
+        == issue["if"]
+        == "steps.sum.outputs.rc != '0' || steps.compat.outputs.rc != '0'"
+    )
     assert not any(s.get("continue-on-error") for s in steps.values())

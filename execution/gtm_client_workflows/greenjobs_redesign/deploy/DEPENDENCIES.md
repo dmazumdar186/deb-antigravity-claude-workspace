@@ -6,7 +6,7 @@ Promise (proposal v1.0 line 127, RECORD.md P25): "security patches and dependenc
 
 | Dependency | Pinned | Used by | Patched by |
 |---|---|---|---|
-| Cloudflare Workers runtime, Pages, D1, R2 | `compatibility_date = "2026-09-01"` (platform_worker/wrangler.toml) | the Worker, boards, database | Cloudflare patches and hosts it; we review the compatibility date monthly (`deploy/compat_check.py`) |
+| Cloudflare Workers runtime, Pages, D1, R2 | `compatibility_date = "2026-11-16"` (platform_worker/wrangler.toml) | the Worker, boards, database | Cloudflare patches and hosts it; we review the compatibility date monthly (`deploy/compat_check.py`) |
 | Worker source (`platform_worker/src`) | no npm dependencies | production Worker | us (own code; CI SAST + tests) |
 | wrangler (exact devDependency) | `4.173.1`, `platform_worker/package-lock.json` | `deploy/release.py`, `ops/d1_backup.py`, `deploy_cloudflare.sh`, CD workflows, via `npx --no-install --prefix platform_worker wrangler` (run `npm ci` there first) | us: Dependabot weekly PR, then CI |
 | Python 3.11, Node 22 | `setup-python`/`setup-node` in workflows | CI, release | us (bump in a normal change); runner images by GitHub |
@@ -29,5 +29,6 @@ Promise (proposal v1.0 line 127, RECORD.md P25): "security patches and dependenc
 ## Alerts
 
 - `greenjobs-audit` (weekly Monday, plus manual): `npm audit` (wrangler and any production deps) and `pip-audit` on `requirements-greenjobs.txt`. A HIGH/CRITICAL npm finding (any pip advisory, as pip-audit JSON has no severity) or an unreadable audit output fails the job and opens or updates the single issue labelled `greenjobs-audit`. That issue is the operator alert channel.
+- Time-limited exceptions: `deploy/audit_exceptions.json`, only on the operator's word, at most 30 days each. An accepted pip advisory is still printed, but does not fail the run. It fails again when the entry expires, when a fixed version is published or when the pinned version changes. Current entry: pillow 13.0.0, CVE-2026-137940, until 28 January 2027.
 - First week of each month the same workflow runs `deploy/compat_check.py`: a `compatibility_date` older than 90 days fails the job with the flags to review. Bump it as a normal change (CI, staging smoke, promote).
 - Both write `patches.json` (artifact `greenjobs-patches-<run>`). Drop it into `<state>/inputs/patches.json` and `ops/monthly_report.py` prints a "Patches and updates" section; missing or null values print "not measured yet".

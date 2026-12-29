@@ -1,0 +1,14 @@
+{
+  "note": "Advisories the operator has accepted for a limited time. Read by audit_summary.py. An entry stops counting when it expires, when a fixed version exists, or when the pinned version changes. At most 30 days per entry; a renewal needs the operator's word again.",
+  "exceptions": [
+    {
+      "id": "CVE-2026-137940",
+      "package": "pillow",
+      "version": "13.0.0",
+      "approved_by": "operator",
+      "approved_on": "2026-12-29",
+      "expires_on": "2027-01-28",
+      "reason": "No fixed version exists. The flaw is a crash in ImageMath integer division, which this project never calls. Pillow is used only by offline build and scrape scripts, never by the live site."
+    }
+  ]
+}
