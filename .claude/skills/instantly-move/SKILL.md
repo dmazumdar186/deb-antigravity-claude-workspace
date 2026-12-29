@@ -28,8 +28,11 @@ Runbook with every edge case: `directives/infrastructure/instantly_migrate.md`. 
    `1cIBxBgaXzXlCbNrzD8Z1B2Mc79doX_eC`, download the parts, `M check-archive --dir $F --parts <downloaded>`.
    Never commit any of it: the repo is public.
 
-4. 1,586 used leads were deleted from the old account on 2026-12-29, so the final export lacks them. After `pack`, add the
-   lead rows that only the 2026-12-29 Drive archive has to `$F/data/leads/<campaign id>.jsonl`, so they are imported too.
+4. 8,065 leads were deleted from the old account on 2026-12-29 (1,586 used, then 6,479 from 12 campaigns the operator
+   stopped), so the final export lacks them. After `pack`, add the lead rows that only the 2026-12-29 Drive archive has to
+   `$F/data/leads/<campaign id>.jsonl`, so they are imported too. Keep each row's `status` and `lt_interest_status`: they
+   are the only record of who opted out. The 12 campaigns stay paused in the new account: never switch them on
+   without the operator's word (ids: `p12.json` in `leads_12_paused_campaigns_2026-12-29.tar.gz`, same Drive folder).
 
 ## 3. Import, before any inbox leaves the old account
 1. `M restore --dir $F`: read the plan. Every campaign and lead must be placed. Fix any `CHECK THE COPY` line.
