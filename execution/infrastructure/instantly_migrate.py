@@ -39,7 +39,7 @@ MINE_TAG = re.compile(r"^(Deb|JT$)")
 MINE_NAME = re.compile(r"^(JT - |DM_Jacob Tyler)")
 OTHER_TAG = re.compile(r"^(Siva|EM$)")
 R_CAMPAIGN = 2
-PART_BYTES = 8_000_000
+PART_BYTES = 5_000_000
 CAMPAIGN_FIELDS = ("name pl_value is_evergreen campaign_schedule sequences email_gap random_wait_max text_only "
                    "first_email_text_only daily_limit stop_on_reply link_tracking open_tracking stop_on_auto_reply "
                    "daily_max_leads prioritize_new_leads auto_variant_select match_lead_esp stop_for_company "

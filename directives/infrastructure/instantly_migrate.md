@@ -28,7 +28,8 @@ rebuild it with the new API key. The source workspace is shared, so only the ope
 2. Check 1 + 2, `verify`: a second pull with another page size and reverse order, compared by ID and content, plus
    Instantly's own lead and sent counters. Exit 1: something is missing or differs. Exit 3: the copy holds all the API
    returns, but Instantly counted more than it still holds.
-3. `pack`, upload `parts/` + `SHA256SUMS` to Drive, download them again.
+3. `pack`, upload `parts/` + `SHA256SUMS` to Drive, download them again. The Drive connector takes about 7.5 MB per upload,
+   so parts are 5 MB.
 4. Check 3, `check-archive --parts <downloaded>`: hashes and row counts of every file inside the archive.
 5. Cutover: pause the operator's campaigns, then repeat 1 to 4 with a new `--dir`. A copy taken while campaigns run is
    out of date from the next send. Keep the earlier export too: it can hold sent emails the source has since dropped.
