@@ -32,6 +32,39 @@ const SIGNING_KEY = 'test-account-signing-key-0123456789abcdef';
 // ---- browser -------------------------------------------------------------------------------------------------------
 const require = createRequire(import.meta.url);
 let browserP = null;
+// Journey 05 was killed by the 120 s file limit three times on CI (last: run 52588764451) without a word about where it
+// stood. Playwright's own launch limit is 180 s, longer than that, so a stuck Chromium start could never report itself.
+// Now a launch gets 30 s and one retry, and a file still running after HANG_NOTE_MS prints its last browser steps.
+// The note only prints: no test limit, assertion or result changes.
+const LAUNCH_MS = 30_000;
+const HANG_NOTE_MS = Number(process.env.GJ_HANG_NOTE_MS) || 90_000;
+const trace = [];
+const started = Date.now();
+export function note(line) {
+  trace.push(`${((Date.now() - started) / 1000).toFixed(1)}s ${String(line).replace(/\s+/g, ' ').slice(0, 200)}`);
+  if (trace.length > 25) trace.shift();
+}
+const pwLogger = { isEnabled: (name) => name === 'api', log: (name, severity, message) => note(message) };
+setTimeout(() => {
+  process.stderr.write(`[journey harness] still running after ${HANG_NOTE_MS / 1000} s; last steps:\n  ${trace.join('\n  ') || '(none)'}\n`);
+}, HANG_NOTE_MS).unref();
+
+/** One launch, tried twice: only the browser start is repeated, never a check. `launch` is a parameter for its own test. */
+export async function launchBrowser(launch, { ms = LAUNCH_MS } = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    note(`chromium launch, attempt ${attempt}`);
+    try {
+      const b = await launch({ args: ['--no-sandbox', '--disable-gpu'], timeout: ms, logger: pwLogger });
+      note('chromium launched');
+      return b;
+    } catch (e) {
+      note('chromium launch failed: ' + String(e));
+      if (attempt === 2) throw e;
+      process.stderr.write(`[journey harness] Chromium did not start, trying once more: ${String(e).slice(0, 160)}\n`);
+    }
+  }
+}
+
 /** Resolves { browser, reason }. reason explains a BLOCKED run (no Playwright module, or Chromium did not launch). */
 export function chromium() {
   browserP ||= (async () => {
@@ -41,7 +74,7 @@ export function chromium() {
     }
     if (!pw) return { browser: null, reason: 'BLOCKED: playwright module not found in the resolvable paths' };
     try {
-      return { browser: await pw.chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] }), reason: '' };
+      return { browser: await launchBrowser((o) => pw.chromium.launch(o)), reason: '' };
     } catch (e) {
       return { browser: null, reason: 'BLOCKED: Chromium did not launch: ' + String(e).slice(0, 160) };
     }
@@ -66,7 +99,10 @@ export function staticSite({ liveApi = false } = {}) {
     const out = join(dir, 'site');
     const args = [BUILD, '--src', SRC, '--out', out, '--edition', 'both', '--data-fixture', join(SRC, 'data', '_fixture.json')];
     if (liveApi) args.push('--live-api');
-    const r = spawnSync('python3', args, { encoding: 'utf8' });
+    note('build_site.py starts');
+    const r = spawnSync('python3', args, { encoding: 'utf8', timeout: 60_000 });
+    note(`build_site.py ended, status ${r.status}`);
+    if (r.error) throw new Error('build_site.py did not finish: ' + String(r.error).slice(0, 200));
     if (r.status !== 0) throw new Error('build_site.py failed: ' + (r.stdout + r.stderr).slice(-400));
     process.on('exit', () => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ } });
     staticBuilds.set(key, out);
@@ -98,6 +134,11 @@ export async function startSite({ env = {}, seed = () => {}, staff = false, live
   seed(w);
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://local');
+    if (WORKER_PATH.test(url.pathname)) {
+      const what = `${req.method} ${url.pathname}`; // path only: a query can hold a sign-in token
+      note(`request ${what}`);
+      res.on('finish', () => note(`answered ${what} ${res.statusCode}`));
+    }
     if (!WORKER_PATH.test(url.pathname)) return serveStatic(site, url, res);
     try {
       const chunks = [];
