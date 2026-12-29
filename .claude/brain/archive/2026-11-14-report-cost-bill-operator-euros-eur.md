@@ -3,7 +3,7 @@ id: 2026-11-14-report-cost-bill-operator-euros-eur
 triggers: cost, bill, spend, price, invoice, ledger, usd, eur, euro, budget, quote, proposal, pricing, fee, gbp, pounds, sterling, dollars, costing, day rate
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-14
 confirmed: 2026-11-14
 source: 6b653c99cd84 (lesson-add commit; operator instruction not recorded elsewhere in repo)

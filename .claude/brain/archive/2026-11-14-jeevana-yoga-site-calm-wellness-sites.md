@@ -3,7 +3,7 @@ id: 2026-11-14-jeevana-yoga-site-calm-wellness-sites
 triggers: black, dark, button, band, section, palette, colour, yoga, wellness, jeevana
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-14
 confirmed: 2026-11-14
 source: 3f5437a67fb0 jeevana revamp integration: no black
