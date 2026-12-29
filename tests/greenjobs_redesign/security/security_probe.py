@@ -128,6 +128,18 @@ def form_post(
     return req("POST", url, body, h)
 
 
+def signin_form_token(site: str) -> str:
+    """form_token of the emailed-link form, read from the page as a browser does; returns once it is old enough (the
+    Worker sends the form back when it is younger than 2 s: platform_worker/src/accounts/formguard.js)."""
+    _, _, page = req(
+        "GET", f"{BOARD[site]}/{site}/account/", headers={"Accept": "text/html"}
+    )
+    form = page.partition(f'action="/{site}/account/sign-in"')[2].partition("</form>")[0]
+    m = re.search(r'name="form_token" value="([^"]+)"', form)
+    time.sleep(2.5)
+    return m.group(1) if m else ""
+
+
 def multipart(fields: dict) -> tuple[bytes, str]:
     b = f"----gjsec{uuid.uuid4().hex}"
     out = "".join(
@@ -750,14 +762,25 @@ def enumeration_checks() -> None:
         "smoke-account@example.com",
         f"nobody-{uuid.uuid4().hex[:8]}@example.com",
     )
-    a = jpost(f"{BOARD['uk']}/uk/account/sign-in", {"email": known}, BOARD["uk"])
-    b = jpost(f"{BOARD['uk']}/uk/account/sign-in", {"email": unknown}, BOARD["uk"])
+    token = signin_form_token("uk")
+    a = jpost(
+        f"{BOARD['uk']}/uk/account/sign-in",
+        {"email": known, "form_token": token},
+        BOARD["uk"],
+    )
+    b = jpost(
+        f"{BOARD['uk']}/uk/account/sign-in",
+        {"email": unknown, "form_token": token},
+        BOARD["uk"],
+    )
+    # the form sent back (no or unusable token) is the same for everyone and would prove nothing
+    asked = bool(token) and "form_expired" not in a[2] + b[2]
     rec(
         "enumeration",
         "sign-in link request: same answer for a known and an unknown address",
-        a[0] == b[0] and a[2] == b[2],
+        asked and a[0] == b[0] and a[2] == b[2],
         "medium",
-        f"known {a[0]} {a[2][:90]!r} / unknown {b[0]} {b[2][:90]!r}",
+        f"form token {'sent' if token else 'NOT FOUND'}; known {a[0]} {a[2][:90]!r} / unknown {b[0]} {b[2][:90]!r}",
     )
     t0 = time.perf_counter()
     c = jpost(
@@ -855,16 +878,18 @@ def csrf_checks() -> None:
         "medium",
         f"GET /api/jobs Origin evil -> {code} ACAO={acao!r}",
     )
+    # a good token, so that a 400 can only come from the Origin check, not from the form check
+    token = signin_form_token("ie")
     code, h, body = form_post(
         f"{BOARD['ie']}/ie/account/sign-in",
-        {"email": "csrf-probe@example.com"},
+        {"email": "csrf-probe@example.com", "form_token": token},
         EVIL,
         "text/html",
     )
     rec(
         "csrf",
         "account sign-in form from a foreign Origin is refused",
-        code in (400, 403),
+        bool(token) and code in (400, 403),
         "medium",
         f"Origin evil -> {code}",
     )
