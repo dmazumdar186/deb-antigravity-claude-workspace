@@ -85,12 +85,16 @@ def box(tmp_path):
 
 def run(monkeypatch, box, fake, apply=True):
     monkeypatch.setattr(im, "Client", lambda env: fake)
-    return im.cmd_restore(argparse.Namespace(dir=box, apply=apply, parts=None))
+    return im.cmd_restore(ns(box, apply))
+
+
+def ns(box, apply=False, **k):
+    return argparse.Namespace(**{"dir": box, "apply": apply, "parts": None, "active_from": None, "no_followups": True, **k})
 
 
 def test_dry_run_never_opens_a_client(monkeypatch, box):
     monkeypatch.setattr(im, "Client", lambda env: pytest.fail("dry run opened a client"))
-    assert im.cmd_restore(argparse.Namespace(dir=box, apply=False, parts=None)) == 0
+    assert im.cmd_restore(ns(box)) == 0
 
 
 def test_refuses_the_source_workspace(monkeypatch, box):
@@ -132,6 +136,64 @@ def test_cut_off_anywhere_then_resumed_gives_the_same_result(monkeypatch, box, k
     assert len(f.db["custom-tags"]) == len(f.db["lead-labels"]) == 1
 
 
+def step(*bodies, subject=""):
+    return {"type": "email", "delay": 3, "variants": [{"subject": subject, "body": b} for b in bodies]}
+
+
+def mid(i, n, **k):
+    return lead(i, timestamp_last_contact="t", status_summary={"lastStep": {"stepID": f"0_{n - 1}_0"}}, **k)
+
+
+@pytest.fixture
+def midbox(box):
+    """Active 3-email campaign: p2/p5 got 1 email (two senders), p6 got 2, p7 all 3, p8 replied, p10 blocklisted."""
+    d = box / "data"
+    seq = [{"steps": [step("one", subject="S"), step("on the {{RANDOM|message|email|note|offer}} below. two", "two b"), step("three")]}]
+    im.write(d / "campaigns.jsonl", [{"id": "c1", "name": "C", "status": 1, "campaign_schedule": {}, "sequences": seq, "email_tag_list": ["t1"]}])
+    im.write(d / "leads/c1.jsonl", [lead(1), mid(2, 1), mid(5, 1), mid(6, 2), mid(7, 3), mid(8, 1, email_reply_count=1),
+                                    {**mid(10, 1), "email": "a@bad.com"}, mid(11, 1)])
+    im.write(d / "accounts.jsonl", [{"email": "me@x.co", "first_name": "Me", "last_name": "X"}, {"email": "erin@x.co", "first_name": "Erin", "last_name": "M"}])
+    odd = "{{RANDOM | list for {algo} | new site soon}}"
+    im.write(d / "emails/c1.jsonl", [
+        {"ue_type": 1, "lead": e, "eaccount": a, "subject": s, "timestamp_email": t} for e, a, s, t in (
+            ("P2@c.com", "me@x.co", "hello p2", "1"), ("p5@c.com", "erin@x.co", odd, "1"), ("p6@c.com", "me@x.co", "Re: hello p6", "2"),
+            ("p6@c.com", "me@x.co", "hello p6", "1"), ("p7@c.com", "me@x.co", "x", "1"), ("p8@c.com", "me@x.co", "x", "1"), ("a@bad.com", "me@x.co", "x", "1"))])
+    return box
+
+
+def test_followup_drafts_hold_only_the_owed_emails(monkeypatch, midbox):
+    f = Fake()
+    f.db["accounts"].append({"id": "erin@x.co", "email": "erin@x.co"})
+    assert run(monkeypatch, midbox, f) == 0
+    camps = {x["name"]: x for x in f.db["campaigns"]}
+    assert set(camps) == {"C", "C | follow-up after email 1 | Me X", "C | follow-up after email 1 | Erin M", "C | follow-up after email 2 | Me X"}
+    who = {n: {x["email"]: x["custom_variables"].get("old_subject") for x in f.db["leads"] if x["where"] == c["id"]} for n, c in camps.items()}
+    assert who == {"C": {"p1@c.com": None}, "C | follow-up after email 1 | Me X": {"p2@c.com": "hello p2"},
+                   "C | follow-up after email 1 | Erin M": {"p5@c.com": "new site soon"}, "C | follow-up after email 2 | Me X": {"p6@c.com": "hello p6"}}
+    one, two = (camps[f"C | follow-up after email {n} | Me X"] for n in (1, 2))
+    copy = lambda c: [[(v["subject"], v["body"]) for v in s["variants"]] for s in c["sequences"][0]["steps"]]
+    assert copy(one) == [[("{{old_subject}}", "on the {{RANDOM|message|email|note|offer}} I sent you. two"), ("{{old_subject}}", "two b")], [("", "three")]]
+    assert copy(two) == [[("{{old_subject}}", "three")]]
+    assert "below" in camps["C"]["sequences"][0]["steps"][1]["variants"][0]["body"]  # the original stays as it was
+    assert camps["C | follow-up after email 1 | Erin M"]["email_list"] == ["erin@x.co"]
+    # everyone lands once: finished, replied, blocklisted and unknown-subject people stay in history
+    assert sorted(x["email"] for x in f.db["leads"]) == sorted(["a@bad.com", *(f"p{i}@c.com" for i in (1, 2, 5, 6, 7, 8, 9, 11))])
+    n = len(f.posts)
+    assert run(monkeypatch, midbox, f) == 0 and len(f.posts) == n
+
+
+def test_paused_export_needs_the_earlier_one(monkeypatch, midbox, tmp_path_factory, capsys):
+    early = tmp_path_factory.mktemp("early")
+    rows = im.read(midbox / "data/campaigns.jsonl")
+    im.write(early / "data/campaigns.jsonl", rows)
+    im.write(midbox / "data/campaigns.jsonl", [{**rows[0], "status": 2}])
+    monkeypatch.setattr(im, "Client", lambda env: pytest.fail("client opened"))
+    with pytest.raises(SystemExit, match="active-from"):
+        im.cmd_restore(ns(midbox, apply=True, no_followups=False))
+    assert im.cmd_restore(ns(midbox, no_followups=False, active_from=early)) == 0
+    assert "'followup_drafts': 3" in capsys.readouterr().out
+
+
 class Source:
     """Source workspace for verify: one campaign, one inbox."""
 
@@ -171,14 +233,14 @@ def test_missing_lead_is_reported(monkeypatch, box, capsys):
 
 
 def test_archive_round_trip_and_damage(box):
-    ns = argparse.Namespace(dir=box, apply=False, parts=None)
-    assert im.cmd_pack(ns) == 0 and im.cmd_check_archive(ns) == 0
+    a = argparse.Namespace(dir=box, apply=False, parts=None)
+    assert im.cmd_pack(a) == 0 and im.cmd_check_archive(a) == 0
     p = next((box / "parts").glob("*.000"))
     b = bytearray(p.read_bytes())
     b[50] ^= 1
     p.write_bytes(bytes(b))
     with pytest.raises(SystemExit, match="hash differs"):
-        im.cmd_check_archive(ns)
+        im.cmd_check_archive(a)
 
 
 def test_pull_resumes_without_loss_or_repeat(tmp_path):

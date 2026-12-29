@@ -33,7 +33,8 @@ rebuild it with the new API key. The source workspace is shared, so only the ope
 5. Cutover: pause the operator's campaigns, then repeat 1 to 4 with a new `--dir`. A copy taken while campaigns run is
    out of date from the next send.
 6. New account: the operator connects the inboxes and sets `INSTANTLY_NEW_API_KEY`.
-7. `restore` (dry run), then `restore --apply`. Re-run it after connecting more inboxes: finished work is skipped.
+7. `restore --active-from <export dir made before the pause>` (dry run), then the same with `--apply`. Without that
+   flag a paused export stops with an error, because no campaign in it is active. Re-run it after connecting more inboxes: finished work is skipped.
 8. Create the reply-notifier webhook by hand with its secret header, and point the notifier at the new key.
 
 ## Exit Criteria
@@ -53,7 +54,12 @@ rebuild it with the new API key. The source workspace is shared, so only the ope
   and reply-to were not in any account record returned on 2026-12-29: check them by hand.
 - **Who may be emailed again:** a lead's status is read-only, so a contacted lead put back in a campaign would restart at
   step 1. Only never-contacted leads go into the new campaign. All others go to a list `<campaign> | history` with
-  old status, last step and reply count as custom variables.
+  old status, last step and reply count as custom variables, except the people in the next point.
+- **Partway through an active campaign, no reply:** they go into draft campaigns `<campaign> | follow-up after email N |
+  <sender name>` holding only the owed emails (operator, 2026-12-29: "Draft follow-ups"), with the same history
+  variables. The old thread cannot be continued, so the first owed email reuses the subject that person got
+  (`{{old_subject}}`), "the message below" becomes "the message I sent you", and only inboxes that already wrote to that
+  group send. The operator approves subjects and copy before switching any on, at least 3 days after the pause.
 - **Blocklist goes last:** Instantly skips blocklisted addresses on import. Bounced and unsubscribed leads are added to it.
 - **Interest labels** get a new number in the new workspace; leads and subsequence conditions are remapped.
 - **Interrupted write:** creates are never blind-retried. The next run reuses an object with the same name.

@@ -1,5 +1,5 @@
 """
-description: Move the operator's Instantly data to another workspace. export = read-only pull of one owner's campaigns, leads, emails, inbox settings, lists, tags, labels, blocklist, webhooks and analytics to resumable JSONL; verify = second independent pull, ID-set diff and source-count check; pack = checksummed archive parts; check-archive = prove the parts hold the export; restore = rebuild in the new workspace (dry run unless --apply; never activates a campaign, never sends).
+description: Move the operator's Instantly data to another workspace. export = read-only pull of one owner's campaigns, leads, emails, inbox settings, lists, tags, labels, blocklist, webhooks and analytics to resumable JSONL; verify = second independent pull, ID-set diff and source-count check; pack = checksummed archive parts; check-archive = prove the parts hold the export; restore = rebuild in the new workspace, with follow-up drafts for people partway through an active campaign (dry run unless --apply; never activates a campaign, never sends).
 inputs: env INSTANTLY_API_KEY (source, read only); env INSTANTLY_NEW_API_KEY (target, restore only); --dir
 outputs: <dir>/data/** JSONL, <dir>/verify_report.json, <dir>/parts/** + SHA256SUMS, <dir>/restore_state.json
 usage:
@@ -49,6 +49,8 @@ SUB_FIELDS = ("name conditions subsequence_schedule sequences auto_variant_selec
               "ignore_account_daily_limit").split()
 ACCOUNT_FIELDS = ("first_name last_name warmup daily_limit enable_slow_ramp inbox_placement_test_limit sending_gap "
                   "signature reply_to").split()
+# "the message below" points at a quoted thread, which a new email does not have.
+BELOW = re.compile(r"(\{\{\s*RANDOM\s*\|[^{}]*\}\}|message|email|note)(?:\s|&nbsp;)+below\b", re.I)
 STD_PAYLOAD = {"email", "firstName", "lastName", "companyName", "jobTitle", "website", "phone", "personalization"}
 
 
@@ -388,15 +390,71 @@ def history(x: dict, name: str) -> dict:
     return {k: v for k, v in h.items() if v not in (None, "")}
 
 
+def first_subject(mail: dict) -> str:
+    """The subject this person saw. If Instantly sent the spintax unrendered, take its first option without braces."""
+    s = (mail.get("subject") or "").strip()
+    if "{" not in s:
+        return s
+    opts = [o.strip() for o in re.sub(r"^\{\{\s*RANDOM\s*\||\}\}$", "", s).split("|")]
+    return next((o for o in opts if o and not set(o) & set("{}")), "")
+
+
+def followups(x: dict, rows: list[dict], mails: list[dict], names: dict, block: set) -> tuple[list[dict], list[tuple], set]:
+    """Draft campaigns with only the emails still owed to people partway through campaign x, who never replied.
+
+    One draft per (emails already received, sender name): a follow-up signed by a stranger would read as a mistake.
+    The thread cannot be continued from another workspace, so the first owed email reuses the subject the person got.
+    """
+    steps, sent, groups = x["sequences"][0]["steps"], {}, {}
+    for m in mails:
+        if m.get("ue_type") == 1 and m.get("lead"):
+            sent.setdefault(m["lead"].lower(), []).append(m)
+    for r in rows:
+        last = (r.get("status_summary") or {}).get("lastStep") or {}
+        e = r["email"].lower()
+        if fresh(r) or r.get("status") not in (1, 2) or r.get("email_reply_count") or not last.get("stepID") or e not in sent \
+                or e in block or e.split("@")[-1] in block:
+            continue
+        got = sorted(sent[e], key=lambda m: m["timestamp_email"])
+        n, subject, who = int(last["stepID"].split("_")[1]) + 1, first_subject(got[0]), names.get(got[-1]["eaccount"])
+        if n < len(steps) and subject and who:
+            groups.setdefault((n, who), []).append((r, subject, got[-1]["eaccount"]))
+    camps, jobs, taken = [], [], set()
+    for (n, who), g in sorted(groups.items()):
+        left = json.loads(json.dumps(steps[n:]))
+        for st in left:
+            for v in st["variants"]:
+                v["body"] = BELOW.sub(r"\1 I sent you", v.get("body") or "")
+        for v in left[0]["variants"]:
+            v["subject"] = v.get("subject") or "{{old_subject}}"
+        key = f"followup:{x['id']}:{n}:{who}"
+        camps.append({**x, "id": key, "name": f"{x['name']} | follow-up after email {n} | {who}", "sequences": [{**x["sequences"][0], "steps": left}],
+                      "email_list": sorted({box for _, _, box in g}), "email_tag_list": []})
+        jobs.append(("campaign", key, None, [lead_row(r, {**history(r, x["name"]), "old_subject": subject}) for r, subject, _ in g]))
+        taken |= {r["id"] for r, _, _ in g}
+    return camps, jobs, taken
+
+
 def cmd_restore(a) -> int:
     D, st_path = a.dir / "data", a.dir / "restore_state.json"
     sc = json.loads((D / "meta.json").read_text())
     camps, lists = read(D / "campaigns.jsonl"), read(D / "lead_lists.jsonl")
     plan = Counter()
+    stop = {r["email"].lower() for f in (D / "leads").glob("*.jsonl") for r in read(f) if r.get("status") in (-1, -2)}
+    block = sorted({b["bl_value"] for b in read(D / "blocklist.jsonl")} | stop)
+    # Campaigns are paused for the final export, so "was active" may have to come from the earlier one.
+    active = {x["id"] for x in read((a.active_from or a.dir) / "data" / "campaigns.jsonl") if x.get("status") == 1}
+    names = {x["email"]: f"{x.get('first_name') or ''} {x.get('last_name') or ''}".strip() for x in read(D / "accounts.jsonl")}
+    drafts: list[dict] = []
     jobs: list[tuple] = []  # (kind of container, old id, new-list name or None, rows)
     for x in camps:
         rows = read(D / "leads" / f"{x['id']}.jsonl")
-        new, old = [r for r in rows if fresh(r)], [r for r in rows if not fresh(r)]
+        more, todo, taken = followups(x, rows, read(D / "emails" / f"{x['id']}.jsonl"), names, {b.lower() for b in block}) \
+            if x["id"] in active else ([], [], set())
+        drafts += more
+        jobs += todo
+        plan["leads_to_followup_drafts"] += len(taken)
+        new, old = [r for r in rows if fresh(r)], [r for r in rows if not fresh(r) and r["id"] not in taken]
         jobs += [("campaign", x["id"], None, [lead_row(r) for r in new])] if new else []
         jobs += [("history", x["id"], f"{x['name']} | history", [lead_row(r, history(r, x["name"])) for r in old])] if old else []
         plan["leads_to_campaigns"] += len(new)
@@ -409,11 +467,16 @@ def cmd_restore(a) -> int:
         rows = read(D / "list_leads" / f"{x['id']}.jsonl")
         jobs += [("list", x["id"], x["name"], [lead_row(r) for r in rows])]
         plan["leads_to_lists"] += len(rows)
-    stop = {r["email"].lower() for f in (D / "leads").glob("*.jsonl") for r in read(f) if r.get("status") in (-1, -2)}
-    block = sorted({b["bl_value"] for b in read(D / "blocklist.jsonl")} | stop)
-    plan.update(campaigns=len(camps), subsequences=len(read(D / "subsequences.jsonl")), tags=len(read(D / "tags.jsonl")),
+    plan.update(campaigns=len(camps), followup_drafts=len(drafts), subsequences=len(read(D / "subsequences.jsonl")), tags=len(read(D / "tags.jsonl")),
                 labels=len(read(D / "lead_labels.jsonl")), blocklist=len(block))
     print("plan:", dict(plan))
+    for x in drafts:
+        print(f"  {len(next(j[3] for j in jobs if j[1] == x['id'])):5} people, {len(x['sequences'][0]['steps'])} emails, "
+              f"{len(x['email_list'])} inboxes: {x['name']}")
+        if re.search(r"\bbelow\b", json.dumps(x["sequences"]), re.I):
+            print("        CHECK THE COPY: it still says 'below', but nothing is quoted in a new email")
+    if not active and not a.no_followups:
+        sys.exit("no campaign in this export is active: pass --active-from <export made before the pause>, or --no-followups")
     if not a.apply:
         print("dry run: nothing written. The new workspace must hold the inboxes first; re-run --apply after connecting more.")
         return 0
@@ -454,7 +517,7 @@ def cmd_restore(a) -> int:
             c.call("PATCH", f"accounts/{x['email']}", json={k: x[k] for k in ACCOUNT_FIELDS if x.get(k) is not None})
             st["inbox_settings"].append(x["email"])
             save()
-    for x in camps:
+    for x in camps + drafts:
         body = {k: x[k] for k in CAMPAIGN_FIELDS if x.get(k) is not None}
         senders = [e for e in x.get("email_list") or [] if e in have]
         tagged = [st["tags"][t] for t in x.get("email_tag_list") or [] if t in st["tags"]]
@@ -519,6 +582,8 @@ def main() -> int:
     ap.add_argument("--dir", type=Path, default=DEFAULT_DIR)
     ap.add_argument("--parts", type=Path, help="check-archive: folder with downloaded parts")
     ap.add_argument("--apply", action="store_true", help="restore: write to the new workspace")
+    ap.add_argument("--active-from", type=Path, help="restore: earlier export dir that shows which campaigns were active before the pause")
+    ap.add_argument("--no-followups", action="store_true", help="restore: allow an export in which no campaign is active")
     a = ap.parse_args()
     return {"export": cmd_export, "verify": cmd_verify, "pack": cmd_pack, "check-archive": cmd_check_archive, "restore": cmd_restore}[a.cmd](a)
 
