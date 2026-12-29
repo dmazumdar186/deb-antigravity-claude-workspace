@@ -1,8 +1,8 @@
 """Weekly Jacob Tyler (JT) campaigns: two always-on Instantly campaigns, fixed copy, spintax on every line.
 
 description: Loads the Medtech and Construction copy, inboxes, schedule and limits into the two existing JT drafts, moves
-             held leads out of them, and starts them once the partner's go is recorded. Plan-only by default.
-inputs: command check|load|start; --held FILE (one address per line, needed for load --apply); --confirm-go "<partner's words>"
+             held leads out of them, and starts them once the operator's go is recorded. Plan-only by default.
+inputs: command check|load|start; --held FILE (one address per line, needed for load --apply); --confirm-go "<operator's words>"
         (start --apply); env INSTANTLY_API_KEY for load/start
 outputs: stdout plan; load --apply: .tmp/jt_weekly/backup_<UTC>.json, then PATCHed drafts; start --apply: .tmp/jt_weekly/go_log.jsonl
 usage:
@@ -28,7 +28,7 @@ from execution.lead_sourcing.recruiter_campaign.launch import SPIN, html, req  #
 
 OUT = ROOT / ".tmp/jt_weekly"
 TAG = "cebb93b4-b98d-4948-bd99-43b0495fa93f"  # Deb_Oct 6 26: 12 warmed inboxes, in no running campaign
-START_DATE = "2027-01-04"  # the partner's holiday pause ends 1 Jan (a Friday)
+START_DATE = "2026-12-30"  # operator said run, evening of 29 Dec
 HELD_NAME = "JT - Held - do not send"
 MAX_WORDS = 95
 
@@ -233,7 +233,7 @@ def load(held_file: str, apply: bool) -> None:
 
 def start(go: str, apply: bool) -> None:
     if not go.strip():
-        sys.exit("start needs --confirm-go with the partner's own words")
+        sys.exit("start needs --confirm-go with the operator's own words")
     for c in CAMPAIGNS.values():
         if diff(live(c), payload(c)):
             sys.exit(f"{c['name']}: live settings or copy differ from this file; run load first")
