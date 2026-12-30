@@ -1,6 +1,6 @@
 {
  "system": "greenjobs",
- "updated": "2026-12-28",
+ "updated": "2026-12-30",
  "note": "status: ready | not_drilled | missing | pending_spend | built_not_live | shared_domain. Only 'ready' counts. shared_domain = works, but stops together with the primary or another layer of the same function. Open layers: docs/continuity/greenjobs_layer_plan.md",
  "functions": {
   "data_store": {
@@ -160,9 +160,9 @@
     {
      "how": "Staff console lists applications for manual forwarding",
      "failure_domain": "staff-console",
-     "status": "not_drilled",
+     "status": "missing",
      "last_drill": null,
-     "evidence": "platform_worker/src/routes/applications.js; console live since 3 Dec, no record of an undelivered application forwarded by hand from it"
+     "evidence": "30 Dec 2026, 08:22 UTC, live 16e96cfe8: no staff list of applications exists (/api/admin/applications answers 404 with a staff session; routes/applications.js serves employers and members only). Until one exists use staff_console.fallbacks[1] (applications.csv from the daily export)"
     }
    ],
    "fallbacks": [
@@ -286,7 +286,7 @@
      "failure_domain": "operator",
      "status": "not_drilled",
      "last_drill": null,
-     "evidence": null
+     "evidence": "30 Dec 2026, 08:22 UTC, read-only on live: without a session /admin/ and /api/admin/jobs answer 302 on both boards, with a staff session 200. The operator-does-the-task half is not drilled"
     },
     {
      "how": "Read-only CSV lists for staff from the last export: live jobs, recent applications with delivery status (ops/staff_exports.py)",
@@ -467,7 +467,7 @@
      "failure_domain": "claude-cloud-monitor",
      "status": "not_drilled",
      "last_drill": null,
-     "evidence": "Actions run 52212026621, 28 Dec: the check runs; forced expiry only in tests/greenjobs_redesign/ops/test_go_live_monitor.py, no live alert drill"
+     "evidence": "Actions run 52212026621, 28 Dec: the check runs; forced expiry only in tests/greenjobs_redesign/ops/test_go_live_monitor.py, no live alert drill; 30 Dec 2026: both production tokens have no expiry date, so this alert cannot fire for them"
     },
     {
      "how": "Token rotation runbook",

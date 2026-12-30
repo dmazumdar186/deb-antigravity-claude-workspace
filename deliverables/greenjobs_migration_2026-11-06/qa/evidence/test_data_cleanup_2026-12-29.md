@@ -28,3 +28,10 @@ outside the repository.
 4. Not deleted: `ie:gj:` and `uk:gj:09f79dc9-502d-49f3-a2c0-2746183e3e46` (tag r6, changed less than 2 hours before) and `uk:gj:35072729-2b1b-4526-b79c-ac826984ed2c` (its application was not made by the test account).
 5. Kept on purpose: the audit log rows.
 6. The clean-up tool does not cover job description files (`job-files/` in the CV bucket). That folder held only 4 files, all our own 395-byte test PDFs. The 2 of tag r5 were deleted by hand on 29 Dec after a size check; the 2 of tag r6 go together with their jobs.
+
+## Third run, 30 Dec 2026, about 08:18 UTC
+
+1. Real run with the expected count 2 jobs / 2 applications / 2 CV files: all deleted, exit 0, 281 s. An undo export was written before the first deletion and is kept outside the repo.
+2. Jobs: `ie:gj:` and `uk:gj:09f79dc9-502d-49f3-a2c0-2746183e3e46` (tag r6).
+3. The 2 test PDFs of tag r6 (395 bytes each, the only objects in `job-files/`) were deleted by hand after a check; the folder is now empty.
+4. Left: `uk:gj:35072729-2b1b-4526-b79c-ac826984ed2c`, the test companies and test account, 11 leftover rows without a job, and the audit log rows.
