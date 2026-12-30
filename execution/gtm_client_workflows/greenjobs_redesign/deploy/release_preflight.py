@@ -7,16 +7,19 @@ later gates stay as they are; this one only makes their answer arrive in seconds
 Checks: [branch] release_branch_gate.check; [plan] release_impact_gate.plan; [count] release_count_gate.compute_impact;
 [payload-test] every unit-test file a required `ci` case runs exists in the release; [d1-id] staging is bound to the
 expected database and not to a production one; [bare-d1] no workflow addresses a remote D1 without --env;
-[tooling] the pinned tooling is on main.
+[tooling] the pinned tooling is on main; with --require-ci also [ci] greenjobs-ci has a run for exactly this sha that
+passed (one still running is a warning: the later gate reads its result).
 
 Inputs:  --repo (full-history checkout holding the release sha and origin/main), --sha, --branch ("" = main),
          --baseline-sha, --lane, --tooling-sha, --tool-root (checkout of the tooling; default: the one this file is in).
-         git only: no network, no secret, nothing is written, nothing from the release is executed.
+         git only: no network, no secret, nothing is written, nothing from the release is executed. --require-ci is
+         the one exception: a read of the GitHub Actions run list with GH_TOKEN or GITHUB_TOKEN.
 Outputs: one ::error:: line per problem, a PREFLIGHT line. Exit 0 = no problem, 1 = at least one.
 [plan], [count] and [payload-test] describe the per-change lane; in the other lanes they are printed as warnings,
 because those lanes have their own gates. Without a baseline (a push-triggered run) they are printed as not checked.
 
-    python3 release_preflight.py --sha <40 hex> --branch release/<name> --baseline-sha <40 hex> --lane scoped
+    python3 release_preflight.py --sha <40 hex> --branch release/<name> --baseline-sha <40 hex> --lane scoped \
+        --require-ci
 """
 
 from __future__ import annotations
@@ -24,10 +27,12 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import os
 import re
 import subprocess
 import sys
 import tomllib
+import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -186,6 +191,36 @@ def change_problems(repo: Path, sha: str, base: str, tool_root: Path, impact, co
     return out, f"{len(changed)} files, {len(pl['required_cases'])} required cases, {checked} test files"
 
 
+def ci_runs(sha: str) -> list[dict]:
+    """Every greenjobs-ci run GitHub lists for `sha`, whatever its state. Raises when that cannot be read."""
+    import release  # noqa: PLC0415 - the later gate's own workflow name and repository
+
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+    if not token:
+        raise RuntimeError("GH_TOKEN/GITHUB_TOKEN is not set")
+    repo = os.environ.get("GITHUB_REPOSITORY") or release.CI_REPO_DEFAULT
+    url = f"https://api.github.com/repos/{repo}/actions/workflows/{release.CI_WORKFLOW}/runs?head_sha={sha}&per_page=50"
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "User-Agent": "greenjobs-release/1"})
+    with urllib.request.urlopen(req, timeout=30) as resp:  # nosemgrep: fixed api.github.com https URL
+        return json.loads(resp.read().decode("utf-8")).get("workflow_runs") or []
+
+
+def ci_problem(sha: str, fetch=ci_runs) -> tuple[str | None, str | None]:
+    """(problem, warning). The later gate judges the newest COMPLETED run; this one also accepts a newer one running."""
+    try:
+        runs = [r for r in fetch(sha) if r.get("head_sha") == sha]
+    except Exception as exc:  # noqa: BLE001 - CI that cannot be read is a refusal, never a pass
+        return f"[ci] the greenjobs-ci runs could not be read ({type(exc).__name__})", None
+    if not runs:
+        return f"[ci] greenjobs-ci never ran for {sha[:12]}: dispatch it on the release branch first", None
+    last = max(runs, key=lambda r: r.get("created_at") or "")
+    if last.get("status") != "completed":
+        return None, f"[ci] greenjobs-ci run {last.get('id')} is still running: the later gate needs it to pass"
+    if last.get("conclusion") != "success":
+        return f"[ci] greenjobs-ci run {last.get('id')} ended {last.get('conclusion')!r}, not 'success'", None
+    return None, None
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--repo", type=Path, default=Path("."))
@@ -196,6 +231,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tooling-sha", default="")
     ap.add_argument("--tool-root", type=Path, default=HERE.parents[3])
     ap.add_argument("--main-ref", default="origin/main")
+    ap.add_argument("--require-ci", action="store_true", help="also read GitHub: greenjobs-ci ran for this sha")
     a = ap.parse_args(argv)
     if not SHA_RE.fullmatch(a.sha):
         print("::error::[branch] sha must be 40 lowercase hex chars")
@@ -214,6 +250,11 @@ def main(argv: list[str] | None = None) -> int:
         bad.append(f"[branch] {e}")
     if a.tooling_sha and git(a.repo, "merge-base", "--is-ancestor", a.tooling_sha, a.main_ref).returncode != 0:
         bad.append(f"[tooling] tooling sha {a.tooling_sha[:12]} is not on main")
+    if a.require_ci:
+        problem, warning = ci_problem(a.sha)
+        bad += [problem] if problem else []
+        if warning:
+            print(f"::warning::{warning}")
     cfg = json.loads((g / "deploy/environments.json").read_text(encoding="utf-8"))
     wrangler = f"{GP}/platform_worker/wrangler.toml"
     bad += d1_problems(show(a.repo, a.sha, wrangler), (a.tool_root / wrangler).read_text(encoding="utf-8"), cfg)

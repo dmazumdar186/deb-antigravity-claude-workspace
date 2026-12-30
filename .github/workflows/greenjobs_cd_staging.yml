@@ -118,10 +118,11 @@ jobs:
           BASELINE: ${{ inputs.baseline_sha }}
           RUN_LANE: ${{ github.event_name == 'workflow_dispatch' && inputs.lane || 'full' }}
           PINNED: ${{ steps.tooling.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           PF=_gate/execution/gtm_client_workflows/greenjobs_redesign/deploy/release_preflight.py
           [ -f "$PF" ] || { echo "::error::[missing] pinned tooling $PINNED has no release_preflight.py: pin a newer tooling_sha"; exit 1; }
-          python3 "$PF" --repo . --sha "$SHA" --branch "$HEAD_BRANCH" --baseline-sha "$BASELINE" --lane "$RUN_LANE" --tooling-sha "$PINNED"
+          python3 "$PF" --repo . --sha "$SHA" --branch "$HEAD_BRANCH" --baseline-sha "$BASELINE" --lane "$RUN_LANE" --tooling-sha "$PINNED" --require-ci
 
   # Trusted CI (operator Option A, 15 Dec): EVERY required greenjobs-ci job (sast, python-pytest, tests, worker-vitest,
   # journeys, security-tenant-isolation) runs from the PINNED main tooling against the exact candidate payload. deploy/trusted_ci.py overlays only the allowlisted
