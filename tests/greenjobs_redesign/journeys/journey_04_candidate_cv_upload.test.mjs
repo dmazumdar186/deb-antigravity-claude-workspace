@@ -3,7 +3,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chromium, startSite, registerCandidate, signIn, row, SYNTHETIC_PDF } from './_helpers/harness.mjs';
+import { chromium, startSite, registerCandidate, signIn, row, SYNTHETIC_PDF, submitAndLoad } from './_helpers/harness.mjs';
 
 const { browser, reason } = await chromium();
 after(async () => { if (browser) await browser.close(); });
@@ -29,10 +29,7 @@ test('journey 04: candidate uploads a CV; row, R2 object and download all match'
 
       // 1. Upload through the real CV field.
       await page.setInputFiles('#ac-cv', { name: 'synthetic-cv.pdf', mimeType: 'application/pdf', buffer: Buffer.from(SYNTHETIC_PDF) });
-      await Promise.all([
-        page.waitForLoadState('load'),
-        page.click('form[action$="/account/cv"] button[type=submit]'),
-      ]);
+      await submitAndLoad(page, () => page.click('form[action$="/account/cv"] button[type=submit]'));
 
       // 2. The database row: one current version, hashed, typed, origin upload.
       const cv = row(s.w, "SELECT version, ext, content_type, bytes, sha256, store_key, origin, status FROM account_cvs WHERE account_id = ? AND status = 'current'", acct.id);
@@ -60,9 +57,8 @@ test('journey 04: candidate uploads a CV; row, R2 object and download all match'
       await page.setInputFiles('#ac-cv', { name: 'synthetic-cv-2.pdf', mimeType: 'application/pdf', buffer: Buffer.concat([Buffer.from(SYNTHETIC_PDF), Buffer.from('\n% second\n')]) });
       const [replaceResp] = await Promise.all([
         page.waitForResponse((r) => r.url().includes('/account/cv') && r.request().method() === 'POST'),
-        page.click('form[action$="/account/cv"] button[type=submit]'),
+        submitAndLoad(page, () => page.click('form[action$="/account/cv"] button[type=submit]')),
       ]);
-      await page.waitForLoadState('load');
       const cvRows = s.w.db.q('SELECT version, status, origin, ext, bytes, sha256 FROM account_cvs WHERE account_id = ? ORDER BY version', acct.id);
       const dump = 'POST /account/cv status ' + replaceResp.status() + ' rows ' + JSON.stringify(cvRows.map((r) => ({ v: r.version, s: r.status, o: r.origin, b: r.bytes }))) + ' url ' + page.url();
       const currents = s.w.db.q("SELECT COUNT(*) n FROM account_cvs WHERE account_id = ? AND status = 'current'", acct.id)[0].n;

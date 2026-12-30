@@ -226,6 +226,16 @@ export function typingTime(s, ms = 10_000) {
   s.w.advance(ms);
 }
 
+/**
+ * Submits a form and waits until the NEXT page has loaded. page.waitForLoadState('load') is not that wait: the page on
+ * screen is already loaded, so it returns at once and the test runs on while the browser is still changing pages.
+ * Journey 05 then closed the page in the middle of the change and Chromium never answered (staging run 52718872236;
+ * closing mid-change stalls about 500 ms locally, closing after the load 19 ms at most).
+ */
+export async function submitAndLoad(page, submit) {
+  await Promise.all([page.waitForEvent('load'), submit()]);
+}
+
 /** Register a candidate through the real pages, then confirm the registration link from the recording transport. */
 export async function registerCandidate(page, s, site, { email, name = 'Synthetic Candidate' }) {
   await page.goto(`${s.origin(site)}/${site}/account/register`);
@@ -233,9 +243,9 @@ export async function registerCandidate(page, s, site, { email, name = 'Syntheti
   await page.fill('form[action$="/account/register"] [name=name]', name);
   await page.check('form[action$="/account/register"] [name=privacy]');
   typingTime(s);
-  await Promise.all([page.waitForLoadState('load'), page.click('form[action$="/account/register"] button[type=submit]')]);
+  await submitAndLoad(page, () => page.click('form[action$="/account/register"] button[type=submit]'));
   await page.goto(s.origin(site) + mailLink(s.w, '/account/register/verify?t='));
-  await Promise.all([page.waitForLoadState('load'), page.click('form[action$="/account/register/verify"] button[type=submit]')]);
+  await submitAndLoad(page, () => page.click('form[action$="/account/register/verify"] button[type=submit]'));
 }
 
 /** Sign in through /{site}/account/, then the verify button on the link from the recording transport. */
@@ -243,9 +253,9 @@ export async function signIn(page, s, site, email) {
   await page.goto(`${s.origin(site)}/${site}/account/`);
   await page.fill('#ac-email', email);
   typingTime(s);
-  await Promise.all([page.waitForLoadState('load'), page.click('form[action$="/account/sign-in"] button[type=submit]')]);
+  await submitAndLoad(page, () => page.click('form[action$="/account/sign-in"] button[type=submit]'));
   await page.goto(s.origin(site) + mailLink(s.w, '/account/verify?t='));
-  await Promise.all([page.waitForLoadState('load'), page.click('form[action$="/account/verify"] button[type=submit]')]);
+  await submitAndLoad(page, () => page.click('form[action$="/account/verify"] button[type=submit]'));
 }
 
 /** A job_facets row (the canonical sector/region/type the board filters on). Imports and the console write it; seedJob does not. */
@@ -272,9 +282,9 @@ export async function registerApprovedCompany(page, s, { email, company = 'Synth
   await page.selectOption('#rc-sites', site);
   await page.check('form[action$="/account/register-company"] [name=privacy]');
   typingTime(s);
-  await Promise.all([page.waitForLoadState('load'), page.click('form[action$="/account/register-company"] button[type=submit]')]);
+  await submitAndLoad(page, () => page.click('form[action$="/account/register-company"] button[type=submit]'));
   await page.goto(s.origin(site) + mailLink(s.w, '/account/register/verify?t='));
-  await Promise.all([page.waitForLoadState('load'), page.click('form[action$="/account/register/verify"] button[type=submit]')]);
+  await submitAndLoad(page, () => page.click('form[action$="/account/register/verify"] button[type=submit]'));
   const reg = row(s.w, 'SELECT employer_id FROM employer_registrations WHERE email_norm = ?', email);
   if (!reg) throw new Error('no employer_registrations row after the verify step');
   // credits === null: stop after verify (the company is pending); the caller approves it.

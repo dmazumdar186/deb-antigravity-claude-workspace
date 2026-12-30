@@ -2,7 +2,7 @@
 // The job itself must stay live throughout: saving never changes the job.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { chromium, startSite, registerCandidate, signIn, row, count, seedJob, seedFacets } from './_helpers/harness.mjs';
+import { chromium, startSite, registerCandidate, signIn, row, count, seedJob, seedFacets, submitAndLoad } from './_helpers/harness.mjs';
 
 const { browser, reason } = await chromium();
 after(async () => { if (browser) await browser.close(); });
@@ -53,7 +53,7 @@ test('journey 05: candidate saves a job from the board and removes it from the a
       await page.goto(`${s.origin('ie')}/ie/account/`);
       const removeForm = page.locator('form[action$="/account/saved-jobs"]:has(input[name=action][value=remove])').first();
       await removeForm.waitFor();
-      await Promise.all([page.waitForLoadState('load'), removeForm.locator('button[type=submit]').click()]);
+      await submitAndLoad(page, () => removeForm.locator('button[type=submit]').click());
       assert.equal(count(s.w, 'SELECT COUNT(*) n FROM account_saved_jobs WHERE account_id = ? AND job_id = ?', acct.id, JOB), 0,
         'the saved row is removed from the database');
 

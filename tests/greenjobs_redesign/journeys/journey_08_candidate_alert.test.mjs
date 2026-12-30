@@ -3,7 +3,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chromium, startSite, mailLink, mailTo, row, count, seedJob, seedFacets } from './_helpers/harness.mjs';
+import { chromium, startSite, mailLink, mailTo, row, count, seedJob, seedFacets, submitAndLoad } from './_helpers/harness.mjs';
 
 const { browser, reason } = await chromium();
 after(async () => { if (browser) await browser.close(); });
@@ -62,7 +62,7 @@ test('journey 08: candidate creates, confirms and unsubscribes from a job alert'
 
     // 3. Confirm through the page (GET shows the button, POST activates).
     await page.goto(s.origin('ie') + confirmPath);
-    await Promise.all([page.waitForLoadState('load'), page.click('form[action="/api/alerts/confirm"] button[type=submit]')]);
+    await submitAndLoad(page, () => page.click('form[action="/api/alerts/confirm"] button[type=submit]'));
     assert.match(await page.textContent('body'), /Job alert confirmed/, 'the confirm page says the alert is confirmed');
     const active = row(s.w, 'SELECT status, consent_at, confirm_token_hash FROM alert_subscriptions WHERE id = ?', pending.id);
     assert.equal(active.status, 'active', 'the alert is active after confirmation');
