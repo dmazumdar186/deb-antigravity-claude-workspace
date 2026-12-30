@@ -621,7 +621,7 @@ workers_dev = false
 # host, and each pattern keeps its apex twin (tests/greenjobs_redesign/platform/routes.test.mjs fails if one lacks
 # it). The apex catch-all <zone>/* sends every other apex request to the Worker too, which 301s (308 for writes) to
 # CANONICAL_ORIGIN_<SITE> (src/index.js twinRedirect). There is no www.<zone>/* catch-all: www home, guides and
-# assets stay on Pages, except /assets/logos/r2/* (staff-uploaded employer logos read from R2, src/routes/logos.js).
+# assets stay on Pages, except /assets/logos/r2/* (uploaded employer logos read from R2, src/routes/logos.js).
 # P0 14 Dec 2026 (sign-in 405): the OTHER edition's path on each www host (www.greenjobs.ie/uk/*,
 # www.greenjobs.co.uk/ie/*) is routed too, so the Worker sends it to that edition's own host (src/index.js
 # wrongEditionRedirect) instead of Pages serving a stale copy whose form POST answers 405. The apex catch-all covers

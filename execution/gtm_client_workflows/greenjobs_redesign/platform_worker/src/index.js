@@ -426,7 +426,7 @@ export function createHandler(deps = {}) {
     // After the twin (the apex keeps its 301/308 to www first, GAP 2), then the other edition's own host.
     const wrongEd = wrongEditionRedirect(env, site, url, method);
     if (wrongEd) return wrongEd;
-    // Staff-uploaded employer logos (routes/logos.js): read from R2 by the employer's current D1 key, on any host.
+    // Uploaded employer logos (routes/logos.js): read from R2 by the employer's current D1 key, on any host.
     if (isLogoServePath(path)) return serveLogo(request, env, site, path);
     const jobFile = PUBLIC_JOB_FILE_PATH.exec(path); // F5: only while the job is live (routes/jobfile.js)
     if (jobFile && (method === 'GET' || method === 'HEAD')) return publicJobFile({ env, site, now, request }, jobFile[1]);

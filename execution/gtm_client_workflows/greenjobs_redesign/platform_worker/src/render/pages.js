@@ -333,10 +333,10 @@ export function profileParagraphs(text) {
   return String(text || '').split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean)
     .map((b) => `<p>${b.split('\n').map((ln) => esc(ln.trim())).join('<br>')}</p>`).join('');
 }
-// The company's logo in the employer page head (staff upload or BRAND capture); sized inline like the job page's
+// The company's logo in the employer page head (an upload or the BRAND capture); sized inline like the job page's
 // .adb__hero .job__logo, so no stylesheet change is needed. Alt = the escaped employer name.
 const EMP_LOGO_STYLE = 'width:auto;max-width:160px;height:56px;object-fit:contain;background:var(--white);border-radius:10px;padding:6px;border:1px solid var(--line);margin-bottom:12px';
-function empLogo(lg, name) {
+export function empLogo(lg, name) { // also the account page's Company logo block
   return `<img class="emp__logo" src="/assets/logos/${esc(lg.logo)}" alt="${esc(name)}" width="${lg.lw || 200}" height="${lg.lh || 80}" style="${EMP_LOGO_STYLE}" decoding="async">`;
 }
 // F25 E (10 Dec): a staff-created (console, approved) company with no live job yet still has a page: its name, its logo

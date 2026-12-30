@@ -11,6 +11,8 @@
 //   GET  /{site}/account/verify?t=     a "Sign in" button (a mail scanner's GET never spends the single-use link)
 //   POST /{site}/account/verify        {t}: consumes the link, sets the session cookie
 //   POST /{site}/account/sign-out | profile | saved-jobs | alerts | cv | cv/delete | apply | delete
+//   POST /{site}/account/logo | logo/remove    an employer's own company logo (30 Dec, routes/logos.js); needs
+//                                      EMPLOYER_POSTING_ENABLED; the company is the session's, never a form field
 //   GET  /{site}/account/cv            the current CV (owner only)
 //   GET  /{site}/account/applications  the member's own applications (routes/applications.js)
 // Every POST but sign-in/verify needs the session + csrf field; every POST needs a same-origin Origin/Referer.
@@ -27,12 +29,14 @@ import { linkApplication } from './member_apply.js';
 import { candidateFormHtml, formAgain, ipDayLimit, mailAnswer, registerCandidate, registerCompany, registerPage, registerVerify, registerVerifyPage, registrationsOf } from './register.js';
 import { clientIp, err, intVar, json, nowIso, safeEqual, sha256Hex, SECURITY_HEADERS, todayUtc } from '../util.js';
 import { cvKey, isValidEmail, normEmail, safeParam, sniffCv, validateApplication } from '../validate.js';
-import { shellCtx, shellPage } from '../render/pages.js';
+import { empLogo, shellCtx, shellPage } from '../render/pages.js';
 import { esc } from '../render/lib.js';
 import { SQL_AUDIT } from '../routes/admin.js';
 import { cvStorage, dedupeKey, deliverApplication, isLinkMode, mailNotReady, mailNotReadyResponse, MAIL_NOT_READY_MESSAGE, routeApplication, SQL_APP_INSERT, SQL_APPLY_JOB } from '../routes/apply.js';
 import { afterAnswer, confirmApplication } from '../candidate_mail.js';
 import { idOfSlug, slugOf } from '../routes/board.js';
+import { companiesFor, employerPostingEnabled } from '../routes/employer.js';
+import { LOGO_MAX_BYTES, ownLogo, removeOwnLogo, setOwnLogo } from '../routes/logos.js';
 import { describeQuery } from '../listmail/alerts.js';
 import { suppress } from '../listmail/core.js';
 import * as Q from '../sql_0003.js';
@@ -45,7 +49,7 @@ import { MODERN, PASSWORD_MAX, allowedLegacy, dummyWork, hashModern, passwordSig
 const PATH = /^\/(ie|uk)\/account(\/.*)?$/;
 const FORM_MAX = 16 * 1024;
 const PROFILE_FORM_MAX = 128 * 1024; // every profile field (a 20,000-character summary included)
-const CV_OVERHEAD = 64 * 1024;
+const CV_OVERHEAD = 64 * 1024; // the form around the file (CV or logo)
 const NAME_RE = /^[^\u0000-\u001f\u007f<>]{0,60}$/;
 
 // 3 Dec cutover: many imported members' CVs are still at the old vendor (they may arrive later or not at all).
@@ -80,6 +84,8 @@ const MESSAGES = {
   profile: 'Your profile is saved.',
   cv: 'Your CV is saved.',
   cv_deleted: 'Your CV is deleted.',
+  logo: 'Your logo is saved. It can take about 10 minutes to show on your jobs.',
+  logo_removed: 'Your uploaded logo is removed. It can take about 10 minutes to disappear from your jobs.',
   applied: 'Application sent with your stored CV.',
   already_applied: 'You had already applied for this job, so nothing was sent twice.',
   alert: 'Your job alert is updated.',
@@ -406,7 +412,39 @@ async function summary(env, account, site, now) {
   };
 }
 
-function dashboardHtml(c, s, csrf, msg) {
+const LOGO_ERRORS = {
+  logo_missing: 'Choose a logo file first.',
+  logo_too_large: 'That logo is too large. Please choose a file of up to 1 MB.',
+  unsupported_image: 'That file cannot be used as a logo. Please choose a PNG, JPG or WebP picture.',
+  invalid_dimensions: 'That picture is too small or too large. Each side must be between 16 and 4096 pixels.',
+  logo_store_unavailable: 'Logos cannot be saved right now. Please try again later.',
+  pending_approval: 'GreenJobs staff have not approved your company yet. You can add a logo once it is approved.',
+  forbidden: 'This sign-in cannot change a company logo. If you think it should, email {help}.',
+  several_companies: 'Your sign-in covers more than one company. To change a logo, email it with the company name to {help}.',
+  rate_limited: 'Too many tries in a short time. Please wait a minute and try again.',
+};
+const logoError = (code, site) => (LOGO_ERRORS[code] || '').replace('{help}', staffAddress(site));
+
+/**
+ * The Company logo block of an employer's account page ('' for anyone who may not change one). A sign-in with several
+ * companies gets the staff address: the company is never taken from the form, so nothing could say which one.
+ */
+async function logoHtml(c, email, csrf) {
+  const { env, site } = c;
+  const own = await companiesFor(env, email, site, c.now.getTime());
+  if (!own.ok) return '';
+  const head = '<h2 id="logo">Company logo</h2>';
+  if (own.employers.length > 1) return `${head}<p>${esc(logoError('several_companies', site))}</p>`;
+  const l = await ownLogo(env, site, own.employers[0].employer_id);
+  if (!l) return '';
+  const hid = `<input type="hidden" name="csrf" value="${esc(csrf)}">`;
+  const shown = Boolean(l.logo && l.logo.logo);
+  return `${head}<p>Shown on your jobs and your company page.${shown ? '' : ' No logo yet.'}</p>${shown ? empLogo(l.logo, l.name) : ''}
+<form method="post" action="/${site}/account/logo" enctype="multipart/form-data">${hid}<div class="field"><label for="ac-logo">${shown ? 'Replace' : 'Upload'} the logo of ${esc(l.name)} (PNG, JPG or WebP, up to 1 MB)</label><input class="in in--file" id="ac-logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp" required></div><button class="btn" type="submit">Save logo</button></form>
+${l.uploaded ? `<form method="post" action="/${site}/account/logo/remove">${hid}<button class="btn btn--small" type="submit">Remove my logo</button></form>` : ''}`;
+}
+
+function dashboardHtml(c, s, csrf, msg, logoBlock) {
   const { site } = c;
   const hid = `<input type="hidden" name="csrf" value="${esc(csrf)}">`;
   const a = s.account;
@@ -426,7 +464,7 @@ ${s.registrations.filter((r) => r.status !== 'approved').map((r) => `<p class="n
 ${(s.employer.no_credits || []).map((n) => `<p class="note" role="status">${esc(n)}: approved. You have no job credits yet, so you cannot post a job until GreenJobs staff add credits with your advertising package. Email <a href="mailto:${esc(staffAddress(site))}">${esc(staffAddress(site))}</a> to arrange them.</p>`).join('')}
 ${scopeHintHtml(c.env, site, c.url, s.employer.hint)}
 ${s.employer.posting ? `<p><a class="btn" href="/employer/">Post and manage your jobs</a> (${s.employer.employers.map((e) => esc(e.name)).join(', ')})</p>` : ''}
-<h2>Profile</h2><form method="post" action="/${site}/account/profile">${hid}${f('first_name', 'First name', a.first_name, 60)}${f('last_name', 'Last name', a.last_name, 60)}${f('phone', 'Phone', a.phone, 40, 'tel')}${f('location', 'Preferred work area', a.location, 120)}${f('headline', 'Job title or headline', a.headline, 200)}
+${logoBlock}<h2>Profile</h2><form method="post" action="/${site}/account/profile">${hid}${f('first_name', 'First name', a.first_name, 60)}${f('last_name', 'Last name', a.last_name, 60)}${f('phone', 'Phone', a.phone, 40, 'tel')}${f('location', 'Preferred work area', a.location, 120)}${f('headline', 'Job title or headline', a.headline, 200)}
 ${profileFormHtml(s.profile.filter((x) => x.key !== 'first_name' && x.key !== 'last_name'))}
 <button class="btn" type="submit">Save profile</button></form>
 <h2>Applications</h2><p><a href="/${site}/account/applications">See every job you have applied for</a></p>
@@ -451,7 +489,7 @@ async function home(c) {
   const s = await summary(env, sess.account, site, now);
   const csrf = await csrfFor(env, sess.sessionHash);
   if (wantsJson(request)) return json({ signed_in: true, csrf, session_site: sess.site, ...s }, 200);
-  return htmlPage(env, site, url, now, 'Your account', dashboardHtml(c, s, csrf, m));
+  return htmlPage(env, site, url, now, 'Your account', dashboardHtml(c, s, csrf, m, s.employer.posting ? await logoHtml(c, sess.account.email_norm, csrf) : ''));
 }
 
 /** Session + CSRF gate for every signed-in POST. Returns {ok, sess, body} or {ok:false, res}. */
@@ -634,6 +672,32 @@ async function cvDelete(c) {
   return done(c, 'cv_deleted');
 }
 
+/** POST /account/logo and /account/logo/remove: the signed-in employer's own company, decided from the session alone. */
+async function logoPost(c, remove) {
+  const { env, site, now, request } = c;
+  if (!employerPostingEnabled(env)) return err('not_found', 404);
+  const no = (code, status) => fail(c, code, status, logoError(code, site));
+  // the same counter as every other employer write (routes/employer.js employerRoute)
+  if (!(await c.rate(env, { scope: 'employer', key: clientIp(request), limit: intVar(env, 'RATE_ADMIN_PER_MIN', 60), windowSec: 60, nowMs: now.getTime() }))) {
+    const res = no('rate_limited', 429);
+    res.headers.set('Retry-After', '60');
+    return res;
+  }
+  const max = remove ? FORM_MAX : LOGO_MAX_BYTES + CV_OVERHEAD;
+  if (!remove && Number(request.headers.get('Content-Length') || 0) > max) return no('logo_too_large', 400);
+  const g = await guard(c, max);
+  if (!g.ok) return g.res;
+  const email = g.sess.account.email_norm;
+  const own = await companiesFor(env, email, site, now.getTime());
+  if (!own.ok) return no(own.code, own.status);
+  if (own.employers.length > 1) return no('several_companies', 409);
+  const id = own.employers[0].employer_id;
+  const ctx = { env, site, now, actor: email, requestId: `logo:${randomToken(9)}` };
+  const r = remove ? await removeOwnLogo(ctx, id) : await setOwnLogo(ctx, id, g.body.form ? g.body.form.get('logo') : null);
+  if (!r.ok) return no(r.code, r.status);
+  return remove ? done(c, 'logo_removed', { removed: r.removed }) : done(c, 'logo', { logo_url: r.url });
+}
+
 async function currentCv(env, aid, version = null) {
   const row = version
     ? await env.DB.prepare("SELECT store_key, ext, content_type, sha256 FROM account_cvs WHERE account_id = ?1 AND version = ?2 AND status IN ('current','previous')").bind(aid, version).first()
@@ -805,6 +869,8 @@ export async function accountRoute({ request, env, site, url, now, rate, mailer,
     case '/alerts': return alerts(c);
     case '/cv': return cvUpload(c);
     case '/cv/delete': return cvDelete(c);
+    case '/logo': return logoPost(c, false);
+    case '/logo/remove': return logoPost(c, true);
     case '/apply': return applyStored(c);
     case '/delete': return deleteMine(c);
     default: return err('not_found', 404);

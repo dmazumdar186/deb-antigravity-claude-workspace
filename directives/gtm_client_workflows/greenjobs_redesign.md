@@ -817,6 +817,15 @@ Staging boards (2026-11-21): `greenjobs-stg-ie` / `greenjobs-stg-uk` on pages.de
 
 **Tools/Scripts:**
 - Worker `platform_worker/src/accounts/` (`core.js` tokens, sessions, CSRF, CV store, mail; `routes.js` `/{site}/account/...`; `admin.js` staff recovery `/admin/accounts`, `/api/admin/accounts*`, the staging smoke hook). D1 migration `0006_accounts.sql`. Flags: `ACCOUNTS_ENABLED`, `ACCOUNT_CV_STORE` (r2 | d1 staging only), `ACCOUNT_DEBUG_HOOK` (staging only), `ACCOUNT_CV_KEEP_VERSIONS`, `RATE_SIGNIN_PER_10MIN`; employer sessions reach `/employer` when `EMPLOYER_POSTING_ENABLED="1"`.
+- Employer's own logo (2026-12-30): the "Company logo" block on `/{site}/account/` (needs `EMPLOYER_POSTING_ENABLED`):
+  `POST /{site}/account/logo` (multipart `logo`) and `/account/logo/remove`; plain forms, session + csrf + same origin,
+  the shared `employer` rate limit. The company is the session's only (`companiesFor`, `routes/employer.js`: active
+  link, approved, not disabled); a company named in the request is ignored, and a sign-in with several companies is
+  sent to staff (409). Checks and storage are the staff upload's (`storeLogo`, `routes/logos.js`: PNG / JPEG / WebP,
+  1 MB, 16..4096 px). Audit: `employer.logo_set` / `employer.logo_removed`, actor = the sign-in's email, detail `by: employer`.
+  Remove sets `employers.logo_key` NULL, so a company with a captured logo (`BRAND`) shows that one again, any other
+  none; the file stays in the private bucket, unserved. Shows on the board within ~630 s, like a staff upload. No
+  migration. Tests: `platform/employer_own_logo.test.mjs`.
 - Signed-in apply (G76, 2026-12-28; `accounts/member_apply.js`): `POST /api/apply` with a session of the SAME board plus
   its csrf token is linked through `application_accounts` (`linked_by='email'`; `candidate_id` stays null, it points at
   the older `candidates` table). `saved_cv` = the CV's version number, never a storage key; an uploaded file wins. Any session problem = guest

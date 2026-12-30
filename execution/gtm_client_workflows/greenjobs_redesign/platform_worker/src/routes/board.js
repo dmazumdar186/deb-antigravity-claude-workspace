@@ -361,7 +361,7 @@ export async function liveEmployers(env, site, jobs) {
     const slug = employerSlug(r.name);
     if (!EMPLOYER_SLUG_RE.test(slug) || seen.has(slug) || isTestEmployer(r.name)) continue;
     seen.add(slug);
-    // a staff-uploaded logo (employers.logo_key) wins over the BRAND capture, same as the employer page
+    // an uploaded logo (employers.logo_key) wins over the BRAND capture, same as the employer page
     waiting.push({ name: r.name, slug, n: 0, ...employerLogo(site, '', r.name_norm, r.name, r.logo_key) });
   }
   return { hiring, waiting: waiting.sort(byName).slice(0, Math.max(0, EMPLOYER_INDEX_MAX - hiring.length)) };
@@ -417,7 +417,7 @@ async function employerRoute(env, site, slug, jobs, { today, origin, indexable, 
   if (!own.length && !profile && !emptyConsole) return notFound();
   const name = emptyConsole ? consoleRow.name : rows.length ? rows[0].name : own[0].employer;
   const head = emptyConsole ? consoleRow : rows[0];
-  // the page's logo: a staff upload on any row of this name, else the BRAND capture by name (render/brand.js)
+  // the page's logo: an upload on any row of this name, else the BRAND capture by name (render/brand.js)
   const upload = rows.find((r) => r2Logo(site, r.logo_key));
   const logo = employerLogo(site, '', head ? head.name_norm : '', name, upload ? upload.logo_key : null);
   const canonical = `${origin}/${site}/employers/${slug}/`;

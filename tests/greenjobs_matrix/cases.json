@@ -1653,7 +1653,7 @@
    "method": "Playwright",
    "evidence_to_store": "credit before/after; job page 200",
    "matrix_status": "OPEN",
-   "matrix_status_note": null,
+   "matrix_status_note": "30 Dec: the logo half is built and unit tested, not yet run on staging: a signed-in employer uploads, replaces and removes their own logo on /{ie,uk}/account/ (POST account/logo and account/logo/remove, accounts/routes.js logoPost, routes/logos.js setOwnLogo / removeOwnLogo; tests/greenjobs_redesign/platform/employer_own_logo.test.mjs). It can take about 10 minutes to show on the jobs (edge cache).",
    "coverage": null,
    "not_covered": null,
    "steps": [

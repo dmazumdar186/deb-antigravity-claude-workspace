@@ -59,7 +59,6 @@ export function employerPostingEnabled(env) {
   return env.EMPLOYER_POSTING_ENABLED === '1';
 }
 
-/** {ok, email, staff, employers: [{employer_id, name}]} or {ok:false, status, code}. */
 // E17: employers whose Recruiters row is Pending (awaiting GreenJobs approval) are not usable until staff approve.
 async function approvedOnly(db, results) {
   if (!results.length) return { employers: results, pending: false };
@@ -77,16 +76,27 @@ async function approvedOnly(db, results) {
   return { employers, pending: held.size > 0 && !employers.length };
 }
 
+/**
+ * The companies of this site that `email` may act for: an active, unexpired link, approved, not disabled.
+ * {ok, employers: [{employer_id, name}]} or {ok: false, status, code}. Also used by the account page's logo forms.
+ */
+export async function companiesFor(env, email, site, nowMs) {
+  const { results } = await env.DB.prepare(Q.EMPLOYER_SCOPE).bind(email, nowIso(new Date(nowMs)), site).all();
+  if (!results.length) return { ok: false, status: 403, code: 'forbidden' };
+  const ap = await approvedOnly(env.DB, results);
+  if (!ap.employers.length) return { ok: false, status: 403, code: ap.pending ? 'pending_approval' : 'forbidden' };
+  return { ok: true, employers: ap.employers };
+}
+
+/** {ok, email, staff, employers: [{employer_id, name}]} or {ok:false, status, code}. */
 export async function authenticateEmployer(request, env, { getKey, nowMs, site }) {
   const token = request.headers.get('Cf-Access-Jwt-Assertion');
   if (!token) {
     const sess = accountsEnabled(env) ? await currentSession(request, env, new Date(nowMs)) : null;
     if (!sess) return { ok: false, status: 401, code: 'unauthenticated' };
-    const { results } = await env.DB.prepare(Q.EMPLOYER_SCOPE).bind(sess.account.email_norm, nowIso(new Date(nowMs)), site).all();
-    if (!results.length) return { ok: false, status: 403, code: 'forbidden', email: sess.account.email_norm };
-    const ap = await approvedOnly(env.DB, results);
-    if (!ap.employers.length) return { ok: false, status: 403, code: ap.pending ? 'pending_approval' : 'forbidden', email: sess.account.email_norm };
-    return { ok: true, email: sess.account.email_norm, staff: false, employers: ap.employers, via: 'account' };
+    const own = await companiesFor(env, sess.account.email_norm, site, nowMs);
+    if (!own.ok) return { ...own, email: sess.account.email_norm };
+    return { ok: true, email: sess.account.email_norm, staff: false, employers: own.employers, via: 'account' };
   }
   const r = await verifyAccessJwt(token, env, { getKey, nowMs });
   if (!r.ok) {
@@ -96,11 +106,9 @@ export async function authenticateEmployer(request, env, { getKey, nowMs, site }
   if (r.service || !r.email) return { ok: false, status: 403, code: 'forbidden' }; // service tokens never post as an employer
   const staff = csvList(env.STAFF_EMAILS).map((e) => e.toLowerCase()).includes(r.email);
   if (staff) return { ok: true, email: r.email, staff: true, employers: [] };
-  const { results } = await env.DB.prepare(Q.EMPLOYER_SCOPE).bind(r.email, nowIso(new Date(nowMs)), site).all();
-  if (!results.length) return { ok: false, status: 403, code: 'forbidden', email: r.email };
-  const ap = await approvedOnly(env.DB, results);
-  if (!ap.employers.length) return { ok: false, status: 403, code: ap.pending ? 'pending_approval' : 'forbidden', email: r.email };
-  return { ok: true, email: r.email, staff: false, employers: ap.employers };
+  const own = await companiesFor(env, r.email, site, nowMs);
+  if (!own.ok) return { ...own, email: r.email };
+  return { ok: true, email: r.email, staff: false, employers: own.employers };
 }
 
 async function jobInScope(db, site, id, who) {

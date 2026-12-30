@@ -1,4 +1,4 @@
-// The R2 key of a staff-uploaded employer logo (routes/logos.js), parsed with no other dependency so the renderers
+// The R2 key of an uploaded employer logo (routes/logos.js), parsed with no other dependency so the renderers
 // (render/brand.js) and the upload/serve routes share one strict pattern. Legacy import keys (strategies/..., seed/...)
 // never match, so they are never rendered as an R2 logo.
 
@@ -11,7 +11,7 @@ const KEY_RE = new RegExp(`^employer-logos/(ie|uk)/(${EMP_ID})-([0-9a-f]{16})-(\
 export const SERVE_RE = new RegExp(`^/assets/logos/r2/(ie|uk)/(${EMP_ID})-([0-9a-f]{16})-(\\d{1,4})x(\\d{1,4})\\.(png|jpg|webp)$`);
 export const LOGO_TYPES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
 
-/** A stored key -> {site, employerId, w, h, ext} when it is a staff upload key (legacy import keys -> null). */
+/** A stored key -> {site, employerId, w, h, ext} when it is an upload key (legacy import keys -> null). */
 export function parseLogoKey(key) {
   const m = KEY_RE.exec(String(key || ''));
   if (!m || m[2].includes('..') || !m[2].startsWith(`${m[1]}:`)) return null;
@@ -21,7 +21,7 @@ export function parseLogoKey(key) {
   return { site: m[1], employerId: m[2], w, h, ext: m[6] };
 }
 
-/** {logo, lw, lh} for render (logo is relative to /assets/logos/) or null when the key is not a staff upload of `site`. */
+/** {logo, lw, lh} for render (logo is relative to /assets/logos/) or null when the key is not an upload of `site`. */
 export function r2Logo(site, key) {
   const p = parseLogoKey(key);
   if (!p || p.site !== site) return null;

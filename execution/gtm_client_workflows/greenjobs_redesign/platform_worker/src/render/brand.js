@@ -39,8 +39,8 @@ export function logoFor(site, slug, employerNorm, employerName) {
 }
 
 /**
- * logoFor() plus the staff-uploaded logo (employers.logo_key under employer-logos/, routes/logos.js). A valid upload
- * wins over the BRAND capture: staff uploading or replacing a logo is the latest, deliberate choice, and a replace has
+ * logoFor() plus the uploaded logo (employers.logo_key under employer-logos/, routes/logos.js). A valid upload
+ * wins over the BRAND capture: staff or the employer uploading or replacing a logo is the latest, deliberate choice, and a replace has
  * to show. Any other logo_key (legacy import keys) is ignored, so BRAND still decides for those.
  */
 export function employerLogo(site, slug, employerNorm, employerName, logoKey) {

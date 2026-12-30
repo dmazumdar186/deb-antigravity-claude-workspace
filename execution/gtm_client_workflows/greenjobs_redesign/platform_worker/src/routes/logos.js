@@ -1,5 +1,7 @@
 // Staff-uploaded employer logos (10 Dec release): staff give a company a logo at creation or replace it later, and it
-// shows on the public board (job cards, job page, employer page) with no rebuild or redeploy.
+// shows on the public board (job cards, job page, employer page) with no rebuild or redeploy. Since 30 Dec a signed-in
+// employer does the same for their own company on the account page (setOwnLogo / removeOwnLogo below; the session, the
+// csrf token and the rate limit are checked in accounts/routes.js logoPost): one storeLogo() for both.
 //
 // Upload: POST /api/admin/employers/<id>/logo (staff only; the admin write gate already checked Origin, JSON and the
 // Idempotency-Key). Body {image_b64}. PNG, JPEG or WebP only, decided by magic bytes (never the client's type), at most
@@ -14,6 +16,7 @@
 
 import { SQL_AUDIT } from './admin.js';
 import { err, json, lowerSql, nowIso } from '../util.js';
+import { employerLogo } from '../render/brand.js';
 import { EMP_ID_RE, LOGO_MAX_SIDE, LOGO_MIN_SIDE, LOGO_PREFIX, LOGO_TYPES as TYPES, parseLogoKey, r2Logo, SERVE_RE } from '../render/logo_key.js';
 
 export { LOGO_PREFIX, parseLogoKey, r2Logo };
@@ -113,14 +116,50 @@ async function sha256HexBytes(bytes) {
   return [...d].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
+const SQL_EMP_LOGO = 'SELECT id, name, name_norm, logo_key FROM employers WHERE id = ?1 AND site = ?2';
+const SQL_SET_LOGO = 'UPDATE employers SET logo_key = ?1, updated_at = ?2 WHERE id = ?3 AND site = ?4';
+const storeReady = (env) => Boolean(env.CVS && typeof env.CVS.put === 'function');
+
+/**
+ * Check the bytes, store them in R2 and make them the logo of `emp` (a row of SQL_EMP_LOGO): the one path for staff
+ * and employers. `by` ('employer') is added to the audit detail. {ok, key, w, h, previous} or {ok: false, code, status, more}.
+ */
+async function storeLogo({ env, site, now, actor, requestId, by }, emp, bytes) {
+  const no = (code, status, more = {}) => ({ ok: false, code, status, more });
+  if (bytes.length > LOGO_MAX_BYTES) return no('logo_too_large', 400);
+  const img = sniffImage(bytes);
+  if (!img) return no('unsupported_image', 400);
+  if (!(img.w >= LOGO_MIN_SIDE && img.h >= LOGO_MIN_SIDE && img.w <= LOGO_MAX_SIDE && img.h <= LOGO_MAX_SIDE)) {
+    return no('invalid_dimensions', 400, { width: img.w, height: img.h, min: LOGO_MIN_SIDE, max: LOGO_MAX_SIDE });
+  }
+  const { id } = emp;
+  const hash = (await sha256HexBytes(bytes)).slice(0, 16);
+  const key = `${LOGO_PREFIX}${site}/${id}-${hash}-${img.w}x${img.h}.${img.ext}`;
+  const type = TYPES[img.ext];
+  const t = nowIso(now);
+  try {
+    await env.CVS.put(key, bytes, { httpMetadata: { contentType: type }, customMetadata: { employer_id: id, width: String(img.w), height: String(img.h), sha256: hash } });
+  } catch (e) {
+    console.error('logo: R2 put failed', e && e.name ? e.name : 'Error');
+    return no('logo_store_unavailable', 503);
+  }
+  const previous = emp.logo_key || null;
+  await env.DB.batch([
+    env.DB.prepare(SQL_SET_LOGO).bind(key, t, id, site),
+    env.DB.prepare(SQL_AUDIT).bind(t, actor, 'employer.logo_set', 'employer', id, requestId,
+      JSON.stringify({ key, previous, bytes: bytes.length, width: img.w, height: img.h, type, ...(by ? { by } : {}) })),
+  ]);
+  return { ok: true, key, w: img.w, h: img.h, previous };
+}
+
 /** POST /api/admin/employers/<id>/logo (staff checked by the caller). */
 export async function uploadLogo(ctx, rawId) {
   const { env, site, now, request, actor, idemKey } = ctx;
   let id;
   try { id = decodeURIComponent(rawId); } catch { return err('invalid_employer_id', 400); }
   if (!EMP_ID_RE.test(id) || id.includes('..') || !id.startsWith(`${site}:`)) return err('invalid_employer_id', 400);
-  if (!env.CVS || typeof env.CVS.put !== 'function') return err('logo_store_unavailable', 503);
-  const emp = await env.DB.prepare('SELECT id, name, logo_key FROM employers WHERE id = ?1 AND site = ?2').bind(id, site).first();
+  if (!storeReady(env)) return err('logo_store_unavailable', 503);
+  const emp = await env.DB.prepare(SQL_EMP_LOGO).bind(id, site).first();
   if (!emp) return err('not_found', 404);
 
   const text = await readCapped(request, MAX_BODY_CHARS);
@@ -130,31 +169,49 @@ export async function uploadLogo(ctx, rawId) {
   if (!body || typeof body !== 'object' || Array.isArray(body) || typeof body.image_b64 !== 'string') return json({ error: 'invalid_input', fields: ['image_b64'] }, 400);
   const bytes = decodeB64(body.image_b64);
   if (!bytes) return json({ error: 'invalid_input', fields: ['image_b64'] }, 400);
-  if (bytes.length > LOGO_MAX_BYTES) return err('logo_too_large', 400);
-  const img = sniffImage(bytes);
-  if (!img) return err('unsupported_image', 400);
-  if (!(img.w >= LOGO_MIN_SIDE && img.h >= LOGO_MIN_SIDE && img.w <= LOGO_MAX_SIDE && img.h <= LOGO_MAX_SIDE)) {
-    return json({ error: 'invalid_dimensions', width: img.w, height: img.h, min: LOGO_MIN_SIDE, max: LOGO_MAX_SIDE }, 400);
-  }
+  const r = await storeLogo({ env, site, now, actor, requestId: idemKey }, emp, bytes);
+  if (!r.ok) return json({ error: r.code, ...r.more }, r.status);
+  const lg = r2Logo(site, r.key);
+  return json({ status: 'stored', employer_id: id, logo_key: r.key, logo_url: `/assets/logos/${lg.logo}`, width: r.w, height: r.h, replaced: Boolean(r.previous && r.previous !== r.key) });
+}
 
-  const hash = (await sha256HexBytes(bytes)).slice(0, 16);
-  const key = `${LOGO_PREFIX}${site}/${id}-${hash}-${img.w}x${img.h}.${img.ext}`;
-  const type = TYPES[img.ext];
+// ---------- the employer's own logo. `employerId` comes from the signed-in session's companies (accounts/routes.js
+// logoPost), never from the request. ctx = {env, site, now, actor, requestId}.
+
+/** {name, logo, uploaded}: what the board shows for the company now, and whether that is an uploaded logo. */
+export async function ownLogo(env, site, employerId) {
+  const emp = await env.DB.prepare(SQL_EMP_LOGO).bind(employerId, site).first();
+  if (!emp) return null;
+  return { name: emp.name, logo: employerLogo(site, '', emp.name_norm, emp.name, emp.logo_key), uploaded: Boolean(r2Logo(site, emp.logo_key)) };
+}
+
+/** Store `file` (the form's File) as the company's logo. {ok, url} or {ok: false, code, status}. */
+export async function setOwnLogo(ctx, employerId, file) {
+  const { env, site } = ctx;
+  if (!storeReady(env)) return { ok: false, code: 'logo_store_unavailable', status: 503 };
+  if (!file || typeof file !== 'object' || typeof file.arrayBuffer !== 'function' || !file.size) return { ok: false, code: 'logo_missing', status: 400 };
+  if (file.size > LOGO_MAX_BYTES) return { ok: false, code: 'logo_too_large', status: 400 };
+  const emp = await env.DB.prepare(SQL_EMP_LOGO).bind(employerId, site).first();
+  if (!emp) return { ok: false, code: 'not_found', status: 404 };
+  const r = await storeLogo({ ...ctx, by: 'employer' }, emp, new Uint8Array(await file.arrayBuffer()));
+  return r.ok ? { ok: true, url: `/assets/logos/${r2Logo(site, r.key).logo}` } : r;
+}
+
+/**
+ * Take the uploaded logo off the company: the board shows what it showed before any upload. The file stays in the
+ * private bucket (as after a replace; serveLogo only serves a current logo). No uploaded logo = nothing written.
+ */
+export async function removeOwnLogo(ctx, employerId) {
+  const { env, site, now, actor, requestId } = ctx;
+  const emp = await env.DB.prepare(SQL_EMP_LOGO).bind(employerId, site).first();
+  if (!emp) return { ok: false, code: 'not_found', status: 404 };
+  if (!r2Logo(site, emp.logo_key)) return { ok: true, removed: false };
   const t = nowIso(now);
-  try {
-    await env.CVS.put(key, bytes, { httpMetadata: { contentType: type }, customMetadata: { employer_id: id, width: String(img.w), height: String(img.h), sha256: hash } });
-  } catch (e) {
-    console.error('logo: R2 put failed', e && e.name ? e.name : 'Error');
-    return err('logo_store_unavailable', 503);
-  }
-  const previous = emp.logo_key || null;
   await env.DB.batch([
-    env.DB.prepare('UPDATE employers SET logo_key = ?1, updated_at = ?2 WHERE id = ?3 AND site = ?4').bind(key, t, id, site),
-    env.DB.prepare(SQL_AUDIT).bind(t, actor, 'employer.logo_set', 'employer', id, idemKey,
-      JSON.stringify({ key, previous, bytes: bytes.length, width: img.w, height: img.h, type })),
+    env.DB.prepare(SQL_SET_LOGO).bind(null, t, employerId, site),
+    env.DB.prepare(SQL_AUDIT).bind(t, actor, 'employer.logo_removed', 'employer', employerId, requestId, JSON.stringify({ previous: emp.logo_key, by: 'employer' })),
   ]);
-  const lg = r2Logo(site, key);
-  return json({ status: 'stored', employer_id: id, logo_key: key, logo_url: `/assets/logos/${lg.logo}`, width: img.w, height: img.h, replaced: Boolean(previous && previous !== key) });
+  return { ok: true, removed: true };
 }
 
 /** GET /api/admin/employer-logos?q= : companies on this site by name, with their current uploaded logo (the replace UI). */
