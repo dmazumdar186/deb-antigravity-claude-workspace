@@ -75,6 +75,7 @@
     "release/2026-12-29-runtime-date": ["dd5415d194730da32056883e68d4f2636839efe2"],
     "release/2026-12-29-uptime-origin": ["abd1bb2548aa543d13eeb4c3ce652dcbb2428792"],
     "release/2026-12-29-job-files": ["d033c57b4bb177ac05f97a04dd1092ef8c065756"],
-    "release/2026-12-29-account-footer": ["16e96cfe89d6750a71f8c9196f9584c83eed47e9"]
+    "release/2026-12-29-account-footer": ["16e96cfe89d6750a71f8c9196f9584c83eed47e9"],
+    "release/2026-12-30-logo-location": ["15f9161f59191ea9c258c09e4408fb268c2fd913"]
   }
 }
