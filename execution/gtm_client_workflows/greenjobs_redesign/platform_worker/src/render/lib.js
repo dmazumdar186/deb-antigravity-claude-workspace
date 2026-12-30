@@ -61,6 +61,34 @@ export function regionTerms(name) {
   return s ? [s.none.toLowerCase(), s.remote.toLowerCase()] : [q];
 }
 
+// "Ireland & abroad" (.co.uk) and "Elsewhere (UK & abroad)" (.ie) say nothing about the country, so the location text
+// decides. Counties come from the taxonomy, UK places from NATIONS (regions_uk.json); towns as in regions_ie.json.
+const wordRe = (words) => new RegExp(`(?<![a-z0-9])(?:${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![a-z0-9])`);
+const IE_PLACE_RE = wordRe(['ireland', ...TAXONOMY.sites.ie.regions.map((r) => r.toLowerCase()),
+  'ennis', 'shannon', 'mallow', 'bantry', 'cobh', 'ringaskiddy', 'letterkenny', 'swords', 'dun laoghaire', 'blanchardstown', 'tallaght', 'sandyford',
+  'citywest', 'ballsbridge', 'fingal', 'oranmore', 'tuam', 'tralee', 'killarney', 'naas', 'newbridge', 'maynooth', 'leixlip', 'kilcullen', 'portlaoise',
+  'carrick-on-shannon', 'dundalk', 'drogheda', 'castlebar', 'ballina', 'westport', 'belmullet', 'navan', 'tullamore', 'edenderry', 'clonmel', 'nenagh',
+  'thurles', 'dungarvan', 'athlone', 'mullingar', 'rosslare', 'enniscorthy', 'bray', 'arklow', 'greystones']);
+const UK_PLACE_RE = wordRe(['uk', 'united kingdom', 'great britain', 'britain', 'gb', 'england', 'ni', 'co down', 'county down',
+  ...Object.values(NATIONS).flat().filter((w) => !/^(north|south) (east|west)$/.test(w))]); // "South East" is also an Irish region
+const ABROAD_RE = wordRe(['abroad', 'overseas', 'worldwide', 'international', 'global', 'europe', 'usa', 'united states', 'ohio', 'california', 'canada',
+  'australia', 'new zealand', 'india', 'singapore', 'germany', 'berlin', 'france', 'paris', 'netherlands', 'amsterdam', 'belgium', 'brussels', 'spain',
+  'italy', 'switzerland', 'zurich', 'austria', 'denmark', 'copenhagen', 'norway', 'sweden', 'finland', 'portugal', 'poland', 'ukraine']);
+/**
+ * Pure: the location class to use for a job. Only 'intl' is looked at: a location that names Irish places only is 'ie',
+ * Irish and UK places 'cross'; anything else (a UK place alone, abroad, "Remote", unknown, empty) stays 'intl'.
+ * "Cork Street" is a street, not Cork; "Newport, Co. Mayo" is not the Welsh one.
+ */
+export function placeLocClass(lc, location) {
+  if (lc !== 'intl') return lc;
+  const t = String(location ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ')
+    .replace(/\bn(?:orthern|orth(?: of)?|\.)? ireland\b/g, 'northern-irl uk')
+    .replace(/[a-z'-]+ (?:street|road|avenue|lane|square|station)\b/g, ' ')
+    .replace(/\bnew(?:port|castle)(?= west\b|,? co(?:\b|unty\b))/g, ' ');
+  if (!IE_PLACE_RE.test(t) || ABROAD_RE.test(t)) return lc;
+  return UK_PLACE_RE.test(t) ? 'cross' : 'ie';
+}
+
 export function sectorColor(name) {
   const s = TAXONOMY.sectors.find((x) => x.name === name);
   return s ? s.color : '';
@@ -512,7 +540,7 @@ export function employmentType(j) {
 // Place per named place; "anywhere in <nation>" ticks are applicant reach, not a place, and are left out unless
 // nothing else is named. One place keeps the single-object shape the static build (build_site.py) writes.
 function jobLocations(loc, country) {
-  const place = (l) => ({ '@type': 'Place', address: { '@type': 'PostalAddress', addressLocality: l, addressCountry: country } });
+  const place = (l) => ({ '@type': 'Place', address: { '@type': 'PostalAddress', addressLocality: l, ...(country ? { addressCountry: country } : {}) } });
   const parts = displayLocations(loc).split(/\s*,\s*/).filter(Boolean);
   const named = parts.filter((p) => !/^anywhere in /i.test(p));
   const use = named.length ? named : parts;
@@ -531,7 +559,8 @@ export function feedHtml(html) {
 /** job_jsonld_payload(): schema.org JobPosting with the same keys as the static page. */
 export function jobJsonLdPayload(j, site) {
   const lc = j.loc_class || '';
-  const country = { ie: 'IE', uk: 'GB', ni: 'GB' }[lc] || (site === 'ie' ? 'IE' : 'GB');
+  // intl: the country is not known, so none is claimed (never the board's own)
+  const country = lc === 'intl' ? '' : { ie: 'IE', uk: 'GB', ni: 'GB' }[lc] || (site === 'ie' ? 'IE' : 'GB');
   const p = {
     '@context': 'https://schema.org', '@type': 'JobPosting', title: j.title, description: feedHtml(j.description_html) || `<p>${esc(j.summary)}</p>`,
     hiringOrganization: { '@type': 'Organization', name: j.employer },

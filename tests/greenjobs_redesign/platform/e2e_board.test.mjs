@@ -35,7 +35,7 @@ test('E2E: console post -> live job page, list, sector view, sitemap, stats -> e
   assert.deepEqual(made.urls, [`/ie/jobs/gj-${slug}/`, `/uk/jobs/gj-${ukId.split(':')[2]}/`]);
   assert.deepEqual(w.db.q('SELECT job_id, loc_class, workplace, level, set_by FROM job_facets ORDER BY job_id'), [
     { job_id: ieId, loc_class: 'ie', workplace: 'hybrid', level: 'Mid-level', set_by: 'console' },
-    { job_id: ukId, loc_class: 'intl', workplace: 'hybrid', level: 'Mid-level', set_by: 'console' },
+    { job_id: ukId, loc_class: 'ie', workplace: 'hybrid', level: 'Mid-level', set_by: 'console' },
   ]);
 
   assert.match(w.db.q('SELECT search_text FROM job_facets WHERE job_id = ?1', ieId)[0].search_text, /^Lead marine consents .* foreshore licence\.$/);

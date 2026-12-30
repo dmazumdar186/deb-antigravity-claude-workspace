@@ -13,7 +13,7 @@
 // published) and "<source>-<ref>" otherwise (/ie/jobs/gj-<uuid>/).
 
 import { descriptionHtml, redactContacts, stripTags } from '../render/sanitise.js';
-import { TAXONOMY, UNVERIFIED_SOURCE, dashboardKpis, displayLocation, edition, noSalary, regionTerms, salaryStats, sectorColor, sectorPay, splitRegions, tallies } from '../render/lib.js';
+import { TAXONOMY, UNVERIFIED_SOURCE, dashboardKpis, displayLocation, edition, noSalary, placeLocClass, regionTerms, salaryStats, sectorColor, sectorPay, splitRegions, tallies } from '../render/lib.js';
 import { boardOnly, datasetFacets, employerPage, employerSlug, employersIndexSection, gonePage, homeEmployersStrip, homeRow, jobPage, landingCounts, listPage, sitemap, slim } from '../render/pages.js';
 import { err, json, nowIso, SECURITY_HEADERS, todayUtc } from '../util.js';
 import { boardOrigin } from '../formpage.js';
@@ -110,7 +110,7 @@ export function toJob(r, site, origin) {
     // then employer name; a monogram only when the live boards showed none. logo_key (R2) still counts as a logo
     // for the dashboard's listing-quality score.
     ...lg, has_logo: Boolean(lg.logo || r.logo_key), featured: r.featured === 1 || r.featured === true, href: `/${site}/jobs/${slug}/`, url: `${origin}/${site}/jobs/${slug}/`,
-    loc_class: r.f_loc || 'unspecified', workplace: r.f_workplace || 'unspecified', level: r.f_level || '', contract: parseList(r.f_contract),
+    loc_class: placeLocClass(r.f_loc || 'unspecified', r.location), workplace: r.f_workplace || 'unspecified', level: r.f_level || '', contract: parseList(r.f_contract),
     agency: Boolean(r.f_agency), currency_source: r.f_unverified ? UNVERIFIED_SOURCE : '',
     apply_mode: link ? 'link' : 'email', apply_url: link ? r.apply_url : '', status: r.status, updated_at: r.updated_at,
   };

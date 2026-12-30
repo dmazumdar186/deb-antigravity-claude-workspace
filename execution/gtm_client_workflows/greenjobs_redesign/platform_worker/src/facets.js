@@ -4,7 +4,7 @@
 // job type, level from the title, agency from the employer name, salary_label in the site currency).
 // Imports and feeds write the same table from the Python classifier; the Worker never classifies on read.
 
-import { TAXONOMY, edition, isAgency, levelOf, salaryLabel, splitRegions } from './render/lib.js';
+import { TAXONOMY, edition, isAgency, levelOf, placeLocClass, salaryLabel, splitRegions } from './render/lib.js';
 import { descriptionHtml, stripTags } from './render/sanitise.js';
 import { renderDescription } from './validate.js';
 import { JOB_FACETS_UPSERT } from './sql_0003.js';
@@ -92,7 +92,7 @@ export function consoleFacets(site, job, picks) {
   const sal = salaryLabel({ sal_min: job.sal_min, sal_max: job.sal_max, cur: job.currency, period: job.period, sal_text: job.sal_text }, edition(site).currency);
   return {
     sectors: picks.sectors, regions: picks.regions && picks.regions.length ? picks.regions : [picks.region], job_type: picks.job_type, workplace: picks.workplace, contract,
-    loc_class: locClassForRegions(site, picks.regions && picks.regions.length ? picks.regions : [picks.region], picks.workplace), level: levelOf(job.title), is_agency: isAgency(job.employer) ? 1 : 0,
+    loc_class: placeLocClass(locClassForRegions(site, picks.regions && picks.regions.length ? picks.regions : [picks.region], picks.workplace), job.location), level: levelOf(job.title), is_agency: isAgency(job.employer) ? 1 : 0,
     salary_display: sal || null,
     search_text: stripTags(descriptionHtml(job.description, 'https://greenjobs.invalid/', renderDescription)).slice(0, 1500),
   };

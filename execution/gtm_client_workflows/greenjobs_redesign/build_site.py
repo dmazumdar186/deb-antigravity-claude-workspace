@@ -2861,7 +2861,7 @@ def _job_locations(loc: str, country: str) -> Any:
     places as an array of jobLocation Places (one PostalAddress each), not a comma list in one addressLocality.
     "anywhere in <nation>" ticks are reach, not a place; one place keeps the single-object shape."""
     def place(l: str) -> dict[str, Any]:
-        return {"@type": "Place", "address": {"@type": "PostalAddress", "addressLocality": l, "addressCountry": country}}
+        return {"@type": "Place", "address": {"@type": "PostalAddress", "addressLocality": l, **({"addressCountry": country} if country else {})}}
     norm = ", ".join(dict.fromkeys(p.strip() for p in re.split(r"\s*\|\|\s*", str(loc or "")) if p.strip()))
     parts = [p for p in re.split(r"\s*,\s*", norm) if p]
     named = [p for p in parts if not re.match(r"anywhere in ", p, re.I)]
@@ -2874,7 +2874,8 @@ def job_jsonld_payload(j: dict[str, Any], data: dict[str, Any]) -> dict[str, Any
     job's own currency code; validThrough from the closing date; TELECOMMUTE
     for remote roles; applicantLocationRequirements for cross-border roles."""
     lc = j.get("loc_class") or ""
-    country = {"ie": "IE", "uk": "GB", "ni": "GB"}.get(lc, "IE" if data["ed"] == "ie" else "GB")
+    # intl: the country is not known, so none is claimed (same as the Worker's jobJsonLdPayload)
+    country = {"ie": "IE", "uk": "GB", "ni": "GB", "intl": ""}.get(lc, "IE" if data["ed"] == "ie" else "GB")
     payload: dict[str, Any] = {
         "@context": "https://schema.org", "@type": "JobPosting", "title": j["title"], "description": j["text"][:1000] or j["summary"],
         "hiringOrganization": {"@type": "Organization", "name": j["employer"]},
