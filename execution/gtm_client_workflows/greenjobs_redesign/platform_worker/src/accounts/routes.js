@@ -701,9 +701,10 @@ async function logoPost(c, remove) {
   if (own.employers.length > 1) return no('several_companies', 409);
   const id = own.employers[0].employer_id;
   const ctx = { env, site, now, actor: email, requestId: `logo:${randomToken(9)}` };
-  // each upload keeps a file, so a company gets a number per day (UTC), whatever address it comes from
-  if (!remove && !(await c.rate(env, { scope: 'logo-day', key: id, limit: intVar(env, 'LOGO_UPLOADS_PER_DAY', 20), windowSec: 86400, nowMs: now.getTime() }))) return no('logo_daily_limit', 429);
-  const r = remove ? await removeOwnLogo(ctx, id) : await setOwnLogo(ctx, id, g.body.form ? g.body.form.get('logo') : null);
+  // each stored upload keeps a file, so a company gets a number per day (UTC), whatever address it comes from; a file
+  // that is refused (type, size) does not count
+  const allow = () => c.rate(env, { scope: 'logo-day', key: id, limit: intVar(env, 'LOGO_UPLOADS_PER_DAY', 20), windowSec: 86400, nowMs: now.getTime() });
+  const r = remove ? await removeOwnLogo(ctx, id) : await setOwnLogo({ ...ctx, allow }, id, g.body.form ? g.body.form.get('logo') : null);
   if (!r.ok) return no(r.code, r.status);
   return remove ? done(c, 'logo_removed', { removed: r.removed }) : done(c, 'logo', { logo_url: r.url });
 }

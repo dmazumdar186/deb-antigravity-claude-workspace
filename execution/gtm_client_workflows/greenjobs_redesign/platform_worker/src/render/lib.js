@@ -81,8 +81,8 @@ const ABROAD_RE = wordRe(['abroad', 'overseas', 'worldwide', 'international', 'g
  */
 export function placeLocClass(lc, location) {
   if (lc !== 'intl') return lc;
-  const t = String(location ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ')
-    .replace(/\bn(?:orthern|orth(?: of)?|\.)? ireland\b/g, 'northern-irl uk')
+  const t = String(location ?? '').slice(0, 300).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ')
+    .replace(/\bn(?:orthern|orth(?: of)?|\.)?[ -]ireland\b/g, 'northern-irl uk')
     .replace(/[a-z'-]+ (?:street|road|avenue|lane|square|station)\b/g, ' ')
     .replace(/\bnew(?:port|castle)(?= west\b|,? co(?:\b|unty\b))/g, ' ');
   if (!IE_PLACE_RE.test(t) || ABROAD_RE.test(t)) return lc;

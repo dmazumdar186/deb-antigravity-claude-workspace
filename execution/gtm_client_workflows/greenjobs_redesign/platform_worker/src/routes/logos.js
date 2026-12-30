@@ -134,7 +134,7 @@ async function writeLogo(env, statements) {
  * Check the bytes, store them in R2 and make them the logo of `emp` (a row of SQL_EMP_LOGO): the one path for staff
  * and employers. `by` ('employer') is added to the audit detail. {ok, key, w, h, previous} or {ok: false, code, status, more}.
  */
-async function storeLogo({ env, site, now, actor, requestId, by }, emp, bytes) {
+async function storeLogo({ env, site, now, actor, requestId, by, allow }, emp, bytes) {
   const no = (code, status, more = {}) => ({ ok: false, code, status, more });
   if (bytes.length > LOGO_MAX_BYTES) return no('logo_too_large', 400);
   const img = sniffImage(bytes);
@@ -142,6 +142,7 @@ async function storeLogo({ env, site, now, actor, requestId, by }, emp, bytes) {
   if (!(img.w >= LOGO_MIN_SIDE && img.h >= LOGO_MIN_SIDE && img.w <= LOGO_MAX_SIDE && img.h <= LOGO_MAX_SIDE)) {
     return no('invalid_dimensions', 400, { width: img.w, height: img.h, min: LOGO_MIN_SIDE, max: LOGO_MAX_SIDE });
   }
+  if (allow && !(await allow())) return no('logo_daily_limit', 429); // asked last: only a file that would be stored counts
   const { id } = emp;
   const hash = (await sha256HexBytes(bytes)).slice(0, 16);
   const key = `${LOGO_PREFIX}${site}/${id}-${hash}-${img.w}x${img.h}.${img.ext}`;

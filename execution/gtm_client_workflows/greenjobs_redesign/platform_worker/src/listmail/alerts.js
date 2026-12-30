@@ -22,7 +22,7 @@
 
 import { displayLocations, intVar, nowIso, sha256Hex, todayUtc, err, json } from '../util.js';
 import { liveWhere } from '../live.js';
-import { TAXONOMY, regionTerms, splitRegions } from '../render/lib.js';
+import { TAXONOMY, placeLocClass, regionTerms, splitRegions } from '../render/lib.js';
 import { resolveSector } from '../routes/board.js';
 import { isValidEmail, normEmail } from '../validate.js';
 import {
@@ -190,7 +190,8 @@ function regionTest(value) {
     if (regions.some((r) => names.has(regionKey(r)))) return true;
     if (job.site !== 'ie') return places.some((p) => location.includes(p));
     // greenjobs.ie: "Ireland" is the whole Republic, stored as counties; never Northern Ireland, the UK or abroad
-    if (republic && (job.f_loc === 'ie' || job.f_loc === 'cross' || regions.some((r) => IE_REGIONS.has(lc(r))))) return true;
+    const cls = placeLocClass(job.f_loc, job.location); // as the board shows it: a Dublin job under "Elsewhere" is in Ireland
+    if (republic && (cls === 'ie' || cls === 'cross' || regions.some((r) => IE_REGIONS.has(lc(r))))) return true;
     return others.some((p) => location.includes(p)) || (republic && location.replaceAll('northern ireland', '').includes('ireland'));
   };
 }

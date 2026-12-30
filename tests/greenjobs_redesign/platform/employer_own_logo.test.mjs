@@ -289,6 +289,7 @@ test('a company gets a number of uploads per day from any address; removing stay
   const id = await createCompany(w);
   await createOther(w);
   const s = await signIn(w, CIARA);
+  for (let i = 0; i < 3; i += 1) await refused(await send(w, s, png(4, 4)), 400, 'invalid_dimensions'); // a refused file does not count
   assert.equal((await send(w, s, png(100, 50))).status, 200);
   assert.equal((await send(w, s, png(110, 50), { req: { ip: '203.0.113.51' } })).status, 200);
   const key = logoKey(w, id);

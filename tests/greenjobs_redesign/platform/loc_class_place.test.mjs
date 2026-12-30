@@ -7,6 +7,7 @@ import { adminRequest, makeWorld, validJobBody, workerModule } from './helpers.m
 const { jobJsonLdPayload, locBadge, placeLocClass } = await workerModule('render/lib.js');
 const { consoleFacets } = await workerModule('facets.js');
 const { applyFilters, toJob } = await workerModule('routes/board.js');
+const { jobMatches } = await workerModule('listmail/alerts.js');
 
 const ABROAD = { ie: 'Elsewhere (UK & abroad)', uk: 'Ireland & abroad' };
 const WANT = {
@@ -64,4 +65,17 @@ test('worker: a staff post under "Ireland & abroad" is stored and shown as Irela
   const post = await w.fetch(await adminRequest('POST', '/api/admin/jobs', { body: validJobBody({ location: 'Sligo', workplace: 'office', sites: ['uk'], region_by_site: { uk: ABROAD.uk }, regions_by_site: { uk: [ABROAD.uk] }, sal_text: 'EUR 40,000' }) }));
   assert.equal(post.status, 201, await post.clone().text());
   assert.deepEqual(w.db.q('SELECT loc_class, regions_json FROM job_facets').map((r) => ({ ...r })), [{ loc_class: 'ie', regions_json: JSON.stringify([ABROAD.uk]) }]);
+});
+
+test('job alerts: an "Ireland" alert on .ie finds a Dublin job stored earlier as "intl", as the board shows it', () => {
+  const job = (location) => ({ site: 'ie', title: 'Ecologist', location, region: ABROAD.ie, regions_json: JSON.stringify([ABROAD.ie]), f_regions: JSON.stringify([ABROAD.ie]), f_loc: 'intl' });
+  assert.equal(jobMatches(job('Dublin 2'), { region: 'Ireland' }), true);
+  for (const l of ['Berlin', 'Belfast, Northern Ireland', 'Leeds', '']) assert.equal(jobMatches(job(l), { region: 'Ireland' }), false, l);
+});
+
+test('placeLocClass: "Northern-Ireland" is not the Republic, and a very long text stays fast', () => {
+  assert.equal(placeLocClass('intl', 'Northern-Ireland'), 'intl');
+  const t0 = performance.now();
+  for (const l of [`${'new'.repeat(100000)}port`, `${'Dublin '.repeat(20000)}${'x'.repeat(200000)}`]) placeLocClass('intl', l);
+  assert.ok(performance.now() - t0 < 1000);
 });
