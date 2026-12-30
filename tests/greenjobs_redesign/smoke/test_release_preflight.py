@@ -225,6 +225,44 @@ def test_the_per_change_lane_needs_a_baseline_and_a_push_run_says_what_was_not_c
     assert rc == 0 and "the change set was not checked here" in out
 
 
+def _run(sha, created, status="completed", conclusion="success"):
+    return {"id": 1, "head_sha": sha, "created_at": created, "status": status, "conclusion": conclusion}
+
+
+def _unreadable(sha):
+    raise OSError("no network")
+
+
+@pytest.mark.parametrize(
+    "fetch, problem, warning",
+    [
+        (lambda s: [], "never ran", None),  # staging run 52726797792, 30 Dec
+        (lambda s: [_run("b" * 40, "2")], "never ran", None),
+        (lambda s: [_run(s, "1"), _run(s, "2", conclusion="failure")], "ended 'failure'", None),
+        (lambda s: [_run(s, "1", conclusion="failure"), _run(s, "2")], None, None),
+        (lambda s: [_run(s, "2", status="in_progress", conclusion=None)], None, "still running"),
+        (_unreadable, "could not be read", None),
+    ],
+)
+def test_the_release_needs_its_own_ci_run(fetch, problem, warning):
+    got = pf.ci_problem("a" * 40, fetch)
+    for text, want in zip(got, (problem, warning), strict=True):
+        assert (text is None) if want is None else (want in text)
+
+
+def test_a_release_without_ci_is_refused_only_when_asked(repo, capsys, monkeypatch):
+    monkeypatch.setattr(pf, "ci_problem", lambda sha: ("[ci] greenjobs-ci never ran", None))
+    assert "[ci]" not in _main(capsys, repo, repo.base)[1]
+    rc, out = _main(capsys, repo, repo.base, "--require-ci")
+    assert rc == 1 and "::error::[ci] greenjobs-ci never ran" in out
+
+
+def test_the_staging_workflow_asks_for_the_ci_check():
+    flow = (ROOT / ".github/workflows/greenjobs_cd_staging.yml").read_text(encoding="utf-8")
+    line = next(x for x in flow.splitlines() if 'python3 "$PF"' in x)
+    assert line.rstrip().endswith("--require-ci")
+
+
 def test_a_malformed_sha_is_refused(capsys):
     assert pf.main(["--sha", "HEAD"]) == 1
     assert "40 lowercase hex" in capsys.readouterr().out

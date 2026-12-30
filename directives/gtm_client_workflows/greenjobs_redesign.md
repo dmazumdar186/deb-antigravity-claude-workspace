@@ -429,7 +429,9 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
 - Steps:
   1. CI (`greenjobs-ci`): secret scan, workspace SAST, `node --check`, `check-config`, then `run_tests.sh`
      and `pytest tests/greenjobs_redesign/smoke`.
-  1b. Before dispatching a staging run for a `release/*` branch: `python3 deploy/release_preflight.py ...` AND
+  1b. Before dispatching a staging run for a `release/*` branch: dispatch `greenjobs-ci` on that branch (the gate
+     needs its own green run for the exact sha; run 52726797792, 30 Dec 2026, stopped without one after a full smoke
+     PASS), then `python3 deploy/release_preflight.py ... --require-ci` AND
      `python3 deploy/journeys_on_release.py --sha <release sha>` (about 40 s, offline). The journey tests live on main
      and are laid over the release only inside the staging run; release CI and the preflight never run them (run
      52459121029, 29 Dec 2026, could not pass for that reason). A journey fills forms like a person: call
