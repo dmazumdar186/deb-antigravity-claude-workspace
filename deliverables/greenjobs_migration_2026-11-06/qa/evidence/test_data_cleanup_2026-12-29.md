@@ -36,7 +36,7 @@ outside the repository.
 3. The 2 test PDFs of tag r6 (395 bytes each, the only objects in `job-files/`) were deleted by hand after a check; the folder is now empty.
 4. Left: `uk:gj:35072729-2b1b-4526-b79c-ac826984ed2c`, the test companies and test account, 11 leftover rows without a job, and the audit log rows.
 
-## Fourth run, 30 Dec 2026, 14:44 to 14:49 UTC
+## Fourth run, 30 Dec 2026, 14:40 to 14:45 UTC
 
 1. Dry run first: 5 jobs found, 4 deletable, 1 held. No backup or release was running.
 2. Real run with the expected count 4 jobs / 2 applications / 2 CV files: "deleted 4 jobs with their rows and 2 CV files", exit 0, 56 API calls, 311 s. An undo export was written before the first deletion and is kept outside the repo.
