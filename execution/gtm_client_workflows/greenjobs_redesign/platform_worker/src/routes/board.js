@@ -402,7 +402,8 @@ async function employerRoute(env, site, slug, jobs, { today, origin, indexable, 
   // Narrowed by the slug's tokens (in order; LIKE is ASCII case-insensitive, tokens are [a-z0-9] so no wildcards),
   // not a capped full-site scan that could miss an employer created after the first 5,000 rows.
   const { results } = await env.DB.prepare(
-    `SELECT e.id, e.name, e.name_norm, e.logo_key, p.profile_text, ${APPROVED_CONSOLE} AS listed
+    `SELECT e.id, e.name, e.name_norm, e.logo_key, p.profile_text, ${APPROVED_CONSOLE} AS listed,
+       EXISTS (SELECT 1 FROM employer_status s WHERE s.employer_id = e.id AND s.disabled = 1) AS off
      FROM employers e LEFT JOIN employer_profiles p ON p.employer_id = e.id
      WHERE e.site = ?1 AND e.name LIKE ?2 ORDER BY e.source = 'strategies' DESC, e.id LIMIT 2000`,
   ).bind(site, employerLikePattern(slug)).all();
@@ -417,9 +418,13 @@ async function employerRoute(env, site, slug, jobs, { today, origin, indexable, 
   if (!own.length && !profile && !emptyConsole) return notFound();
   const name = emptyConsole ? consoleRow.name : rows.length ? rows[0].name : own[0].employer;
   const head = emptyConsole ? consoleRow : rows[0];
-  // the page's logo: an upload on any row of this name, else the BRAND capture by name (render/brand.js)
-  const upload = rows.find((r) => r2Logo(site, r.logo_key));
-  const logo = employerLogo(site, '', head ? head.name_norm : '', name, upload ? upload.logo_key : null);
+  // The page's logo: the uploaded logo every job on the page carries, else the page's own company's upload, else the
+  // BRAND capture by name (render/brand.js). Never an upload of another company that only has the same name, and never
+  // one of a disabled company: employers upload their own logo since 30 Dec.
+  const [first] = own;
+  const shared = first && String(first.logo || '').startsWith('r2/') && own.every((j) => j.logo === first.logo);
+  const logo = shared ? { logo: first.logo, lw: first.lw, lh: first.lh }
+    : employerLogo(site, '', head ? head.name_norm : '', name, head && !head.off && r2Logo(site, head.logo_key) ? head.logo_key : null);
   const canonical = `${origin}/${site}/employers/${slug}/`;
   return htmlResponse(employerPage({ site, today, name, logo, profile, jobs: own, all: jobs, canonical, indexable, reqHost, edOrigins: eo, emptyConsole }), 200);
 }

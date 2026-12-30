@@ -260,3 +260,68 @@ test('employer rate limit applies; employer posting off = no route and no block;
   s = await signIn(w, CIARA);
   await refused(await send(w, s, png(240, 96)), 503, 'logo_store_unavailable');
 });
+
+test("a company page never shows the upload of another company with the same name, nor one of a disabled company", async () => {
+  const w = await makeWorld(ENV);
+  const post = async (o) => { const r = await w.fetch(await adminRequest('POST', '/api/admin/jobs', { body: validJobBody({ employer: 'Tidal Power Ltd', location: 'Dublin', ...o }) })); assert.equal(r.status, 201, await r.clone().text()); };
+  let v = 0;
+  const company = async () => { v += 1; const r = await w.fetch(new Request(`https://www.greenjobs.ie/ie/employers/tidal-power-ltd/?v=${v}`)); assert.equal(r.status, 200); return (await r.text()).includes('/assets/logos/r2/'); };
+  const mine = await createCompany(w);
+  await post({});
+  const twin = await createOther(w);
+  await send(w, await signIn(w, OTHER), png(240, 96));
+  assert.equal(await company(), false);
+  // the twin now has the same name (its id sorts first or last: neither may matter while only the other one advertises)
+  w.db.sqlite.prepare('UPDATE employers SET name = (SELECT name FROM employers WHERE id = ?1), name_norm = (SELECT name_norm FROM employers WHERE id = ?1) WHERE id = ?2').run(mine, twin);
+  const headIsTwin = twin < mine;
+  if (!headIsTwin) assert.equal(await company(), false, 'the other company\'s logo is not borrowed');
+  // the only advertiser is the uploader: its logo is the page's logo
+  w.db.sqlite.prepare('UPDATE jobs SET employer_id = ?1, version = version + 1 WHERE employer_id = ?2').run(twin, mine);
+  assert.equal(await company(), true);
+  // nobody advertises and the uploader is disabled: no uploaded logo
+  w.db.sqlite.prepare("UPDATE jobs SET status = 'closed', version = version + 1").run();
+  w.db.sqlite.prepare("INSERT INTO employer_status (employer_id, site, disabled, disabled_at, updated_by, updated_at) VALUES (?1, 'ie', 1, '2026-12-30T00:00:00Z', 't', '2026-12-30T00:00:00Z')").run(twin);
+  assert.equal(await company(), false);
+});
+
+test('a company gets a number of uploads per day from any address; removing stays possible', async () => {
+  const w = await makeWorld({ ...ENV, LOGO_UPLOADS_PER_DAY: '2' });
+  const id = await createCompany(w);
+  await createOther(w);
+  const s = await signIn(w, CIARA);
+  assert.equal((await send(w, s, png(100, 50))).status, 200);
+  assert.equal((await send(w, s, png(110, 50), { req: { ip: '203.0.113.51' } })).status, 200);
+  const key = logoKey(w, id);
+  await refused(await send(w, s, png(120, 50), { req: { ip: '203.0.113.52' } }), 429, 'logo_daily_limit');
+  assert.equal(logoKey(w, id), key);
+  assert.equal(stored(w).length, 2);
+  assert.equal((await send(w, await signIn(w, OTHER), png(100, 50))).status, 200, 'another company has its own number');
+  assert.equal((await remove(w, s)).status, 200);
+});
+
+test('a failed database write is a readable 503 for upload and remove, and the logo stays as it was', async () => {
+  const w = await makeWorld(ENV);
+  const id = await createCompany(w);
+  const s = await signIn(w, CIARA);
+  assert.equal((await send(w, s, png(100, 50))).status, 200);
+  const key = logoKey(w, id);
+  w.db.sqlite.exec("CREATE TRIGGER t_fail BEFORE UPDATE OF logo_key ON employers BEGIN SELECT RAISE(ABORT, 'down'); END");
+  await refused(await send(w, s, png(120, 50)), 503, 'logo_store_unavailable');
+  await refused(await remove(w, s), 503, 'logo_store_unavailable');
+  assert.equal(logoKey(w, id), key);
+  w.db.sqlite.exec('DROP TRIGGER t_fail');
+  assert.equal((await send(w, s, png(120, 50))).status, 200, 'the same file again converges');
+});
+
+test('an upload without a stated length is read only up to the limit', async () => {
+  const w = await makeWorld(ENV);
+  const id = await createCompany(w);
+  const s = await signIn(w, CIARA);
+  let pulled = 0;
+  const body = new ReadableStream({ pull(ctl) { pulled += 1; if (pulled > 400) ctl.close(); else ctl.enqueue(new Uint8Array(100_000)); } });
+  const h = { Accept: 'application/json', Cookie: s.cookie, Origin: 'https://greenjobs.ie', 'CF-Connecting-IP': '203.0.113.50', 'Content-Type': 'multipart/form-data; boundary=x' };
+  const r = await w.fetch(new Request('https://greenjobs.ie/ie/account/logo', { method: 'POST', headers: h, body, duplex: 'half' }));
+  assert.equal(r.status, 413);
+  assert.ok(pulled < 20, `read ${pulled} parts of 400`);
+  assert.equal(logoKey(w, id), null);
+});

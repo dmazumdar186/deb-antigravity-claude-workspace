@@ -36,6 +36,7 @@ import { cvStorage, dedupeKey, deliverApplication, isLinkMode, mailNotReady, mai
 import { afterAnswer, confirmApplication } from '../candidate_mail.js';
 import { idOfSlug, slugOf } from '../routes/board.js';
 import { companiesFor, employerPostingEnabled } from '../routes/employer.js';
+import { readBytes } from '../routes/jobfile.js';
 import { LOGO_MAX_BYTES, ownLogo, removeOwnLogo, setOwnLogo } from '../routes/logos.js';
 import { describeQuery } from '../listmail/alerts.js';
 import { suppress } from '../listmail/core.js';
@@ -143,9 +144,15 @@ export async function readBody(request, max = FORM_MAX) {
   const ct = (request.headers.get('Content-Type') || '').toLowerCase();
   const len = Number(request.headers.get('Content-Length') || 0);
   if (len > max) return { ok: false, status: 413 };
+  let src = request;
   try {
+    if (!len && request.body) { // no stated length: stop reading at the limit instead of holding the whole body
+      const bytes = await readBytes(request, max);
+      if (!bytes) return { ok: false, status: 413 };
+      src = new Response(bytes, { headers: { 'Content-Type': request.headers.get('Content-Type') || '' } });
+    }
     if (ct.startsWith('application/json')) {
-      const text = await request.text();
+      const text = await src.text();
       if (text.length > max) return { ok: false, status: 413 };
       const b = JSON.parse(text || '{}');
       return b && typeof b === 'object' && !Array.isArray(b)
@@ -153,7 +160,7 @@ export async function readBody(request, max = FORM_MAX) {
         : { ok: false, status: 400 };
     }
     if (ct.startsWith('application/x-www-form-urlencoded') || ct.startsWith('multipart/form-data')) {
-      const f = await request.formData();
+      const f = await src.formData();
       return { ok: true, get: (k) => { const v = f.get(k); return v === null ? '' : v; }, has: (k) => f.has(k), form: f };
     }
   } catch {
@@ -421,6 +428,7 @@ const LOGO_ERRORS = {
   pending_approval: 'GreenJobs staff have not approved your company yet. You can add a logo once it is approved.',
   forbidden: 'This sign-in cannot change a company logo. If you think it should, email {help}.',
   several_companies: 'Your sign-in covers more than one company. To change a logo, email it with the company name to {help}.',
+  logo_daily_limit: 'This company logo was changed too many times today. Please try again tomorrow.',
   rate_limited: 'Too many tries in a short time. Please wait a minute and try again.',
 };
 const logoError = (code, site) => (LOGO_ERRORS[code] || '').replace('{help}', staffAddress(site));
@@ -693,6 +701,8 @@ async function logoPost(c, remove) {
   if (own.employers.length > 1) return no('several_companies', 409);
   const id = own.employers[0].employer_id;
   const ctx = { env, site, now, actor: email, requestId: `logo:${randomToken(9)}` };
+  // each upload keeps a file, so a company gets a number per day (UTC), whatever address it comes from
+  if (!remove && !(await c.rate(env, { scope: 'logo-day', key: id, limit: intVar(env, 'LOGO_UPLOADS_PER_DAY', 20), windowSec: 86400, nowMs: now.getTime() }))) return no('logo_daily_limit', 429);
   const r = remove ? await removeOwnLogo(ctx, id) : await setOwnLogo(ctx, id, g.body.form ? g.body.form.get('logo') : null);
   if (!r.ok) return no(r.code, r.status);
   return remove ? done(c, 'logo_removed', { removed: r.removed }) : done(c, 'logo', { logo_url: r.url });

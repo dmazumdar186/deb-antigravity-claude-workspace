@@ -120,6 +120,16 @@ const SQL_EMP_LOGO = 'SELECT id, name, name_norm, logo_key FROM employers WHERE 
 const SQL_SET_LOGO = 'UPDATE employers SET logo_key = ?1, updated_at = ?2 WHERE id = ?3 AND site = ?4';
 const storeReady = (env) => Boolean(env.CVS && typeof env.CVS.put === 'function');
 
+async function writeLogo(env, statements) {
+  try {
+    await env.DB.batch(statements);
+    return true;
+  } catch (e) {
+    console.error('logo: database write failed', e && e.name ? e.name : 'Error');
+    return false;
+  }
+}
+
 /**
  * Check the bytes, store them in R2 and make them the logo of `emp` (a row of SQL_EMP_LOGO): the one path for staff
  * and employers. `by` ('employer') is added to the audit detail. {ok, key, w, h, previous} or {ok: false, code, status, more}.
@@ -144,11 +154,12 @@ async function storeLogo({ env, site, now, actor, requestId, by }, emp, bytes) {
     return no('logo_store_unavailable', 503);
   }
   const previous = emp.logo_key || null;
-  await env.DB.batch([
+  // The stored file is left alone on a failure: the write may have gone through, and the same file again converges.
+  if (!(await writeLogo(env, [
     env.DB.prepare(SQL_SET_LOGO).bind(key, t, id, site),
     env.DB.prepare(SQL_AUDIT).bind(t, actor, 'employer.logo_set', 'employer', id, requestId,
       JSON.stringify({ key, previous, bytes: bytes.length, width: img.w, height: img.h, type, ...(by ? { by } : {}) })),
-  ]);
+  ]))) return no('logo_store_unavailable', 503);
   return { ok: true, key, w: img.w, h: img.h, previous };
 }
 
@@ -207,10 +218,10 @@ export async function removeOwnLogo(ctx, employerId) {
   if (!emp) return { ok: false, code: 'not_found', status: 404 };
   if (!r2Logo(site, emp.logo_key)) return { ok: true, removed: false };
   const t = nowIso(now);
-  await env.DB.batch([
+  if (!(await writeLogo(env, [
     env.DB.prepare(SQL_SET_LOGO).bind(null, t, employerId, site),
     env.DB.prepare(SQL_AUDIT).bind(t, actor, 'employer.logo_removed', 'employer', employerId, requestId, JSON.stringify({ previous: emp.logo_key, by: 'employer' })),
-  ]);
+  ]))) return { ok: false, code: 'logo_store_unavailable', status: 503 };
   return { ok: true, removed: true };
 }
 

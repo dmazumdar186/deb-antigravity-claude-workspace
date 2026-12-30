@@ -27,7 +27,7 @@ export const writeContentType = (method, path) => {
 const SQL_TOUCH = 'UPDATE jobs SET version = version + 1, updated_at = ?2 WHERE id = ?1';
 
 /** The request body as bytes, or null when it is larger than `max` (never buffered whole). */
-async function readBytes(request, max) {
+export async function readBytes(request, max) {
   if (Number(request.headers.get('Content-Length') || 0) > max) return null;
   if (!request.body) return new Uint8Array(0);
   const reader = request.body.getReader();
