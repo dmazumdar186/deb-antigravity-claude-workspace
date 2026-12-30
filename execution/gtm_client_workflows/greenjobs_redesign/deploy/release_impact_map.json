@@ -1,5 +1,5 @@
 {
- "version": "2026-12-29.1",
+ "version": "2026-12-30.1",
  "note": "path glob -> feature -> case ids. A changed file matching no glob requires ALL cases. Globs use fnmatch on repo-relative paths. Scoped lane (operator 22 Dec 2026, release_impact_gate.py plan/scoped): an unmapped file REFUSES the lane; only the mapped cases run and all of them must PASS. Known gap (23 Dec 2026): the presentation cases check mobile layout, public counts and page timing; none asserts a logo, footer or badge. A presentation release therefore also needs a real-browser look at the changed pages after it is live.",
  "features": {
   "presentation": {
@@ -254,6 +254,8 @@
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/admin.js",
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/register.js",
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/logos.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/brand.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/logo_key.js",
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/review.js"
    ],
    "cases": [
