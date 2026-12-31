@@ -84,6 +84,17 @@ test('category: role names match the title as whole words, plural or not; sector
   assert.equal(jobMatches(uk({ title: 'Other Duties Clerk' }), old({ category: 'Other' })), false);
 });
 
+test('category: an old role that names the field of work also matches the person who does it', () => {
+  const hit = (title, category) => jobMatches(uk({ title }), old({ category }));
+  assert.equal(hit('Senior Acoustic Consultant', 'Consultancy'), true);
+  assert.equal(hit('Head of Consultancy', 'Botanist, Consultancy'), true, 'the field itself still counts');
+  for (const role of ['Project Management', 'Botanist, Project Manage']) assert.equal(hit('Project Manager - Bridges', role), true, role);
+  assert.equal(hit('Operations Manager', 'Operations Management'), true);
+  assert.equal(hit('Site Manager', 'Project Management'), false);
+  assert.equal(hit('Operations Manager', 'Management'), false, 'a bare "Management" does not become every manager');
+  assert.equal(hit('Project Engineer', 'Project Management'), false);
+});
+
 test('keywords: commas and OR mean any of the phrases, AND joins groups, a plain list still needs every word', () => {
   const job = uk({ title: 'Reservoir Technician', description: 'Pumps, dams and tunnel boring. For engineers.' });
   const m = (keywords) => jobMatches(job, old({ keywords }));

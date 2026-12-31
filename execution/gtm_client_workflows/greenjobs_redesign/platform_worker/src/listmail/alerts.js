@@ -125,6 +125,13 @@ const COMMA_ROLES = [
   ['media, digital & creative', ['media', 'digital', 'creative']],
 ];
 
+// Old role names that name the field of work; a job title names the person ("Consultancy": "Ecological Consultant").
+const roleTitles = (name) => name.split('/').flatMap((part) => {
+  const words = phrase(part);
+  const person = words.replace(/ consultancy $/, ' consultant ').replace(/ (project|operation) manage(?:ment)? $/, ' $1 manager ');
+  return [...new Set([words, person])];
+}).filter((t) => t.length > 3);
+
 /** category -> [{name, titles}]: each role of the comma list and the title phrases that match it ("A/B" = either). */
 function rolesOf(value) {
   const roles = [];
@@ -136,7 +143,7 @@ function rolesOf(value) {
     rest = `${rest.slice(0, at)},${rest.slice(at + name.length)}`;
   }
   for (const name of listOf(rest)) {
-    if (lc(name) !== 'other') roles.push({ name, titles: name.split('/').map(phrase).filter((t) => t.length > 3) });
+    if (lc(name) !== 'other') roles.push({ name, titles: roleTitles(name) });
   }
   return roles;
 }
