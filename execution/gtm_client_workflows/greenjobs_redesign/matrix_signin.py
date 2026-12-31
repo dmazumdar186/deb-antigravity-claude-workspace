@@ -2272,6 +2272,7 @@ T3_ALERTS = (
     "job_type: a comma list passes on any overlap, whatever the hyphen or case",
     "region: a comma list passes on any overlap, old region names included",
     "sectors: an old topic resolves to today's sector, else its phrase must be in the title or summary",
+    "category: an old role that names the field of work also matches the person who does it",
     "keywords: commas and OR mean any of the phrases, AND joins groups, a plain list still needs every word",
     "an alert saved on this site keeps its exact meaning",
     "odd input never throws, is never read as a pattern, and long text stays fast",
