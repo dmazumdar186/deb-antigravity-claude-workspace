@@ -302,7 +302,7 @@ test('consistency: a newsletter featuring a job that has expired while its statu
   const expired = seedJob(w, { id: 'ie:strat:90120', title: 'Expired Newsletter Role', closing_at: PAST });
   const open = seedJob(w, { id: 'ie:strat:90121', title: 'Open Newsletter Role', closing_at: FUTURE });
   const nl = { site: 'ie', subject: 'Jobs this week', intro: 'Hello from the board.', items_json: JSON.stringify({ jobs: [expired, open], advertisers: [] }) };
-  const mail = await renderNewsletter(w.env, w.db, 'test-secret-not-real', nl, { to: 'reader@example.invalid', subId: 'sub-1' });
+  const mail = await renderNewsletter(w.env, w.db, 'test-secret-not-real', nl, { to: 'reader@example.invalid', subId: 'sub-1', now: w.clock.now });
   const serialised = JSON.stringify(mail);
   assert.ok(serialised.includes('Open Newsletter Role'), 'a live featured job is included');
   assert.ok(!serialised.includes('Expired Newsletter Role'), 'an expired featured job is dropped');

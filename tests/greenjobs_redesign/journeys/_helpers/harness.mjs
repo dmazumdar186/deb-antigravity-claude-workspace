@@ -16,7 +16,7 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { adminRequest, makeWorld, REPO, seedJob, signToken, NOW } from '../../platform/helpers.mjs';
+import { adminRequest, makeWorld, onWorldClock, REPO, seedJob, signToken, NOW } from '../../platform/helpers.mjs';
 
 export { adminRequest, makeWorld, seedJob, signToken, NOW, REPO };
 
@@ -74,7 +74,12 @@ export function chromium() {
     }
     if (!pw) return { browser: null, reason: 'BLOCKED: playwright module not found in the resolvable paths' };
     try {
-      return { browser: await launchBrowser((o) => pw.chromium.launch(o)), reason: '' };
+      const browser = await launchBrowser((o) => pw.chromium.launch(o));
+      for (const open of ['newContext', 'newPage']) {
+        const real = browser[open].bind(browser);
+        browser[open] = async (o) => onWorldClock(await real(o));
+      }
+      return { browser, reason: '' };
     } catch (e) {
       return { browser: null, reason: 'BLOCKED: Chromium did not launch: ' + String(e).slice(0, 160) };
     }

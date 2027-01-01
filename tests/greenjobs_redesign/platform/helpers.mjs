@@ -137,6 +137,22 @@ export const TEAM = 'greenjobs.cloudflareaccess.com';
 export const AUD = 'aud-test-0123456789';
 export const NOW = new Date('2026-11-07T10:00:00Z');
 
+/** Put a browser context on the world's clock. The pages compare closing dates with the browser's own date, so a real
+ * clock there turns every fixture date into a deadline (1 Jan 2027: jobs closing 31 Dec vanished). Only Date moves, and only
+ * once per page. `ctx` is a context or a page. */
+export async function onWorldClock(ctx, at = NOW) {
+  await ctx.addInitScript((shift) => {
+    if (globalThis.__worldClock) return;
+    globalThis.__worldClock = true;
+    const Real = Date;
+    globalThis.Date = class extends Real {
+      constructor(...a) { if (a.length) super(...a); else super(Real.now() + shift); }
+      static now() { return Real.now() + shift; }
+    };
+  }, at.getTime() - Date.now());
+  return ctx;
+}
+
 /** Sign an Access-style JWT. opts: {alg, kid, wrongKey, tamper, claims overrides}. */
 export async function signToken(overrides = {}, opts = {}) {
   const k = await testKeys();
