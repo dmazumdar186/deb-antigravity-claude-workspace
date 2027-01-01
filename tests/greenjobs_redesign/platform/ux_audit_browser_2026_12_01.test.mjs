@@ -15,7 +15,7 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
-import { makeWorld, REPO, seedJob } from './helpers.mjs';
+import { makeWorld, onWorldClock, REPO, seedJob } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
 let pw = null;
@@ -111,7 +111,7 @@ test('ux audit in real Chromium', { skip: SKIP }, async (t) => {
     });
 
     await t.test('M1: ?page=2 on the Worker list: jobs.js lists every role and hides the stale server pager', async () => {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+      const page = await onWorldClock(await browser.newPage({ viewport: { width: 1280, height: 900 } }));
       const errors = [];
       page.on('pageerror', (e) => errors.push(String(e)));
       await page.goto(`${base}/ie/jobs/?page=2`, { waitUntil: 'load' });
