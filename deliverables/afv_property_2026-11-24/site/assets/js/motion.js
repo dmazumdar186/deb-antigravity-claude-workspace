@@ -50,7 +50,7 @@
       $$('.w', h).forEach(function (s) { if (s.offsetTop !== top) { lines.push([]); top = s.offsetTop; } lines[lines.length - 1].push(s.textContent); });
       h.innerHTML = lines.map(function (l) { return '<span class="ln"><span>' + esc(l.join(' ')) + '</span></span>'; }).join(' ');
       h.classList.add('split-h');
-      G.from($$('.ln > span', h), { yPercent: 108, duration: 1.1, ease: 'expo.out', stagger: 0.09,
+      G.from($$('.ln > span', h), { yPercent: 126, duration: 1.1, ease: 'expo.out', stagger: 0.09,
         scrollTrigger: { trigger: h, start: 'top 88%', once: true },
         onComplete: function () { h.textContent = text; h.classList.remove('split-h'); } });
     });

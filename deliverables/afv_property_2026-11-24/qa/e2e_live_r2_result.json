@@ -1,9 +1,9 @@
 {
- "when": "2026-11-24T11:12:27.265Z",
- "base": "https://preview.afv-property-services.pages.dev",
+ "when": "2027-01-02T13:53:23.222Z",
+ "base": "https://preview.afvpropertyservices.pages.dev",
  "turnstile": true,
  "step1": true,
- "step1_ms": 3896,
- "enquiry_id": 3,
+ "step1_ms": 3473,
+ "enquiry_id": 1,
  "step2": true
 }

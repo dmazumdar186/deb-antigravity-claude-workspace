@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // ONE live E2E (writes one enquiry + one callback; mark the row status='test' afterwards).
-// usage: BASE_URL=https://<hash>.afv-property-services.pages.dev node qa/e2e_live_r2.mjs   (default: production)
-// A preview deployment shares the production D1 (afv-enquiries): the test row lands there too, so mark it status='test'.
+// usage: BASE_URL=https://<hash>.afvpropertyservices.pages.dev node qa/e2e_live_r2.mjs   (default: production)
+// A preview deployment writes to its own database (afv-enquiries-preview); only a production run needs its row marked status=test.
 import { chromium, LAUNCH_OPTS } from './pw.mjs';
 import { writeFileSync } from 'node:fs';
-const BASE = (process.env.BASE_URL || 'https://afv-property-services.pages.dev').replace(/\/$/, '');
-if (!/^https?:\/\/[^/\s]+$/.test(BASE)) { console.error(`BASE_URL must be an origin like https://preview.afv-property-services.pages.dev (got ${BASE})`); process.exit(2); }
+const BASE = (process.env.BASE_URL || 'https://afvpropertyservices.pages.dev').replace(/\/$/, '');
+if (!/^https?:\/\/[^/\s]+$/.test(BASE)) { console.error(`BASE_URL must be an origin like https://preview.afvpropertyservices.pages.dev (got ${BASE})`); process.exit(2); }
 const b = await chromium.launch(LAUNCH_OPTS); const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true }); const p = await ctx.newPage();
 const out = { when: new Date().toISOString(), base: BASE }; const t0 = Date.now();
 let enq = null; p.on('response', async (r) => { if (r.url().endsWith('/api/enquiry')) { try { enq = await r.json(); } catch {} } });

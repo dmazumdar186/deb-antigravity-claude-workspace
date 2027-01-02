@@ -23,6 +23,11 @@ Owners: **Operator** = Debanjan (ProdCraft); **Client** = AFV (Axel); **Board** 
 | 16 | 2026-11-24 | `failed_alerts` is checked **every 15-minute run**; new rows → Telegram + the run exits 1, so GitHub's failure email is a third channel. | Board → Build | Board r2 lens 6: a double-channel failure was detected only daily, and only by a job that was not running. | `board/BOARD_VERDICT_r2.md` P2 |
 | 17 | 2026-11-24 | D1 restore = **export → import into a scratch DB**; Time Travel is the in-place last resort only. | Board → Build | Board r2 lens 10: Time Travel restores in place, so it cannot be rehearsed on a copy. | `board/BOARD_VERDICT_r2.md` P7 |
 | 18 | 2026-11-24 | KPI launch targets are an **initial guess, reset after a 4-week baseline**; each has a falsification line. | Board → Build | Board r2 lens 1: no number could show that Phase 1 failed. | `board/BOARD_VERDICT_r2.md` P3; directive §KPIs |
+| 19 | 2026-12-29 | About page rebuilt to spec R02: **ten sections, content in one JSON file**, not a new page builder or framework. | Axel → Build | The text will change often on a retainer; a data file changes without code or re-engineering. | AFVPS-SPEC-WEB-002-R01 |
+| 20 | 2026-12-29 | Client wording is checked **word for word against his PDF** by a test. | Build | Hand comparison misses edits; the test repeats in seconds on every release. | `qa/spec_about.mjs` |
+| 21 | 2026-12-29 | Founder section runs **without a portrait** until Axel sends a genuine one; no testimonials until real and approved. | Build | A made-up face or quote would mislead the public. | Spec R02; UK consumer law on fake reviews |
+| 22 | 2026-12-29 | Two enquiry categories added: `estate-agent`, `professional` (9 in total). | Build | The spec's "Work with us" and partnership links need a matching form option. | Spec R02 |
+| 23 | 2026-12-29 | Build **refuses to launch** while the registered company name is empty. | Build | Approved copy says "AFV Property Services Ltd"; the rename is unconfirmed. | `build/build.mjs` |
 
 ## Round verdicts
 

@@ -183,7 +183,12 @@
       d.addEventListener('visibilitychange', function () { if (d.hidden) hv.pause(); else if (hero.getBoundingClientRect().bottom > 0) play(); });
       w.__afvHero = hv;
     };
-    if (d.readyState === 'complete') startHero(); else w.addEventListener('load', startHero);
+    /* on a busy machine the film could start before the poster was drawn (1 load in 80): decode it and give it two frames first */
+    var afterPoster = function () {
+      var img = $('.hero__poster', hero), go = function () { w.requestAnimationFrame(function () { w.requestAnimationFrame(startHero); }); };
+      if (img && img.decode) img.decode().then(go, go); else go();
+    };
+    if (d.readyState === 'complete') afterPoster(); else w.addEventListener('load', afterPoster);
   }
 
   /* England map: hover, focus or tap a point to see the area name; the label links to the area page (tap twice on touch) */
@@ -211,6 +216,52 @@
       a.addEventListener('click', function (e) { if (ptr !== 'mouse' && !a.classList.contains('is-on')) { e.preventDefault(); show(a); } ptr = 'mouse'; });
     });
     d.addEventListener('keydown', function (e) { if (e.key === 'Escape') conceal(); });
+  });
+
+  /* About: target markets. The list (links or buttons) and the county shapes highlight each other; a tap keeps the choice */
+  $$('[data-markets]').forEach(function (box) {
+    var tip = $('[data-market-tip]', box), items = $$('[data-market]', box), shapes = $$('[data-county]', box), kept = null;
+    var show = function (id) {
+      shapes.forEach(function (s) {
+        var on = s.getAttribute('data-county') === id; s.classList.toggle('is-on', on);
+        if (on) { tip.textContent = s.getAttribute('data-name'); tip.style.setProperty('--tx', s.getAttribute('data-cx')); var b = s.getBBox(); tip.style.setProperty('--ty', (b.y / s.ownerSVGElement.viewBox.baseVal.height * 100).toFixed(1)); }
+      });
+      items.forEach(function (b) { b.classList.toggle('is-on', b.getAttribute('data-market') === id); if (b.tagName === 'BUTTON') b.setAttribute('aria-pressed', String(kept === b.getAttribute('data-market'))); });
+      tip.hidden = !id;
+    };
+    var keep = function (id) { kept = kept === id ? null : id; show(kept); };
+    items.concat(shapes).forEach(function (el) {
+      var id = el.getAttribute('data-market') || el.getAttribute('data-county');
+      el.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') show(id); });
+      el.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') show(kept); });
+      el.addEventListener('focus', function () { show(id); });
+      el.addEventListener('blur', function () { show(kept); });
+      if (el.tagName !== 'A') el.addEventListener('click', function () { keep(id); });
+    });
+    d.addEventListener('keydown', function (e) { if (e.key === 'Escape' && kept) { kept = null; show(null); } });
+  });
+
+  /* About: testimonials. The track scrolls natively; arrows and dots appear when there is more than one */
+  $$('[data-carousel]').forEach(function (box) {
+    var track = $('.tst__track', box), slides = $$('.tst__item', track), at = 0;
+    if (slides.length < 2) return;
+    var go = function (i) { i = Math.max(0, Math.min(slides.length - 1, i)); track.scrollTo({ left: slides[i].offsetLeft - slides[0].offsetLeft, behavior: reduced ? 'auto' : 'smooth' }); };
+    var btn = function (cls, label, fn) { var b = d.createElement('button'); b.type = 'button'; b.className = cls; b.setAttribute('aria-label', label); b.setAttribute('aria-controls', track.id); b.addEventListener('click', fn); return b; };
+    var nav = d.createElement('div'); nav.className = 'tst__nav';
+    var prev = btn('tst__arrow tst__arrow--prev', 'Previous testimonial', function () { go(at - 1); }), next = btn('tst__arrow', 'Next testimonial', function () { go(at + 1); });
+    var dots = slides.map(function (s, i) { return btn('tst__dot', 'Testimonial ' + (i + 1) + ' of ' + slides.length, function () { go(i); }); });
+    [prev].concat(dots, [next]).forEach(function (b) { nav.appendChild(b); });
+    box.appendChild(nav);
+    var mark = function () {
+      at = Math.round(track.scrollLeft / (slides[1].offsetLeft - slides[0].offsetLeft));
+      dots.forEach(function (b, i) { b.setAttribute('aria-current', String(i === at)); });
+      prev.disabled = at === 0; next.disabled = at === slides.length - 1;
+      track.style.setProperty('height', slides[at].offsetHeight + 'px');
+    };
+    track.addEventListener('scroll', function () { w.requestAnimationFrame(mark); }, { passive: true });
+    w.addEventListener('resize', mark);
+    w.addEventListener('load', mark);
+    mark();
   });
 
   /* motion layer: GSAP + ScrollTrigger (cdnjs) + Lenis (jsDelivr), pinned versions with SRI, then motion.js.
@@ -277,7 +328,7 @@
       var bad = invalid(f1);
       if (bad) { msg(f1, 'Please check the highlighted field.', false); bad.focus(); return; }
       var fd = new FormData(f1);
-      if (sitekey && !fd.get('cf-turnstile-response')) { msg(f1, 'Please complete the security check, then send again.', false); return; }
+      if (sitekey && !fd.get('cf-turnstile-response')) { msg(f1, 'Please complete the security check, then send again. If you cannot see one, wait a few seconds or reload the page.', false); return; }
       var btn = $('button[type="submit"]', f1); btn.disabled = true; msg(f1, 'Sending...', true);
       var data = {
         name: fd.get('name'), email: fd.get('email'), message: fd.get('message') || '',

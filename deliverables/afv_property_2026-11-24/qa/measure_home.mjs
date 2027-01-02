@@ -1,6 +1,6 @@
 // Home page transfer budget (desktop 1440, full scroll): node qa/measure_home.mjs <base>
 import { chromium, GL_ARGS } from './pw.mjs';
-const BASE = process.argv[2] || 'https://afv-property-services.pages.dev';
+const BASE = process.argv[2] || 'https://afvpropertyservices.pages.dev';
 const b = await chromium.launch({ args: GL_ARGS }); const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
 const rows = []; p.on('requestfinished', async (rq) => { try { const z = await rq.sizes(); rows.push([rq.url(), z.responseBodySize + z.responseHeadersSize]); } catch {} });
 await p.goto(BASE + '/', { waitUntil: 'load' });

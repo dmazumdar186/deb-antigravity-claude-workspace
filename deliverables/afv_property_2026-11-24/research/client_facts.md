@@ -29,3 +29,8 @@ Sources: `research/spec.txt` (client spec AFVPS-SPEC-WEB-001-R01, 3 pages, recei
 - Imagery: Gemini / OpenAI image models (via OpenRouter, OPENROUTER_API_KEY) first; Higgsfield (HIGGSFIELD_API_KEY) only as fallback, hard cap €10 total media spend.
 - Hosting: Cloudflare Pages (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID). Never github.io. Git: workspace repo, pushed to main.
 - Hero concept (operator): scroll-driven build — a house rises wall by wall, becomes a skyscraper, then pulls out into a whole community with roads. Realistic, modern, not heavy.
+
+## Spec R02: About page (AFVPS-SPEC-WEB-002-R01, received from the operator 2026-12-29)
+- Scope: the About page. Ten sections, wording supplied and approved by AFV. Original kept locally in `research/spec/` (gitignored, public repo). Wording on the page: `site/content/about.json`.
+- Founder: Axel Vilocy, civil engineer with over a decade of professional experience (client's statement).
+- Company name in the approved copy: "AFV Property Services Ltd". Registration of that name is still unconfirmed (see Client above).

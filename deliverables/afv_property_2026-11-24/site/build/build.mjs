@@ -13,7 +13,7 @@ const OUT = join(ROOT, 'public');
 const C = (f) => JSON.parse(readFileSync(join(ROOT, 'content', f), 'utf8'));
 const site = C('site.json'), home = C('home.json'), services = C('services.json'), leads = C('lead_pages.json');
 const items = (x) => Array.isArray(x) ? x : (x.items || []);
-const areasData = C('areas.json'), pages = C('pages.json'), testimonials = items(C('testimonials.json'));
+const areasData = C('areas.json'), pages = C('pages.json'), testimonials = items(C('testimonials.json')), about = C('about.json'), COUNTIES = C('england_counties.json');
 const listings = items(JSON.parse(readFileSync(process.env.LISTINGS_FILE || join(ROOT, 'content', 'listings.json'), 'utf8')));
 const SITEKEY = process.env.TURNSTILE_SITEKEY ?? site.turnstile_sitekey ?? '';
 // launch flag: false = pre-launch, whole site noindex/nofollow + robots Disallow: / (decision A)
@@ -270,7 +270,7 @@ for (const f of Object.values(HERO)) if (!existsSync(join(ROOT, f.slice(1)))) { 
 function homePage() {
   const h = home.hero;
   const vid = heroHasVideo();
-  const poster = `<picture><source media="(max-width: 800px)" srcset="${HERO.m}" width="720" height="1280"><img class="hero__poster" src="${HERO.d}" alt="" width="1600" height="900" fetchpriority="high" decoding="async"></picture>`;
+  const poster = `<picture><source media="(max-width: 800px)" srcset="${HERO.m}" width="720" height="1280"><img class="hero__poster" src="${HERO.d}" alt="" width="1600" height="900" fetchpriority="high" decoding="async" elementtiming="hero-poster"></picture>`;
   const video = vid ? `<video class="hero__video" muted loop playsinline preload="none" poster="${HERO.d}" disablepictureinpicture aria-hidden="true" tabindex="-1" data-hero-video data-d-webm="/assets/video/hero-d.webm" data-d-mp4="/assets/video/hero-d.mp4" data-m-webm="/assets/video/hero-m.webm" data-m-mp4="/assets/video/hero-m.mp4"></video>` : '';
   // headline split at the comma into two masked lines (the reveal runs in CSS on first paint)
   const lines = h.stages[0].title.split(/(?<=,)\s+/).map((t) => `<span class="ln"><span>${esc(t)}</span></span>`).join(' ');
@@ -284,7 +284,8 @@ function homePage() {
   const steps = home.steps.items.map((s, i) => `<li data-step><span class="steps__n" aria-hidden="true" data-n="${i + 1}"></span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('');
   const why = home.why.items.map((s, i) => `<li class="reveal"><span class="why__n" aria-hidden="true">${num(i)}</span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('');
   const st = home.statement;
-  const cases = testimonials.length ? `<section class="sec" aria-labelledby="cases-h"><div class="wrap"><h2 id="cases-h">${esc(home.cases.title)}</h2><div class="cards cards--quote">${testimonials.map((t) => `<figure class="card"><div class="body"><blockquote><p>${esc(t.quote)}</p></blockquote><figcaption>${esc(t.name)}, ${esc(t.area || '')}</figcaption></div></figure>`).join('')}</div></div></section>` : '';
+  const customers = testimonials.filter((t) => t.type === 'customer'); // personal and partner words live on About; the home page shows completed customer cases only
+  const cases = customers.length ? `<section class="sec" aria-labelledby="cases-h"><div class="wrap"><h2 id="cases-h">${esc(home.cases.title)}</h2><div class="cards cards--quote">${customers.map((t) => `<figure class="card"><div class="body"><blockquote><p>${esc(t.quote)}</p></blockquote><figcaption>${esc([t.name, t.area].filter(Boolean).join(', '))}</figcaption></div></figure>`).join('')}</div></div></section>` : '';
   const body = `<section class="hero${vid ? '' : ' hero--still'}" data-hero aria-label="Introduction">
  <div class="hero__media">${poster}${video}</div>
  <div class="hero__grain" aria-hidden="true"></div>
@@ -380,37 +381,85 @@ function innerHero(crumbs, h1, lede, img = '') {
   return `<section class="phero"><div class="wrap">${txt}</div></section>`;
 }
 
-// founder portrait (pages.json about.founder.photo = a file under assets/img/, e.g. "founder/axel.webp"): shown whole at its natural
-// ratio (object-fit: contain, never cropped). Nothing renders until the photo exists.
-function founderPhoto(f) {
-  if (!f.photo) return '';
+// ---------- About (content/about.json; wording, photos, audiences and markets are data, the ten-section order is the client's spec)
+const aboutFail = (msg) => { console.error(`BUILD FAILED: content/about.json or testimonials.json: ${msg}`); process.exit(1); };
+const paras = (list) => list.map((t) => `<p>${esc(t)}</p>`).join('');
+const slugOf = (t) => t.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const kick = (t) => `<p class="kick">${esc(t)}</p>`;
+const aboutPic = (img, o) => { if (!hasGen(img)) aboutFail(`photo "${img}" is not in assets/img/gen`); return pic(img, o); };
+
+// a supplied photo of a real person (file under assets/img/, e.g. "founder/axel.webp"), shown whole, never cropped by the page
+function personPhoto(f, cls, alt) {
   const file = join(ROOT, 'assets', 'img', f.photo);
-  if (!existsSync(file)) { console.error(`BUILD FAILED: about.founder.photo ${f.photo} not found in assets/img`); process.exit(1); }
+  if (!existsSync(file)) aboutFail(`photo ${f.photo} not found in assets/img`);
   const [w, h] = (/\.webp$/i.test(file) && webpSize(file)) || [800, 1000];
-  return `<figure class="founder-photo"><img src="/assets/img/${esc(f.photo)}" width="${w}" height="${h}" alt="${esc(f.photo_alt || `${f.name}, founder of ${site.name}`)}" loading="lazy" decoding="async"></figure>`;
+  return `<figure class="${cls}"><img src="/assets/img/${esc(f.photo)}" width="${w}" height="${h}" alt="${esc(f.photo_alt || alt)}" loading="lazy" decoding="async"></figure>`;
 }
 
-// the founder block shows only once surname, photo and bio all exist (HANDOFF pre-launch facts); nothing half-empty
-const founderReady = (f = {}) => !!(f.surname && f.photo && f.bio);
+const TESTIMONIAL_TYPES = { personal: 'Personal and professional recommendations', customer: 'Customer testimonials', partner: 'Business partner testimonials' };
+// hidden until a genuine, approved entry exists; browsing works by touch and keyboard without JavaScript, main.js adds arrows and dots
+function testimonialSection(t) {
+  for (const x of testimonials) {
+    for (const k of ['quote', 'name', 'relationship', 'consent_date', 'source']) if (!x[k]) aboutFail(`testimonial "${x.name || '?'}" has no ${k}`);
+    if (!TESTIMONIAL_TYPES[x.type]) aboutFail(`testimonial "${x.name}": type must be one of ${Object.keys(TESTIMONIAL_TYPES).join(', ')}`);
+  }
+  if (!testimonials.length) return '';
+  return `<section class="sec" id="testimonials" aria-labelledby="t-h"><div class="wrap">
+ <div class="head"><div>${kick(t.label)}<h2 id="t-h">${esc(t.heading)}</h2></div><p>${esc(t.intro)}</p></div>
+ <div class="tst" data-carousel><div class="tst__track" id="tst-track" tabindex="0" role="group" aria-label="${esc(t.label)}">${testimonials.map((x) => `<figure class="tst__item${x.photo ? '' : ' tst__item--text'}">${x.photo ? personPhoto(x, 'tst__ph', x.name) : ''}<div><p class="tst__type">${TESTIMONIAL_TYPES[x.type]}</p><blockquote><p>${esc(x.quote)}</p></blockquote><figcaption><strong>${esc(x.name)}</strong><span>${esc(x.relationship)}</span></figcaption></div></figure>`).join('')}</div></div>
+</div></section>`;
+}
+
+// target markets as real county boundaries (build/england_counties.mjs). The list is the keyboard and screen-reader route; the map mirrors it.
+function marketsSection(m) {
+  const list = m.items.map((x) => { const c = COUNTIES.counties[x.county]; if (!c) aboutFail(`market "${x.county}" is not a county name in content/england_counties.json`); return { ...x, ...c, id: slugOf(x.county), live: x.href && linkable(x.href) }; });
+  const [, , W, H] = MAP.viewBox;
+  return `<section class="sec sec--alt" id="where-we-work" aria-labelledby="m-h"><div class="wrap mk" data-markets>
+ <div class="mk__txt">${kick(m.label)}<h2 id="m-h">${esc(m.heading)}</h2>${paras(m.text)}
+  <h3>${esc(m.list_heading)}</h3>
+  <ul class="mk__list">${list.map((x) => `<li>${x.live ? `<a href="${esc(x.href)}" data-market="${x.id}">${esc(x.county)}</a>` : `<button type="button" data-market="${x.id}" aria-pressed="false">${esc(x.county)}</button>`}</li>`).join('')}</ul>
+  <p>${esc(m.closing)}</p></div>
+ <figure class="mk__map"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Map of England with ${esc(list.map((x) => x.county).join(', '))} highlighted"><path class="mk__land" d="${COUNTIES.england}"/>${list.map((x) => `<path class="mk__c" d="${x.d}" data-county="${x.id}" data-name="${esc(x.county)}" data-cx="${(x.c[0] / W * 100).toFixed(1)}"/>`).join('')}</svg><span class="mk__tip" data-market-tip hidden></span></figure>
+</div></section>`;
+}
+
 function aboutPage() {
-  const a = pages.about;
-  const body = `${innerHero('', a.headline, a.intro, 'about-hero')}
-<section class="sec"><div class="wrap split">
- <div>
-  <hr class="rule"><h2>How we work</h2>
-  <div class="why why--2">${a.values.map((v) => `<div class="reveal"><h3>${esc(v.title)}</h3><p>${esc(v.text)}</p></div>`).join('')}</div>
-  <p class="note note--plain role">${esc(a.role)}</p>
- </div>
- ${pic('about', { sizes: '(max-width: 800px) 100vw, 45vw' })}
+  const a = about, half = '(max-width: 800px) 100vw, 45vw';
+  const card = (x) => {
+    const live = x.href && linkable(x.href), tag = live ? 'a' : 'div';
+    return `<li><${tag} class="who__card"${live ? ` href="${esc(x.href)}"` : ''}>${aboutPic(x.img, { cls: 'ph who__ph', sizes: '(max-width: 800px) 100vw, 33vw' })}<div class="who__txt"><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p>${live ? `<span class="who__go">${esc(x.link)}</span>` : ''}</div></${tag}></li>`;
+  };
+  const f = a.founder;
+  const body = `<section class="phero phero--img phero--about" id="about"><div class="wrap phero__grid"><div class="phero__txt">${kick(a.hero.label)}<h1>${esc(a.hero.heading)}</h1><div class="phero__body">${paras(a.hero.text)}</div></div>${aboutPic(a.hero.img, { cls: 'ph phero__ph', sizes: '(max-width: 800px) 100vw, 42vw', eager: true })}</div></section>
+<section class="sec" id="our-story"><div class="wrap split split--flip">
+ <div>${kick(a.story.label)}<h2>${esc(a.story.heading)}</h2>${paras(a.story.text)}</div>
+ ${aboutPic(a.story.img, { sizes: half })}
 </div></section>
-${founderReady(a.founder) ? `<section class="sec sec--alt"><div class="wrap split">
- <div><hr class="rule"><h2>Founder</h2><h3>${esc(a.founder.name)} ${esc(a.founder.surname)}</h3>${a.founder.role ? `<p>${esc(a.founder.role)}</p>` : ''}<p>${esc(a.founder.bio)}</p>${founderPhoto(a.founder)}</div>
- <div><hr class="rule"><h2>Where we work</h2>${regionList()}</div>
-</div></section>` : `<section class="sec sec--alt"><div class="wrap">
- <div class="head"><div><hr class="rule"><h2>Where we work</h2></div><p>${esc(home.areas.intro)}</p></div>
- ${regionList('regions--grid')}
-</div></section>`}
-${finalCta()}`;
+<section class="sec sec--alt" id="our-mission"><div class="wrap">
+ <div class="mission"><div>${kick(a.mission.label)}<h2>${esc(a.mission.heading)}</h2></div><div>${paras(a.mission.text)}</div></div>
+ ${aboutPic(a.mission.img, { cls: 'ph mission__ph', sizes: '(max-width: 1200px) 100vw, 1200px' })}
+</div></section>
+<section class="sec" id="who-we-help"><div class="wrap">
+ <div class="head"><div>${kick(a.audiences.label)}<h2>${esc(a.audiences.heading)}</h2></div><p>${esc(a.audiences.intro)}</p></div>
+ <ul class="who">${a.audiences.items.map(card).join('')}</ul>
+</div></section>
+<section class="sec sec--alt" id="our-approach"><div class="wrap">
+ <div class="head"><div>${kick(a.approach.label)}<h2>${esc(a.approach.heading)}</h2></div><p>${esc(a.approach.intro)}</p></div>
+ <ol class="stages">${a.approach.stages.map((x) => `<li class="stage"><div class="stage__txt"><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></div>${aboutPic(x.img, { cls: 'ph stage__ph', sizes: half })}</li>`).join('')}</ol>
+ <div class="stages__end"><h3>${esc(a.approach.closing_heading)}</h3><p>${esc(a.approach.closing_text)}</p></div>
+</div></section>
+<section class="sec" id="our-values"><div class="wrap">
+ <div class="head"><div>${kick(a.values.label)}<h2>${esc(a.values.heading)}</h2></div><p>${esc(a.values.intro)}</p></div>
+ <dl class="vals">${a.values.items.map((v) => `<div><dt>${esc(v.title)}</dt><dd>${esc(v.text)}</dd></div>`).join('')}</dl>
+</div></section>
+<section class="sec sec--alt" id="company-leadership"><div class="wrap lead${f.photo ? ' lead--photo' : ''}">
+ ${f.photo ? personPhoto(f, 'founder-photo', `${f.name}, ${f.role} of ${site.name}`) : ''}
+ <div class="lead__head">${kick(f.label)}<h2>${esc(f.heading)}</h2><p class="lead__name"><strong>${esc(f.name)}</strong><span>${esc(f.role)}</span></p></div>
+ <div class="lead__txt">${paras(f.text)}</div>
+</div></section>
+${testimonialSection(a.testimonials)}
+${marketsSection(a.markets).replace('sec sec--alt', testimonials.length ? 'sec sec--alt' : 'sec')}
+<section class="sec final final--about" id="get-in-touch" aria-labelledby="final-h"><div class="wrap"><div>${kick(a.contact.label)}<h2 id="final-h">${esc(a.contact.heading)}</h2>${paras(a.contact.text)}</div><div class="final__act"><a class="btn btn--gold btn--arrow" href="${esc(a.contact.href)}" data-magnetic>${esc(a.contact.button)}</a><p>${esc(a.contact.note)}</p></div></div></section>`;
   page({ rel: 'about.html', title: a.title, description: a.description, body, current: '/about' });
 }
 
@@ -619,6 +668,22 @@ function assertPublic() {
     const m = heldRe && heldRe.exec(h);
     if (m) bad.push(`${rel}: links to held regulated page ${m[1]} (no registration numbers in content/site.json): ${m[0]}`);
   }
+  // every internal link must reach a page that exists (and an id that exists on it)
+  const pageOf = (u) => [u === '/' ? '/index.html' : `${u}.html`, u, `${u}/index.html`].map((x) => join(OUT, x)).find((x) => existsSync(x) && statSync(x).isFile());
+  for (const f of walk(OUT)) {
+    if (!f.endsWith('.html') || f.startsWith(join(OUT, 'admin'))) continue;
+    for (const [, u, , id] of readFileSync(f, 'utf8').matchAll(/<a\b[^>]*\bhref="(\/[^"?#]*)(\?[^"#]*)?(?:#([^"]*))?"/g)) {
+      const to = pageOf(u);
+      if (!to && !redirects.some(([from]) => from === u)) bad.push(`${f.slice(OUT.length)}: links to ${u}, which does not exist`);
+      else if (to && id && !readFileSync(to, 'utf8').includes(`id="${id}"`)) bad.push(`${f.slice(OUT.length)}: links to ${u}#${id}, but that page has no such section`);
+    }
+  }
+  // every category the site offers or links to must be accepted by the enquiry API
+  const api = (readFileSync(join(ROOT, 'lib', 'common.js'), 'utf8').match(/CATEGORIES = \[([^\]]*)\]/) || [])[1] || '';
+  for (const c of site.categories) if (!api.includes(`'${c.value}'`)) bad.push(`category ${c.value} is in content/site.json but lib/common.js rejects it`);
+  for (const x of about.audiences.items) { const c = (/category=([a-z-]+)/.exec(x.href || '') || [])[1]; if (c && !site.categories.some((k) => k.value === c)) bad.push(`about.json card "${x.title}": unknown enquiry category ${c}`); }
+  // the approved About wording names the company "… Ltd": the site may not go public under a company name that is not registered yet
+  if (LAUNCH && !site.legal_name) bad.push('site.json launch is true but legal_name is empty: confirm the registered company name first');
   if (sitemap.some((u) => HELD.has(u))) bad.push('sitemap.xml lists a held regulated page');
   // withdrawn files must be gone from public/ and 301 away (the old edge-cached copy expires with the old cache; re-check after deploy)
   for (const w of WITHDRAWN) {
