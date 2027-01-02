@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { makeWorld, REPO, workerModule } from './helpers.mjs';
+import { freezeDate, makeWorld, REPO, workerModule } from './helpers.mjs';
 
 const bridge = spawnSync('python3', [resolve(REPO, 'tests/greenjobs_redesign/platform/parity_bridge.py')], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 if (bridge.status !== 0) throw new Error(`parity_bridge.py failed: ${bridge.stderr.slice(-2000)}`);
@@ -61,7 +61,8 @@ function keyPaths(v, pre = '') {
 }
 const mainOf = (html) => html.slice(html.indexOf('<main'), html.indexOf('</main>'));
 
-async function worldFor(site) {
+async function worldFor(t, site) {
+  freezeDate(t, new Date(`${B.today}T12:00:00Z`)); // the bridge renders its adverts at the same instant
   const w = await makeWorld({ ROBOTS_INDEX: '0' });
   w.clock.now = new Date(`${B.today}T12:00:00Z`);
   seedRows(w, site, B.sites[site].rows);
@@ -69,8 +70,8 @@ async function worldFor(site) {
 }
 
 for (const site of ['ie', 'uk']) {
-  test(`parity ${site}: job pages rendered by the Worker match build_site.py (headings, classes, facts, JSON-LD keys)`, async () => {
-    const w = await worldFor(site);
+  test(`parity ${site}: job pages rendered by the Worker match build_site.py (headings, classes, facts, JSON-LD keys)`, async (t) => {
+    const w = await worldFor(t, site);
     const ids = Object.keys(B.sites[site].pages);
     assert.ok(ids.length >= 3, 'bridge rendered three fixture job pages');
     for (const id of ids) {
@@ -89,8 +90,8 @@ for (const site of ['ie', 'uk']) {
     }
   });
 
-  test(`parity ${site}: the Worker list page carries every class of the static list page`, async () => {
-    const w = await worldFor(site);
+  test(`parity ${site}: the Worker list page carries every class of the static list page`, async (t) => {
+    const w = await worldFor(t, site);
     const res = await w.fetch(new Request(`https://${HOST[site]}/${site}/jobs/`));
     assert.equal(res.status, 200);
     const got = new Set(structure(mainOf(await res.text())).classes);
@@ -99,9 +100,9 @@ for (const site of ['ie', 'uk']) {
   });
 
   // 10 Dec release fix 1: the employer name on a job page links to its company page, in both renderers.
-  test(`parity ${site}: the job page's employer links to /${site}/employers/<slug>/ (build_site.py and the Worker), and the page exists`, async () => {
+  test(`parity ${site}: the job page's employer links to /${site}/employers/<slug>/ (build_site.py and the Worker), and the page exists`, async (t) => {
     const { employerSlug } = await workerModule('render/pages.js');
-    const w = await worldFor(site);
+    const w = await worldFor(t, site);
     const unesc = (s) => s.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
     const empOf = (html) => /<div class="job__emp">(?:<img\b[^>]*>|<div class="job__logo[^>]*>[^<]*<\/div>)?<span>(.*?)<\/span><\/div>/.exec(html);
     for (const [id, staticHtml] of Object.entries(B.sites[site].pages)) {
@@ -125,8 +126,8 @@ for (const site of ['ie', 'uk']) {
   });
 
   // 10 Dec release fix 2: closed roles never reach the list, so the "Hide closed roles" option is gone everywhere.
-  test(`parity ${site}: the jobs page has no "Hide closed roles" option; the other closing-date options stay (both renderers)`, async () => {
-    const w = await worldFor(site);
+  test(`parity ${site}: the jobs page has no "Hide closed roles" option; the other closing-date options stay (both renderers)`, async (t) => {
+    const w = await worldFor(t, site);
     const res = await w.fetch(new Request(`https://${HOST[site]}/${site}/jobs/`));
     for (const [who, html] of [['Worker', await res.text()], ['static', B.sites[site].list_html]]) {
       assert.ok(!html.includes('Hide closed roles'), `${who}: option removed`);
@@ -136,8 +137,8 @@ for (const site of ['ie', 'uk']) {
     }
   });
 
-  test(`parity ${site}: /api/stats equals build_site.py's figures exactly`, async () => {
-    const w = await worldFor(site);
+  test(`parity ${site}: /api/stats equals build_site.py's figures exactly`, async (t) => {
+    const w = await worldFor(t, site);
     const res = await w.fetch(new Request(`https://${HOST[site]}/api/stats?site=${site}`));
     assert.equal(res.status, 200);
     const s = await res.json();
@@ -236,8 +237,8 @@ function insightFigures(GJ, data) {
 }
 
 for (const site of ['ie', 'uk']) {
-  test(`parity ${site}: the live board set (paginated /api/jobs?view=board via api.js) equals build_site.py's dataset and chart figures`, async () => {
-    const w = await worldFor(site);
+  test(`parity ${site}: the live board set (paginated /api/jobs?view=board via api.js) equals build_site.py's dataset and chart figures`, async (t) => {
+    const w = await worldFor(t, site);
     const API = JS('api.js');
     const GJ = JS('lib.js');
     const calls = [];
