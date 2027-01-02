@@ -312,6 +312,57 @@ def test_migration_blocks(repo):
     assert imp["verdict"] == "FAIL" and imp["migrations"] == ["migrations/0099.sql"]
 
 
+A11_SHA = "ba22f22588cbf5f8f6183660b735f671f76d99de"
+
+
+def test_operator_allowed_migrations_are_one_sha_and_five_files():
+    assert set(gate.ALLOWED_MIGRATIONS_BY_SHA) == {A11_SHA}
+    files = gate.ALLOWED_MIGRATIONS_BY_SHA[A11_SHA]
+    assert sorted(f.split("/d1/")[1] for f in files) == [
+        "migrations/0022_job_auto_closures.sql",
+        "migrations/0023_daily_counts.sql",
+        "migrations_down/0022_job_auto_closures.down.sql",
+        "migrations_down/0023_daily_counts.down.sql",
+        "schema.sql",
+    ]
+    assert all(gate.path_matches(f, REAL_POLICY["migrations_paths"]) for f in files)
+    assert gate.migrations_allowed(A11_SHA, files)
+    assert not gate.migrations_allowed(A11_SHA, files | {"deliverables/greenjobs_migration_2026-11-06/build/d1/migrations/0024_x.sql"})
+    assert not gate.migrations_allowed(A11_SHA, [])
+    for other in (A11_SHA[:12], "0" * 40, None):
+        assert not gate.migrations_allowed(other, files)
+
+
+def test_allowed_migration_passes_only_at_its_own_sha(repo, monkeypatch):
+    pol = _policy()
+    pol["capabilities"]["migrations"] = {
+        "paths": ["migrations/**"],
+        "cases": [],
+        "tests": ["tests/t_a.test.mjs"],
+        "ci_jobs": ["tests"],
+        "deployed_by_promote": True,
+        "tooling": False,
+        "blocks_in_maintenance": True,
+        "rationale": "D1 schema",
+    }
+
+    def mig(r):
+        _write(r, "migrations/0099.sql", "select 1;\n")
+        return _commit(r, "mig")
+
+    r, base, sha, _, imp = _setup(repo, mig, policy=pol)
+    assert imp["verdict"] == "FAIL" and len(imp["blocking"]) == 2 and not imp["migrations_allowed_by_operator"]
+    monkeypatch.setattr(gate, "ALLOWED_MIGRATIONS_BY_SHA", {sha: frozenset({"migrations/0099.sql"})})
+    ok = gate.compute_impact(r, base, sha, pol, _cases()[0])
+    assert ok["verdict"] == "PASS" and ok["migrations_allowed_by_operator"], ok["blocking"]
+    _write(r, "migrations/0100.sql", "drop table jobs;\n")
+    later = _commit(r, "one more")
+    assert gate.compute_impact(r, base, later, pol, _cases()[0])["verdict"] == "FAIL"
+    # the same sha with one file more than the operator allowed blocks too
+    monkeypatch.setattr(gate, "ALLOWED_MIGRATIONS_BY_SHA", {later: frozenset({"migrations/0099.sql"})})
+    assert gate.compute_impact(r, base, later, pol, _cases()[0])["verdict"] == "FAIL"
+
+
 def test_non_ancestor_baseline_blocks(repo):
     r, base = repo
     _git(r, "checkout", "-q", "-b", "side")
@@ -560,7 +611,7 @@ def test_complete_evidence_passes_and_reports_all_97(repo):
         pol,
     )
     assert rep["verdict"] == "PASS", rep["problems"]
-    assert rep["cases_total"] == 121 and sum(rep["counts"].values()) == 121
+    assert rep["cases_total"] == 123 and sum(rep["counts"].values()) == 123
     for p in PROTECTED:
         assert rep["cases"][p]["status"] == "PROTECTED_NOT_VERIFIED"
         assert (
@@ -686,7 +737,7 @@ def test_missing_evidence_fails(repo):
     assert (
         rep["verdict"] == "FAIL"
         and "missing" in rep["classes"]
-        and rep["cases_total"] == 121
+        and rep["cases_total"] == 123
     )
 
 
