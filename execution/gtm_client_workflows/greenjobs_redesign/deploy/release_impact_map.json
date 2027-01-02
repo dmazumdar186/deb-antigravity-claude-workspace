@@ -1,5 +1,5 @@
 {
- "version": "2026-12-30.1",
+ "version": "2027-01-02.1",
  "note": "path glob -> feature -> case ids. A changed file matching no glob requires ALL cases. Globs use fnmatch on repo-relative paths. Scoped lane (operator 22 Dec 2026, release_impact_gate.py plan/scoped): an unmapped file REFUSES the lane; only the mapped cases run and all of them must PASS. Known gap (23 Dec 2026): the presentation cases check mobile layout, public counts and page timing; none asserts a logo, footer or badge. A presentation release therefore also needs a real-browser look at the changed pages after it is live.",
  "features": {
   "presentation": {
@@ -325,6 +325,49 @@
     "J1-POST-006",
     "J1-PERM-003",
     "J1-PERM-004"
+   ]
+  },
+  "a11_click_counts": {
+   "comment": "A11: clicks.js counts advert clicks, Apply clicks and job page views per day; routes/report.js is the staff report per company with its CSV. J1-COMPANY-011 runs click_counts_report.test.mjs at the release sha (ci): totals, refusals, board and company separation, the table missing, migration 0023 twice. The live staff refusals (J1-PERM-003, J1-PERM-004) and the public job list and page (J3-SEARCH-001, J3-SEARCH-003) are required too. Not covered: the report page in a browser by a signed-in staff member.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/clicks.js",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/report.js"
+   ],
+   "cases": [
+    "J1-COMPANY-011",
+    "J1-PERM-003",
+    "J1-PERM-004",
+    "J3-SEARCH-001",
+    "J3-SEARCH-003"
+   ]
+  },
+  "a11_job_reference": {
+   "comment": "A11: job_ref.js keeps the optional job reference; the same release raises the sector limit to 5. J1-POST-008 runs sectors5_job_reference.test.mjs at the release sha (ci); the two job-posting cases and the live staff refusals are required too. Not covered: the forms in a browser.",
+   "globs": [
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/job_ref.js"
+   ],
+   "cases": [
+    "J1-POST-008",
+    "J1-POST-006",
+    "J2-JOBS-007",
+    "J1-PERM-003",
+    "J1-PERM-004"
+   ]
+  },
+  "a11_new_tables": {
+   "comment": "A11: the files of migrations 0022 (job_auto_closures) and 0023 (daily_counts), named one by one so that any other migration stays unmapped and refuses the lane. The operator allowed these two new empty tables on 2 Jan 2027; release_count_gate.ALLOWED_MIGRATIONS_BY_SHA ties that to one sha. J1-COMPANY-011 applies 0023 twice and runs its down script; staging applies both for real before the smoke.",
+   "globs": [
+    "deliverables/greenjobs_migration_2026-11-06/build/d1/migrations/0022_job_auto_closures.sql",
+    "deliverables/greenjobs_migration_2026-11-06/build/d1/migrations/0023_daily_counts.sql",
+    "deliverables/greenjobs_migration_2026-11-06/build/d1/migrations_down/0022_job_auto_closures.down.sql",
+    "deliverables/greenjobs_migration_2026-11-06/build/d1/migrations_down/0023_daily_counts.down.sql",
+    "deliverables/greenjobs_migration_2026-11-06/build/d1/schema.sql"
+   ],
+   "cases": [
+    "J1-COMPANY-011",
+    "J1-POST-008",
+    "J3-SEARCH-001",
+    "J3-SEARCH-003"
    ]
   },
   "h40_accent_search": {

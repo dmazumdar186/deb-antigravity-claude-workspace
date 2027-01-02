@@ -78,7 +78,7 @@ def test_workflow_session_wiring():
     assert "secrets.GREENJOBS_STAGING_GJ_NONSTAFF_SESSION" in ev["env"]["NONSTAFF_SESSION"]
     assert "umask 077" in run and "$RUNNER_TEMP/gj_staff_session" in run
     assert re.search(r"for needs in [^;]*\blive_signin; do", run), "live_signin must run last"
-    assert "live_signin) stage_sessions; extra=(--session-final)" in run
+    assert "live_signin) release_scope_run; stage_sessions; extra=(--session-final)" in run
     assert not re.search(r"echo[^\n]*\$(NON)?STAFF_SESSION\b(?!\")", run.replace('"$STAFF_SESSION"', ""))
     chk, _ = _step("Check the Access session secrets")
     assert "::add-mask::$STAFF_SESSION" in chk["run"] and "::add-mask::$NONSTAFF_SESSION" in chk["run"]

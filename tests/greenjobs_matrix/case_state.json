@@ -576,6 +576,18 @@
    "tests": [],
    "note": ""
   },
+  "J1-COMPANY-011": {
+   "state": "NEVER_RUN",
+   "run": "",
+   "tests": [],
+   "note": "Written for release 2027-01-02-sectors-clicks on 2 Jan (A11). click_counts_report.test.mjs is only on that release branch, so the case fails on a main checkout."
+  },
+  "J1-POST-008": {
+   "state": "NEVER_RUN",
+   "run": "",
+   "tests": [],
+   "note": "Written for release 2027-01-02-sectors-clicks on 2 Jan (A11). sectors5_job_reference.test.mjs is only on that release branch, so the case fails on a main checkout."
+  },
   "J2-JOBS-008": {
    "state": "NEVER_RUN",
    "run": "",
