@@ -1,0 +1,9 @@
+Hi Diana,
+
+On 2 December Keith said yes to keeping a second copy of the GreenJobs database backups at Amazon (AWS), in an account that GreenJobs owns. Here is the step-by-step guide for setting it up. I'm sorry it comes this late.
+
+1. What you do: open the account, make one private storage space, and create one limited key for me. The guide goes through it screen by screen.
+
+2. What it costs: about $0.33 a month before tax at today's backup size, with each copy kept for about seven weeks, paid with a GreenJobs card. That is less than the $2 a month I first estimated, because the backup file is smaller than I assumed.
+
+3. Until it is set up, the nightly backups carry on as they do now. Nothing on the site waits for this.
