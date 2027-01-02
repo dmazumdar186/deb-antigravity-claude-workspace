@@ -86,7 +86,8 @@ plus an `application.route_fallback` audit row). A missing site inbox is a loud 
 A D1 created before 2026-11-20 runs `d1/migrations/0001_apply_mode_consent_alerts.sql` once.
 
 `0023_daily_counts.sql` (2 Jan 2027) adds one table, `daily_counts`: view and click totals per day, job and advert, with
-no visitor data. Number 0022 is taken on `main` (`0022_job_auto_closures.sql`). Staging already has the same table from an
+no visitor data. `0022_job_auto_closures.sql` ships with it, copied unchanged from `main` so the numbers have no gap; its table stays
+empty here, because this release's feed import does not use it. Staging already has the same table from an
 older unmerged branch, so every statement is `CREATE ... IF NOT EXISTS`. Run it before or after the Worker release: with
 no table the Worker counts nothing per day and the staff report (`/admin/report`) says so; nothing else changes.
 
