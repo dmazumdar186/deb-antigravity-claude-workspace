@@ -1119,6 +1119,9 @@ test companies, the applications made to them and their test CV files. Companies
      does nothing if the job changed. It refuses while a backup or release runs. After a stop, run the same command again.
   7. A new table that refers to jobs or applications stops the script: add it to `JOB_REFS` or `APP_REFS` first.
   8. Tests: `tests/greenjobs_redesign/ops/test_test_data_cleanup.py`, `test_cv_duplicate_cleanup.py`.
+  9. Rows left behind by a job that is already gone cannot be reached this way. `ops/test_data_leftovers.py` deletes the
+     one reviewed list of 11 such rows (A13, 2 Jan 2027; dry run by default, undo export, a re-run finds 0). To avoid new
+     ones, use `--include-orphans` with the delete above. Never put a time limit on a delete run: Cloudflare may slow it.
 
 ## Maintenance release gate (2026-12-15)
 
