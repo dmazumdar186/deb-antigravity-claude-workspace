@@ -48,10 +48,10 @@ for (const c of CONFIGS) {
   const perf = await p.evaluate(() => window.__perf);
   const longMax = perf.long.reduce((m, t) => Math.max(m, t.dur), 0);
   // Chromium drops the poster's LCP entry in about 2% of loads although element timing shows it painted (120 of 120 loads, 2027-01-02).
-  // So: the LCP entry names the poster, or the poster was painted over most of the screen no later than a film entry and within 2.5 s.
+  // So: the LCP entry names the poster, or the poster was painted over most of the screen no later than a film entry. Either way within 2.5 s.
   const isPoster = perf.lcp && perf.lcp.tag === 'IMG' && /hero__poster/.test(perf.lcp.cls), pp = perf.poster;
-  const posterFirst = pp && pp.t <= 2500 && pp.cover >= 0.5 && perf.lcp && (perf.lcp.tag === 'VIDEO' ? pp.t <= perf.lcp.t : perf.lcp.t <= pp.t);
-  check(`${c.name}: hero poster is the first large paint, before the film`, !!(isPoster || posterFirst), JSON.stringify({ lcp: perf.lcp, poster: pp }));
+  const posterFirst = pp && pp.cover >= 0.5 && perf.lcp && (perf.lcp.tag === 'VIDEO' ? pp.t <= perf.lcp.t : perf.lcp.t <= pp.t);
+  check(`${c.name}: hero poster is the first large paint, before the film`, !!(pp && pp.t <= 2500 && (isPoster || posterFirst)), JSON.stringify({ lcp: perf.lcp, poster: pp }));
   check(`${c.name}: long tasks on load (max ${longMax} ms)${c.name === 'desktop' ? ' none > 200 ms' : ''}`, c.name !== 'desktop' || longMax <= 200, JSON.stringify(perf.long));
   // scroll positions (desktop through Lenis with the wheel, phone with native scroll), captured once the reveals have finished
   const H = await p.evaluate(() => document.documentElement.scrollHeight - innerHeight);
