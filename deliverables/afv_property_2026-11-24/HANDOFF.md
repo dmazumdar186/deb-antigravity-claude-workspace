@@ -269,7 +269,7 @@ Nothing below shows on the site as a placeholder: each item is omitted or reword
 
 ## Known gaps
 
-- **`afv-ops` works since PR 185 was merged (2027-01-02, merge `529f440`).** Before that it failed every run, because the workflow on `main` read the old secret names. The `AFV_` secrets are in GitHub. First green run: manual dry run 53313816304 (site up, D1 read over the HTTP API, 0 failed alerts). First scheduled run after the merge: still to be confirmed.
+- **`afv-ops` works since PR 185 was merged (2027-01-02, merge `529f440`).** Before that it failed every run, because the workflow on `main` read the old secret names. The `AFV_` secrets are in GitHub. First green run: manual dry run 53313816304 (site up, D1 read over the HTTP API, 0 failed alerts). First scheduled run after the merge: 53328027944 (2027-01-02 16:55 UTC), green.
 - Ops run from GitHub Actions (`afv_ops.yml`, every 15 minutes on paper). In practice GitHub starts scheduled runs irregularly, often hours apart, so a "site down" alert can come hours late. GitHub disables schedules after 60 days without repository activity. The `afv-ops` Worker is the alternative once a Cloudflare cron slot is free.
 - First-visit speed and layout: `qa/wow.mjs` reads the hero poster's own paint time (limit 2.5 s), because Chromium sometimes leaves the poster out of its largest-paint entries. `site.css` has stand-in fonts sized to Fraunces and Manrope so the headline does not jump; re-measure them if a brand font changes.
 - `TURNSTILE_SECRET` is set on Pages production and in use since `46e61b54`; not yet proven by a real enquiry (see "Production is live").
