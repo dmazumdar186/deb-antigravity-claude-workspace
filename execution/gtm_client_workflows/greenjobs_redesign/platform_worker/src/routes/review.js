@@ -5,19 +5,19 @@
 //   GET  /api/admin/review?status=queued  queued jobs with the suggested sectors + the active sector vocabulary
 //   POST /api/admin/review/:id/approve    {sectors?: [...]}: one click. No sectors = accept the suggestion
 //                                         ('approved'); other sectors = 'changed'. A held (draft) job goes live.
-// Sectors must be in taxonomy.json (the one vocabulary: the classifier, the boards and this console), 1..3 of them.
-// A decision sets jobs.sectors_json AND job_facets.sectors_json (what the boards render) in one batch. A decided review
+// Sectors must be in taxonomy.json (the one vocabulary: the classifier, the boards and this console), 1..5 of them.
+// A decision sets jobs.sectors_json AND job_facets.sectors_json (the first three; facets.js allSectors) in one batch. A decided review
 // is final (a replay answers already_decided); a closed job is never taken live (409).
 
 import { CONSOLE_CSP, SECURITY_HEADERS, displayLocations, err, json, nowIso } from '../util.js';
 import { cleanText, escapeHtml } from '../validate.js';
 import * as Q from '../sql_0003.js';
 import { TAXONOMY } from '../render/lib.js';
+import { MAX_SECTORS, facetSectors } from '../facets.js';
 import { companyDisabled, companyDisabledRes, parseJobId, readJson, SQL_AUDIT } from './admin.js';
 
 const HEADERS = { ...SECURITY_HEADERS, 'Content-Security-Policy': CONSOLE_CSP, 'Cache-Control': 'no-store' };
 export const REVIEW_DECIDE_PATH = /^\/api\/admin\/review\/([^/]+)\/approve$/;
-const MAX_SECTORS = 3;
 
 function parseList(s) {
   try {
@@ -99,7 +99,7 @@ export async function decideReview(ctx, rawId) {
   const ts = nowIso(now);
   const sj = JSON.stringify(sectors);
   const [, jobRes, revRes] = await db.batch([
-    db.prepare(Q.REVIEW_FACETS).bind(p.id, sj, ts),
+    db.prepare(Q.REVIEW_FACETS).bind(p.id, JSON.stringify(facetSectors(sectors)), ts),
     db.prepare(Q.REVIEW_APPROVE_JOB).bind(p.id, site, sj, ts),
     db.prepare(Q.REVIEW_DECIDE).bind(p.id, site, decision, actor, sj, ts),
   ]);

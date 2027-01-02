@@ -23,6 +23,7 @@ import { isOldPlatformUrl } from '../oldplatform.js';
 import { employerLogo } from '../render/brand.js';
 import { r2Logo } from '../render/logo_key.js';
 import { jobFileForPage } from '../job_file.js';
+import { allSectors } from '../facets.js';
 
 export const PAGE_SIZE = 25;
 export const CACHE_SECONDS = 300; // edge TTL; a job write replaces the entry sooner (src/edge_cache.js)
@@ -57,10 +58,11 @@ const FULL = { description: 'j.description', text: 'f.search_text' };
 const select = (form) => `SELECT j.id, j.site, j.title, j.location, j.sal_min, j.sal_max, j.currency, j.period, j.sal_text, j.summary, ${form.description} AS description,
   j.apply_mode, j.apply_url, j.status, j.posted_at, j.closing_at, j.created_at, j.updated_at, e.name AS employer, e.name_norm AS employer_norm, e.logo_key,
   COALESCE(fl.featured, 0) AS featured, COALESCE(pr.hide_contact, 0) AS hide_contact,
-  f.sectors_json AS f_sectors, f.regions_json AS f_regions, f.job_type AS f_type, f.workplace AS f_workplace, f.contract_json AS f_contract,
+  j.sectors_json, m.job_ref, f.sectors_json AS f_sectors, f.regions_json AS f_regions, f.job_type AS f_type, f.workplace AS f_workplace, f.contract_json AS f_contract,
   f.loc_class AS f_loc, f.level AS f_level, f.is_agency AS f_agency, f.unverified_cur AS f_unverified, ${form.text} AS f_text
   FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_facets f ON f.job_id = j.id
-  LEFT JOIN job_flags fl ON fl.job_id = j.id LEFT JOIN job_promotions pr ON pr.job_id = j.id`;
+  LEFT JOIN job_flags fl ON fl.job_id = j.id LEFT JOIN job_promotions pr ON pr.job_id = j.id
+  LEFT JOIN job_strategies_meta m ON m.job_id = j.id`;
 
 // Per-isolate memo of sanitised descriptions, keyed on id + updated_at (an edit changes the key). Bounded.
 const MEMO = new Map();
@@ -93,13 +95,14 @@ export function toJob(r, site, origin) {
   const d = derived(r, origin);
   const hide = r.hide_contact === 1 || r.hide_contact === true;
   const text = hide ? d.text() : r.f_text != null ? r.f_text : d.text(); // search_text is unredacted: never shown when hidden
-  const sectors = parseList(r.f_sectors);
+  const sectors = allSectors(parseList(r.f_sectors), parseList(r.sectors_json));
   const lg = employerLogo(site, slug, r.employer_norm, r.employer, r.logo_key);
   // Render-time guard: a link into the retired Strategies platform is never rendered (email mode instead).
   const link = r.apply_mode === 'link' && typeof r.apply_url === 'string' && r.apply_url.startsWith('https://') && !isOldPlatformUrl(r.apply_url);
   return {
     id: r.id, slug, title: r.title, employer: r.employer || 'Confidential employer', location: displayLocation(splitRegions(site, [r.location ?? ''], r.f_workplace, r.f_loc)[0]),
     regions: splitRegions(site, parseList(r.f_regions), r.f_workplace, r.f_loc), type: r.f_type || '', sal_min: noSalary(r.sal_min, r.sal_max) ? null : r.sal_min, sal_max: noSalary(r.sal_min, r.sal_max) ? null : r.sal_max, cur: r.currency || null,
+    reference: (r.job_ref || '').trim(),
     period: r.period || null, sal_text: (r.sal_text || '').trim(), sectors, color: sectors[0] ? sectorColor(sectors[0]) : '',
     // The source's own posted date (Strategies LiveDate/CreateDate, Gaia date_gmt); never the import time.
     posted: (r.posted_at || '').slice(0, 10), closing: r.closing_at ? r.closing_at.slice(0, 10) : '',

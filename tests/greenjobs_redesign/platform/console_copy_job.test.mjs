@@ -110,7 +110,7 @@ const TWIN = {
   status: 'live', closing: '2026-12-20', version: 4, sectors: ['Wind energy', 'Engineering'], job_type: 'Permanent', workplace: 'office',
   description: 'Maintain onshore wind turbines across the west of Ireland.', summary: 'Onshore wind O&M.', sal_text: 'EUR 48,000',
   sal_min: 45000, sal_max: 52000, period: '', apply_mode: 'link', apply_email: '', apply_url: 'https://ats.example/apply/9',
-  featured: true, url: '/ie/jobs/gj-2/', sites: ['ie', 'uk'],
+  featured: true, url: '/ie/jobs/gj-2/', sites: ['ie', 'uk'], reference: 'REF-22',
 };
 const CLOSED = {
   ...TWIN, id: 'ie:strat:777', title: 'Closed Solar Role', status: 'closed', closing: '2026-10-01', version: 9, sites: ['ie'],
@@ -131,7 +131,7 @@ test('Copy fills the job content as a NEW job: no id/version, Live, closing empt
   const f = form.elements;
   assert.equal(f.job_id.value, '', 'no id: Save can never edit the original');
   assert.equal(f.version.value, '');
-  for (const k of ['title', 'employer', 'location', 'description', 'summary', 'sal_text', 'job_type', 'workplace', 'apply_mode', 'apply_url']) assert.equal(f[k].value, String(TWIN[k]), k);
+  for (const k of ['title', 'employer', 'location', 'description', 'summary', 'sal_text', 'job_type', 'workplace', 'apply_mode', 'apply_url', 'reference']) assert.equal(f[k].value, String(TWIN[k]), k);
   assert.equal(f.sal_min.value, '45000');
   assert.equal(f.sal_max.value, '52000');
   assert.deepEqual([f.sector1.value, f.sector2.value, f.sector3.value], ['Wind energy', 'Engineering', '']);

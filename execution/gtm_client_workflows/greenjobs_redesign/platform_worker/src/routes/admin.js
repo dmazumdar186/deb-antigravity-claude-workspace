@@ -6,11 +6,12 @@
 
 import { err, json, lowerSql, nowIso, todayUtc, uuidFromSeed } from '../util.js';
 import { safeParam, validateJob } from '../validate.js';
-import { SQL_FACETS_UPSERT, consoleFacets, facetsParams, facetsStmt, validatePicks } from '../facets.js';
+import { SQL_FACETS_UPSERT, allSectors, consoleFacets, facetsParams, facetsStmt, validatePicks } from '../facets.js';
 import { regionTerms, splitRegions } from '../render/lib.js';
 import { slugOf } from './board.js';
 import { JOB_FLAGS_UPSERT } from '../sql_0003.js';
 import { boardOrigin } from '../formpage.js';
+import { parseReference, referenceEditStmt, referenceStmt } from '../job_ref.js';
 
 const MAX_JSON_BYTES = 64 * 1024;
 
@@ -63,9 +64,9 @@ VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`;
 
 const PICKS = ['sectors', 'region', 'regions', 'job_type', 'workplace'];
 const EDITABLE = new Set(['featured', 'title', 'employer', 'location', 'region', 'regions', 'job_type', 'workplace', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors',
-  'closing', 'apply_mode', 'apply_email', 'apply_url', 'status', 'version']);
+  'closing', 'apply_mode', 'apply_email', 'apply_url', 'status', 'version', 'reference']);
 const CREATABLE = new Set(['featured', 'title', 'employer', 'location', 'region', 'regions', 'region_by_site', 'regions_by_site', 'sites', 'workplace', 'job_type', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors',
-  'apply_mode', 'apply_email', 'apply_url', 'closing', 'status']);
+  'apply_mode', 'apply_email', 'apply_url', 'closing', 'status', 'reference']);
 
 export function nameNorm(name) {
   return String(name)
@@ -124,7 +125,7 @@ export const publicUrl = (env, id) => `${boardOrigin(env || {}, id.split(':')[0]
 // swapping the site prefix. Only console uuids ('gj') are twinned: imported ids ('strat') are per-site numbers.
 const OTHER_SITE = { ie: 'uk', uk: 'ie' };
 const SHARED = ['title', 'employer', 'description', 'summary', 'sectors', 'job_type', 'workplace', 'sal_min', 'sal_max', 'currency',
-  'period', 'sal_text', 'closing', 'apply_mode', 'apply_email', 'apply_url', 'status'];
+  'period', 'sal_text', 'closing', 'apply_mode', 'apply_email', 'apply_url', 'status', 'reference'];
 export function twinIdOf(id) {
   const [s, src, ref] = String(id).split(':');
   return src === 'gj' && OTHER_SITE[s] && ref ? `${OTHER_SITE[s]}:gj:${ref}` : null;
@@ -132,7 +133,7 @@ export function twinIdOf(id) {
 
 function jobView(r, env) {
   const list = splitRegions(r.site, r.f_job_id ? parseArr(r.f_regions) : (r.region ? [r.region] : []), r.f_workplace, r.f_loc);
-  const facets = r.f_job_id ? { sectors: parseArr(r.f_sectors), region: list[0] || '', regions: list, job_type: r.f_type, workplace: r.f_workplace } : null;
+  const facets = r.f_job_id ? { sectors: allSectors(parseArr(r.f_sectors), parseArr(r.sectors_json)), region: list[0] || '', regions: list, job_type: r.f_type, workplace: r.f_workplace } : null;
   return {
     id: r.id, title: r.title, employer: r.employer || '', location: r.location, // raw on purpose (B5.1): it prefills the Edit form, and a Save must not rewrite a stored "||" list the user never touched
     region: facets ? facets.region : r.region ? list[0] : r.region,
@@ -142,7 +143,7 @@ function jobView(r, env) {
     sal_min: r.sal_min, sal_max: r.sal_max, currency: r.currency, period: r.period, sal_text: r.sal_text,
     sectors: facets ? facets.sectors : parseArr(r.sectors_json),
     summary: r.summary, description: r.description, apply_mode: r.apply_mode, apply_email: r.apply_email,
-    apply_url: r.apply_url, status: r.status, posted: r.posted_at ? r.posted_at.slice(0, 10) : '',
+    apply_url: r.apply_url, reference: r.job_ref || '', status: r.status, posted: r.posted_at ? r.posted_at.slice(0, 10) : '',
     closing: r.closing_at ? r.closing_at.slice(0, 10) : '', source: r.source, version: r.version, updated_at: r.updated_at,
     facets_set: Boolean(facets), url: publicUrl(env, r.id), featured: r.fl_featured === 1,
     // B4: the boards this post is on (its own, plus the cross-posted twin's), so the console's Copy re-ticks them
@@ -151,9 +152,9 @@ function jobView(r, env) {
 }
 
 const SELECT_JOB = `SELECT j.*, e.name AS employer, f.job_id AS f_job_id, f.sectors_json AS f_sectors, f.regions_json AS f_regions,
-  f.job_type AS f_type, f.workplace AS f_workplace, f.loc_class AS f_loc, fl.featured AS fl_featured, t.id AS twin_id
+  f.job_type AS f_type, f.workplace AS f_workplace, f.loc_class AS f_loc, fl.featured AS fl_featured, m.job_ref, t.id AS twin_id
   FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_facets f ON f.job_id = j.id
-  LEFT JOIN job_flags fl ON fl.job_id = j.id
+  LEFT JOIN job_flags fl ON fl.job_id = j.id LEFT JOIN job_strategies_meta m ON m.job_id = j.id
   LEFT JOIN jobs t ON t.id = (CASE WHEN substr(j.id, 1, 6) = 'ie:gj:' THEN 'uk:' || substr(j.id, 4)
     WHEN substr(j.id, 1, 6) = 'uk:gj:' THEN 'ie:' || substr(j.id, 4) END)`;
 
@@ -259,7 +260,7 @@ async function employerFor(db, site, name, ts) {
 /**
  * Create one job per chosen site (panel D: one form posts to IE, UK or both). Body: the job fields plus
  * `sites` (["ie"], ["uk"] or ["ie","uk"]; default the console's own site) and the taxonomy picks
- * `sectors` (1-3 names), `job_type`, `workplace`, and `region` or `region_by_site` ({ie, uk}).
+ * `sectors` (1-5 names), `job_type`, `workplace`, and `region` or `region_by_site` ({ie, uk}).
  * Each site's row and its job_facets row commit in one batch; a replayed Idempotency-Key returns the same ids.
  */
 export async function createJob(ctx) {
@@ -302,6 +303,8 @@ export async function createJob(ctx) {
     if (v.ok && pk.ok) plans.push({ s, job: { ...v.value, region: pk.value.region, job_type: pk.value.job_type, sectors: pk.value.sectors }, picks: pk.value, flags: v.flags });
   }
   if (body.featured !== undefined && typeof body.featured !== 'boolean') errors.add('featured');
+  const ref = parseReference(body.reference);
+  if (!ref.ok) errors.add('reference');
   if (errors.size) return json({ error: 'invalid_input', fields: [...errors] }, 400);
 
   const ts = nowIso(now);
@@ -325,6 +328,7 @@ export async function createJob(ctx) {
     );
     stmts.push(facetsStmt(db, id, consoleFacets(s, job, picks), 'console', ts));
     if (body.featured !== undefined) stmts.push(db.prepare(JOB_FLAGS_UPSERT).bind(id, body.featured ? 1 : 0, 'console', ts));
+    if (ref.value) stmts.push(referenceStmt(db, { id, site: s, value: ref.value, ts }));
     stmts.push(auditStmt(db, { now, actor, action: 'job.create', entityId: id, requestId: idemKey, detail: { fields: Object.keys(body).sort(), flags, sites } }));
   }
   await db.batch(stmts);
@@ -379,6 +383,9 @@ export async function editJob(ctx, rawId, opts = {}) {
   // Reopening a role whose closing date has passed would leave it invisible: ask for a new date.
   if (v.ok && current.status === 'closed' && j.status === 'live' && j.closing && j.closing < today && !provided.has('closing')) errors.push('closing');
   if (provided.has('featured') && typeof body.featured !== 'boolean') errors.push('featured');
+  // checked only when it changes: a longer imported reference sent back untouched never blocks an edit
+  const ref = provided.has('reference') && body.reference !== base.reference ? parseReference(body.reference) : null;
+  if (ref && !ref.ok) errors.push('reference');
   // B3 D3: the twin copy (staff cross-post) takes the shared fields the edit sends; region and location stay its own.
   const twinRow = opts.employer ? null : await (async () => {
     const tid = twinIdOf(p.id);
@@ -432,6 +439,7 @@ export async function editJob(ctx, rawId, opts = {}) {
     stmts.push(db.prepare(JOB_FLAGS_UPSERT.replace('VALUES (?1, ?2, ?3, ?4)', 'SELECT ?1, ?2, ?3, ?4 WHERE (SELECT version FROM jobs WHERE id = ?1) = ?5'))
       .bind(p.id, body.featured ? 1 : 0, 'console', ts, newVersion));
   }
+  if (ref) stmts.push(referenceEditStmt(db, { id: p.id, site, value: ref.value, ts, version: newVersion }));
   let twinAt = -1;
   if (tw) {
     const tj = tw.j;
@@ -460,6 +468,7 @@ export async function editJob(ctx, rawId, opts = {}) {
         'SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18 WHERE (SELECT version FROM jobs WHERE id = ?1) = ?19 AND (SELECT updated_at FROM jobs WHERE id = ?1) = ?14'))
         .bind(...params, tw.row.version + 1));
     }
+    if (ref) stmts.push(referenceEditStmt(db, { id: tw.row.id, site: tw.site, value: ref.value, ts, version: tw.row.version + 1 }));
   }
   const res = await db.batch(stmts);
   const upd = res[updAt];

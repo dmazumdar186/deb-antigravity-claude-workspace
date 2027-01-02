@@ -180,7 +180,7 @@ test('console: taxonomy dropdowns, site checkboxes, confirm on close, reopen; AP
   };
   await bad({ sectors: ['Solar'] }, ['sectors']);
   await bad({ sectors: [] }, ['sectors']);
-  await bad({ sectors: ['Solar energy', 'Wind energy', 'Water & flood', 'Climate & carbon'] }, ['sectors']);
+  await bad({ sectors: ['Solar energy', 'Wind energy', 'Water & flood', 'Climate & carbon', 'Sustainability & ESG', 'Environmental engineering'] }, ['sectors']); // 6: the cap is 5 since 2 Jan 2027
   await bad({ region: 'Atlantis' }, ['region']);
   await bad({ sites: ['ie', 'fr'] }, ['sites']);
   await bad({ sites: [] }, ['sites']);

@@ -1164,7 +1164,7 @@ def normalise(raw: dict[str, Any], ed_key: str, src: Path, logos_dir: Path, toda
             continue
         tax_names = {n for n, _, _, _ in TAXONOMY}
         live_sec = [x for x in (j.get("sectors") or []) if x in tax_names] if j.get("live_sectors") else []
-        sectors = live_sec[:3] or assign_sectors(j)  # D1 sectors_json (the Worker's own) when they are canonical
+        sectors = live_sec[:5] or assign_sectors(j)  # D1 sectors_json (the Worker's own) when they are canonical
         color = next(c for n, c, _, _ in TAXONOMY if n == sectors[0])
         # ONE matcher over ONE data set with the Worker (render/brand.js logoFor over export_site_assets' BRAND maps):
         # the job's own logo by public id, else the employer's by normalised name (eye r5 R5-1).

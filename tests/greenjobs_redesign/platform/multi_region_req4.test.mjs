@@ -108,7 +108,7 @@ test('import: a region listed twice is stored once; a single-region feed job is 
 
 test('console: the region and sector messages state the real caps', async () => {
   const js = await consoleAsset('console.js').text();
-  assert.ok(js.includes('choose 1 to 3 sectors'), 'sectors: the cap the server enforces is 3');
+  assert.ok(js.includes('choose 1 to 5 sectors'), 'sectors: the cap the server enforces is 5');
   assert.ok(!js.includes('choose 1 to 10 sectors'));
   assert.ok(js.includes('choose 1 to 10 regions (for a job in more regions, choose the nationwide option)'));
 });

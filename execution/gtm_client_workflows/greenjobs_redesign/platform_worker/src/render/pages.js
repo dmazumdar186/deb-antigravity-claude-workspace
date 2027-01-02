@@ -184,7 +184,7 @@ export function jobPage(j, jobs, { site, today, canonical, indexable, reqHost = 
   const salaryCell = (j.sal_text || sal || 'Not disclosed') + (note && sal.includes('about ') ? ` (${note.toLowerCase()}, about ${sal.split('about ').slice(1).join('about ').replace(/\)+$/, '')})` : '');
   const rows = [['Location', locRow], ['Regions', j.regions.length > 1 ? j.regions.join(', ') : ''], ['Workplace', j.workplace !== 'unspecified' ? WORKPLACE_LABEL[j.workplace] : ''], ['Contract', contractRow(j)], ['Level', j.level],
     ['Salary', salaryCell], ['Salary source', salarySourceLine(j)], ['Advertised by', j.agency ? 'Recruitment agency' : 'Direct employer'],
-    ['Posted', j.posted ? dateLong(j.posted) : ''], ['Closes', j.closing ? dateLong(j.closing) : ''], ['Sector', j.sectors.join(', ')]];
+    ['Posted', j.posted ? dateLong(j.posted) : ''], ['Closes', j.closing ? dateLong(j.closing) : ''], ['Sector', j.sectors.join(', ')], ['Job reference', j.reference]];
   const dl = rows.filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
   // F5: the employer's own file, a download only (routes/jobfile.js); without one the page is unchanged
   const fileLink = file ? `<p><a href="/api/jobs/${encodeURIComponent(j.id)}/file">Download the full job description (${esc(file.label)})</a></p>` : '';

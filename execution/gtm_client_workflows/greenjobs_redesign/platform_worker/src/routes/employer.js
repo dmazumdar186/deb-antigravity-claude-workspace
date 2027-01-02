@@ -40,7 +40,8 @@ import { splitRegions } from '../render/lib.js';
 import { jobRegions } from './public.js';
 import { closeJob, companyDisabled, companyDisabledRes, editJob, parseJobId, publicUrl, readJson, SQL_AUDIT, titleQuery, TITLE_MATCH } from './admin.js';
 import { boardOrigin, wantsHtml } from '../formpage.js';
-import { consoleFacets, facetsStmt, validatePicks } from '../facets.js';
+import { MAX_SECTORS, consoleFacets, facetsStmt, validatePicks } from '../facets.js';
+import { parseReference, referenceStmt } from '../job_ref.js';
 import { consoleAsset, consoleHtml } from './console.js';
 import { accountsEnabled, currentSession, staffAddress } from '../accounts/core.js';
 import { htmlPage } from '../accounts/routes.js';
@@ -53,7 +54,7 @@ const JOB_PATH = /^\/api\/employer\/jobs\/([^/]+)$/;
 const CLOSE_PATH = /^\/api\/employer\/jobs\/([^/]+)\/close$/;
 const PROMOTE_PATH = /^\/api\/employer\/jobs\/([^/]+)\/promote$/;
 // B3 D1: the posting page reuses the staff console, which always sends workplace, featured, sites and region_by_site.
-const CREATABLE = new Set(['title', 'employer', 'employer_id', 'location', 'region', 'regions', 'region_by_site', 'regions_by_site', 'sites', 'workplace', 'featured', 'job_type', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors', 'apply_mode', 'apply_email', 'apply_url', 'closing', 'status']);
+const CREATABLE = new Set(['title', 'employer', 'employer_id', 'location', 'region', 'regions', 'region_by_site', 'regions_by_site', 'sites', 'workplace', 'featured', 'job_type', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors', 'apply_mode', 'apply_email', 'apply_url', 'closing', 'status', 'reference']);
 
 export function employerPostingEnabled(env) {
   return env.EMPLOYER_POSTING_ENABLED === '1';
@@ -169,7 +170,7 @@ async function listOwn(ctx, who) {
             COALESCE(f.featured, 0) AS featured, COALESCE(p.premium, 0) AS premium,
             (SELECT COUNT(*) FROM applications a WHERE a.job_id = j.id) AS apps_all,
             (SELECT COUNT(*) FROM applications a WHERE a.job_id = j.id AND a.source = 'apply') AS apps_new,
-            m.no_applications AS base_apps, m.no_views AS base_views, m.no_searches AS base_searches,
+            m.job_ref, m.no_applications AS base_apps, m.no_views AS base_views, m.no_searches AS base_searches,
             COALESCE(c.views, 0) AS new_views, COALESCE(c.searches, 0) AS new_searches
        FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id
        LEFT JOIN job_flags f ON f.job_id = j.id LEFT JOIN job_promotions p ON p.job_id = j.id
@@ -190,7 +191,7 @@ async function listOwn(ctx, who) {
       job_type: r.job_type, sal_text: r.sal_text, summary: r.summary, description: r.description,
       employer_id: r.employer_id, featured: r.featured === 1, premium: r.premium === 1, ...jobCounts(r),
       // B3 D1: every field the posting form fills on Edit, so a Save never blanks the apply email, salary or region
-      apply_email: r.apply_email, sal_min: r.sal_min, sal_max: r.sal_max, currency: r.currency, period: r.period,
+      reference: r.job_ref || '', apply_email: r.apply_email, sal_min: r.sal_min, sal_max: r.sal_max, currency: r.currency, period: r.period,
       region: r.f_list[0] ?? r.region,
       regions: r.f_list,
       workplace: r.f_workplace || 'unspecified', url: publicUrl(env, r.id),
@@ -239,11 +240,13 @@ async function createOwn(ctx, who) {
     return json({ error: 'invalid_input', fields: ['regions_by_site'] }, 400);
   }
   const input = { ...body, employer: emp.name, ...(rbs && rbs[site] !== undefined ? { region: rbs[site] } : {}), ...(rgs && rgs[site] !== undefined ? { regions: rgs[site] } : {}) };
-  for (const k of ['employer_id', 'sites', 'region_by_site', 'regions_by_site', 'featured', 'workplace']) delete input[k];
+  for (const k of ['employer_id', 'sites', 'region_by_site', 'regions_by_site', 'featured', 'workplace', 'reference']) delete input[k];
+  const ref = parseReference(body.reference);
+  const own = [...(ref.ok ? [] : ['reference']), ...(Array.isArray(body.sectors) && body.sectors.length > MAX_SECTORS ? ['sectors'] : [])];
   const v = validateJob(input, { site, today: todayUtc(now) });
   const consoleShaped = body.workplace !== undefined || rbs !== undefined || input.regions !== undefined;
   const pk = consoleShaped ? validatePicks({ ...input, workplace: body.workplace }, site) : null;
-  if (!v.ok || (pk && !pk.ok)) return json({ error: 'invalid_input', fields: [...new Set([...(v.ok ? [] : v.errors), ...(pk ? pk.errors : [])])] }, 400);
+  if (!v.ok || (pk && !pk.ok) || own.length) return json({ error: 'invalid_input', fields: [...new Set([...(v.ok ? [] : v.errors), ...(pk ? pk.errors : []), ...own])] }, 400);
   const j = pk ? { ...v.value, region: pk.value.region, job_type: pk.value.job_type, sectors: pk.value.sectors } : { ...v.value, region: v.value.region && splitRegions(site, [v.value.region], v.value.job_type === 'Home Based' ? 'remote' : '')[0] };
   const id = `${site}:gj:${await uuidFromSeed(`employer.job.create|${site}|${who.email}|${idemKey}`)}`;
   const ts = nowIso(now);
@@ -267,6 +270,7 @@ async function createOwn(ctx, who) {
       JSON.stringify({ fields: Object.keys(body).sort(), employer_id: emp.employer_id, via: who.staff ? 'staff' : 'employer', flags: v.flags, job_credit: charged })),
     // workplace + taxonomy picks, stored like the staff console (a replay re-writes the same row)
     ...(pk ? [facetsStmt(db, id, consoleFacets(site, j, pk.value), 'console', ts)] : []),
+    ...(ref.value ? [referenceStmt(db, { id, site, value: ref.value, ts })] : []),
   ]);
   } catch (e) {
     if (charged) await refund(db, { employerId: emp.employer_id, kind: 'job_credit', ref: id, now });

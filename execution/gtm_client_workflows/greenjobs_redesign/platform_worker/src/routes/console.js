@@ -190,7 +190,7 @@ export function saveErrorText(status, data, staff) {
       region: 'choose a region', region_by_site: 'choose a region for each site', regions: 'choose 1 to 10 regions (for a job in more regions, choose the nationwide option)', regions_by_site: 'choose 1 to 10 regions for each site (for a job in more regions, choose the nationwide option)', job_type: 'choose a job type', description: 'write a description of at least 20 characters',
       summary: 'keep the summary to 300 characters', sal_text: 'keep the salary text to 120 characters', sal_min: 'enter the minimum salary as a whole number, with no commas or symbols',
       sal_max: 'the maximum salary must be a whole number that is not lower than the minimum salary', currency: 'choose a salary currency', period: 'choose a salary period',
-      sectors: 'choose 1 to 3 sectors', apply_mode: 'choose how candidates apply', apply_email: 'enter a valid email address for applications',
+      sectors: 'choose 1 to 5 sectors', reference: 'keep the job reference to 60 characters', apply_mode: 'choose how candidates apply', apply_email: 'enter a valid email address for applications',
       apply_url: 'enter the full web address for applications, starting with https://', closing: 'choose a closing date that is today or later and within the allowed period',
       status: 'choose a status', sites: 'choose at least one site', featured: 'featured can only be set by GreenJobs staff', version: 'reload the page and try again' };
     return 'Not saved. Please check: ' + fields.map((k) => FIELD[k] || FIELD[String(k).replace(/_id$/, '')] || String(k).replace(/_/g, ' ')).join('; ') + '.';
@@ -240,6 +240,9 @@ ${moreRegions('uk')}
 <label>Sector <select name="sector1" required><option value="">Choose a sector</option>${sectorOpts}</select></label>
 <label>Second sector (optional) <select name="sector2"><option value="">None</option>${sectorOpts}</select></label>
 <label>Third sector (optional) <select name="sector3"><option value="">None</option>${sectorOpts}</select></label>
+<label>Fourth sector (optional) <select name="sector4"><option value="">None</option>${sectorOpts}</select></label>
+<label>Fifth sector (optional) <select name="sector5"><option value="">None</option>${sectorOpts}</select></label>
+<label>Job reference (optional) <input name="reference" maxlength="60" placeholder="Your own code for this job"></label>
 <label>Job type <select name="job_type"><option value="">Not stated</option>${CONSOLE_TYPES.map((t) => opt(t)).join('')}</select></label>
 <label>Workplace <select name="workplace">${WORKPLACES.map((k) => opt(k, TAXONOMY.workplace[k])).join('')}</select></label>
 <label>Salary text <input name="sal_text" maxlength="120" placeholder="e.g. EUR 55,000 - 65,000"></label>
@@ -548,7 +551,7 @@ const CONSOLE_JS = `'use strict';
   function fill(j) {
     copying = null; form.elements.closing.required = false;
     for (const el of form.elements) {
-      if (!el.name || el.type === 'checkbox' || /^(sector[123]|region_..)$/.test(el.name)) continue;
+      if (!el.name || el.type === 'checkbox' || /^(sector[1-5]|region_..)$/.test(el.name)) continue;
       const v = j[el.name];
       el.value = v == null ? '' : String(v);
     }
@@ -556,7 +559,7 @@ const CONSOLE_JS = `'use strict';
     if (fileInput) fileInput.value = '';
     showFile(j.id);
     const secs = j.sectors || [];
-    form.elements.sector1.value = secs[0] || ''; form.elements.sector2.value = secs[1] || ''; form.elements.sector3.value = secs[2] || '';
+    for (let i = 0; i < 5; i++) form.elements['sector' + (i + 1)].value = secs[i] || '';
     const site = j.id.split(':')[0];
     // F29: a job saved before the currency choice existed has none stored; the server reads that as the row's site currency
     if (!form.elements.currency.value) form.elements.currency.value = site === 'uk' ? 'GBP' : 'EUR';
@@ -574,12 +577,12 @@ const CONSOLE_JS = `'use strict';
   function copyJob(j) {
     document.getElementById('new-job').click();
     for (const el of form.elements) {
-      if (!el.name || el.type === 'checkbox' || /^(sector[123]|region_..|job_id|version|closing|status)$/.test(el.name)) continue;
+      if (!el.name || el.type === 'checkbox' || /^(sector[1-5]|region_..|job_id|version|closing|status)$/.test(el.name)) continue;
       const v = j[el.name];
       el.value = v == null ? '' : String(v);
     }
     const secs = j.sectors || [];
-    form.elements.sector1.value = secs[0] || ''; form.elements.sector2.value = secs[1] || ''; form.elements.sector3.value = secs[2] || '';
+    for (let i = 0; i < 5; i++) form.elements['sector' + (i + 1)].value = secs[i] || '';
     const own = String(j.id).split(':')[0];
     if (!form.elements.currency.value) form.elements.currency.value = own === 'uk' ? 'GBP' : own === 'ie' ? 'EUR' : (SITE === 'uk' ? 'GBP' : 'EUR'); // F29
     const sites = j.sites && j.sites.length ? j.sites : [own];
@@ -636,12 +639,12 @@ const CONSOLE_JS = `'use strict';
       fileInput.focus(); return;
     }
     const body = {};
-    for (const k of ['title', 'employer', 'location', 'description', 'summary', 'closing', 'apply_mode', 'sal_text', 'currency', 'status', 'job_type', 'workplace', 'period']) {
+    for (const k of ['title', 'employer', 'location', 'description', 'summary', 'closing', 'apply_mode', 'sal_text', 'currency', 'status', 'job_type', 'workplace', 'period', 'reference']) {
       if (f[k].value !== '') body[k] = f[k].value;
     }
     if (descOut !== '') body.description = descOut;
     for (const k of ['sal_min', 'sal_max']) body[k] = f[k].value === '' ? null : Number(f[k].value);
-    body.sectors = [f.sector1.value, f.sector2.value, f.sector3.value].filter(Boolean);
+    body.sectors = [1, 2, 3, 4, 5].map((i) => f['sector' + i].value).filter(Boolean);
     // Always sent, blank included, so switching mode on an edit clears the old target.
     body.apply_email = f.apply_email.value;
     body.apply_url = f.apply_url.value;
@@ -652,7 +655,7 @@ const CONSOLE_JS = `'use strict';
       const site = f.job_id.value.split(':')[0];
       body.region = f['region_' + site].value;
       body.regions = regionList(site); // always sent on an edit, so unticking a box removes that region
-      for (const k of ['summary', 'job_type', 'sal_text', 'period']) if (!(k in body)) body[k] = '';
+      for (const k of ['summary', 'job_type', 'sal_text', 'period', 'reference']) if (!(k in body)) body[k] = '';
       body.version = Number(f.version.value);
       r = await save('PUT', '/api/admin/jobs/' + encodeURIComponent(f.job_id.value), body);
     } else {

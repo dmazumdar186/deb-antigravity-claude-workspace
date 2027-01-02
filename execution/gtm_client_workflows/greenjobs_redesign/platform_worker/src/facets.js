@@ -14,6 +14,19 @@ import { JOB_FACETS_UPSERT } from './sql_0003.js';
 export const SQL_FACETS_UPSERT = JOB_FACETS_UPSERT;
 
 const SECTOR_NAMES = new Set(TAXONOMY.sectors.map((s) => s.name));
+export const MAX_SECTORS = 5; // per job (client, 3 Dec 2026; was 3)
+const FACET_SECTORS = 3; // job_facets.sectors_json CHECK (json_array_length <= 3); the whole list is in jobs.sectors_json
+
+/** The sectors of a job. job_facets holds the first three (its CHECK allows no more); a job with four or five keeps
+ * the whole list in jobs.sectors_json, written in the same batch. That list is used only when it is a canonical
+ * continuation of the stored three, so an imported job's raw source labels are never shown as sectors. */
+export function allSectors(facetList, jobList) {
+  const more = facetList.length === FACET_SECTORS && jobList.length > FACET_SECTORS && jobList.length <= MAX_SECTORS
+    && facetList.every((s, i) => s === jobList[i]) && jobList.every((s) => SECTOR_NAMES.has(s));
+  return more ? jobList : facetList;
+}
+/** What goes in job_facets.sectors_json for a full list. */
+export const facetSectors = (list) => list.slice(0, FACET_SECTORS);
 export const CONSOLE_TYPES = TAXONOMY.job_types.console;
 export const WORKPLACES = Object.keys(TAXONOMY.workplace);
 // lib.js TYPE_ALIAS: the job type folds into one contract tag (Home Based -> workplace remote instead).
@@ -34,7 +47,7 @@ export const MAX_REGIONS = 10; // job_facets.regions_json CHECK (json_array_leng
 export function validatePicks(input, site) {
   const errors = [];
   const sectors = input.sectors ?? [];
-  if (!Array.isArray(sectors) || sectors.length < 1 || sectors.length > 3 || new Set(sectors).size !== sectors.length || !sectors.every((s) => SECTOR_NAMES.has(s))) errors.push('sectors');
+  if (!Array.isArray(sectors) || sectors.length < 1 || sectors.length > MAX_SECTORS || new Set(sectors).size !== sectors.length || !sectors.every((s) => SECTOR_NAMES.has(s))) errors.push('sectors');
   const ed = edition(site);
   const choices = [...regionChoices(site), ed.legacy_none];
   const jobType = input.job_type === undefined || input.job_type === null || input.job_type === '' ? null : input.job_type;
@@ -99,7 +112,7 @@ export function consoleFacets(site, job, picks) {
 }
 
 export function facetsParams(jobId, f, setBy, ts) {
-  return [jobId, JSON.stringify(f.sectors), JSON.stringify(f.regions), f.job_type, f.workplace,
+  return [jobId, JSON.stringify(facetSectors(f.sectors)), JSON.stringify(f.regions), f.job_type, f.workplace,
     JSON.stringify(f.contract), f.loc_class, f.level, f.is_agency, f.salary_display, f.unverified_cur ?? 0, TAXONOMY.version, setBy, ts,
     f.search_text ?? null, JSON.stringify(f.source_sectors ?? []), f.sector_confidence ?? null, f.sector_method ?? null];
 }
