@@ -121,7 +121,7 @@ Local only (no commit, deploy or remote write). Backlog: `qa/eye_final/REVIEW_la
 | --- | --- | --- |
 | Pages production secret | `TOKEN_SECRET` | random; HMAC for the step-2 token. Missing → 503. |
 | Pages production secret | `IP_SALT` | random; daily-rotating ip_hash. Missing → 503. |
-| Pages production secret | `TURNSTILE_SECRET` | from the Turnstile widget `afvpropertyservices` (not created yet, 2027-01-02). Missing → 503. |
+| Pages production secret | `TURNSTILE_SECRET` | from the Turnstile widget `afvpropertyservices` (sitekey in `site.json`). Missing → 503. |
 | Pages production secret | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | alert channel |
 | Pages production secret | `GMAIL_SMTP_USER`, `GMAIL_SMTP_APP_PASSWORD` | alert email to `debanjan@prodcraft.fyi` only |
 | Pages optional var | `ENQUIRY_RATE_MAX` (default 6 / 10 min / ip_hash, clamped 1..20), `EVENT_WRITES_PER_MIN` (default 20), `RETENTION_DAYS` (lazy retention, default 365, floor 30) | |
@@ -153,7 +153,7 @@ After deploy: confirm the live HTML has `data-sitekey`, `/api/health` returns `{
 1. **Commit first** (the deploy hook blocks dirty deploys). Note the commit hash.
 2. **Preview:** `npx wrangler pages deploy public --project-name afvpropertyservices --branch preview` (or `npm run deploy:preview`, which builds first). Wrangler prints the preview URLs (`https://<hash>.afvpropertyservices.pages.dev` and the branch alias `https://preview.afvpropertyservices.pages.dev`).
    - Preview writes to its own D1, `afv-enquiries-preview` (`npm run migrate:preview` for its migrations). Live test rows go only through a production run: mark those `status='test'`.
-   - Pages secrets are per environment; both sets were saved on 2027-01-02. Preview uses Cloudflare's public always-pass Turnstile test keys until the real widget exists (build with `TURNSTILE_SITEKEY=1x00000000000000000000AA`).
+   - Pages secrets are per environment; both sets were saved on 2027-01-02. `npm run deploy:preview` carries the live sitekey, which refuses automated browsers; for a preview form E2E build with the test key `TURNSTILE_SITEKEY=1x00000000000000000000AA` (works only while the preview secret is the matching test secret).
    - Pre-launch, `noindex` applies to preview as well.
 3. **Eye review on the preview URL** (`/human-eye-test`: Pixel 7, iPhone 13, 1440 laptop, full scroll, fresh context, hero at its scroll stops). Optional form E2E: `BASE_URL=https://preview.afvpropertyservices.pages.dev node qa/e2e_live_r2.mjs` (writes one row: mark it test). Ship only on PASS. Never send a preview link to the client before that.
 4. **Production, only after the eye review passes:** `npm run deploy` (`--branch main`). Record `Rollback target: <previous deployment id> @ <commit>` here at each production deploy (list: Cloudflare dashboard → Pages → afvpropertyservices → Deployments, or `npx wrangler pages deployment list --project-name afvpropertyservices`).
@@ -161,9 +161,15 @@ After deploy: confirm the live HTML has `data-sitekey`, `/api/health` returns `{
 
 **Preview evidence (2027-01-02, `30fe61d1` @ `2d8eaef`):** `npm test` 10/10, design lint PASS, health `db: ok`, enquiry + callback E2E passed (1 row each in the preview database, 0 failed alerts), wholesaling PDF 301. Live database: migrations 0001-0003 applied, 0 rows.
 **Eye check of that preview (2027-01-02): PASS, 0 blockers.** 11 routes, 1440x900 and emulated iPhone 13; 34 internal links 200; no broken images or sideways scroll. Three minor points for the release session: (a) the spam-check box looked blank on the emulated iPhone (a token was still issued, preview uses the test key): recheck on a real phone with the live key; (b) home, second panel, desktop: "We make" is readable but low contrast over the pale wall; (c) the home hero and the site description say "buy, sell and rent homes" while `/rentals` is held: Axel confirms lettings (question 16) or "rent" comes out before `launch:true`. Not looked at: 10 other area pages, guide articles, `/terms`, `/cookies`, `/complaints`, `/buy-a-home`, `/first-time-buyers`, desktop hover states, real Safari.
-**First release, in order:** (1) create the Turnstile widget with `AFV_CLOUDFLARE_API_TOKEN` (Turnstile Edit), sitekey into `site.json`, secret into Pages `TURNSTILE_SECRET` for production; (2) test, commit, preview, eye check; (3) `npm run deploy`, live check; (4) only then merge to `main`, because `afv-ops` on `main` alerts "DOWN" every time the live address answers 404.
+**Production is live since 2027-01-02:** https://afvpropertyservices.pages.dev
+- Deployment `46e61b54-372e-4dd1-a988-3024b79dd8e6` @ commit `33b6192`. `launch:false`: `noindex` header and `Disallow: /` are on.
+- Rollback target: none yet (this is the first production deployment). The next release can roll back to `46e61b54` @ `33b6192`. Until then the fix route is a corrected redeploy.
+- Gates: `npm test` 10/10, design lint PASS. Eye review round 1 (preview `468e00df`, 17 routes on laptop, iPhone 13 and Pixel 7 emulation): 0 blockers. Fixed: headline contrast on the desktop band (minimum 1.88:1 to 6.81:1), letter tails clipped during the headline reveal, the repossession call list. Round 2 on the changes (preview `5768fa56`): PASS.
+- Live checks: 61 same-site URLs (31 pages) all 200; health `{"ok":true,"db":"ok"}`; `wow` 19/19 against the live address; sitekey on `/contact`; withdrawn wholesaling PDF 301 to `/property-wholesaling`; a forged spam-check token is refused (403) and stores nothing.
+- **Open: no real enquiry has been sent through the live form.** The live Turnstile widget refuses automated browsers, so a person has to send it: open `/facing-repossession`, name "TEST", submit, leave a phone number, check that the Telegram message and the email arrive, then `UPDATE enquiries SET status='test' WHERE id='<id>'` in D1 `afv-enquiries`. This is also the only proof that the saved `TURNSTILE_SECRET` belongs to the live widget. If the form says "Please complete the security check" after the box is ticked, the secret does not match.
+- Left as they are (cosmetic): empty space beside the form on area pages, the four areas named twice on `/buy-a-home`, a gap under one guide title on phones. `/about` shows six target markets while the home page shows four regions (question 4).
 
-**New project: no production deployment yet.** It needs the Turnstile widget `afvpropertyservices` (domain `afvpropertyservices.pages.dev`): put its sitekey in `site/content/site.json` and its secret in Pages `TURNSTILE_SECRET` (production and preview). `PRODCRAFT_CF_TOKEN` reads widgets but cannot create them. Then preview → eye check → production; record the deployment id here. Deploys: `CLOUDFLARE_API_TOKEN` from `AFV_CLOUDFLARE_API_TOKEN` (or `PRODCRAFT_CF_TOKEN`), `CLOUDFLARE_ACCOUNT_ID` = the ProdCraft id above.
+**Deploys:** `CLOUDFLARE_API_TOKEN` from `AFV_CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` = the ProdCraft id above. Commit first: the deploy hook refuses a dirty tree.
 
 ## Runbook
 
@@ -265,10 +271,10 @@ Nothing below shows on the site as a placeholder: each item is omitted or reword
 
 - **`afv-ops` has never succeeded (0 successes, 103 failures, 2026-11-26 to 2026-12-29).** The repo secrets are empty (now read as `AFV_CLOUDFLARE_API_TOKEN` and `AFV_CLOUDFLARE_ACCOUNT_ID`), so it exits before its first job: no uptime alert, no daily retention job, no weekly heartbeat. Consequence: the two-day deletion of the salted code rests only on the fallback in `functions/api/enquiry.js`, which runs when a new enquiry arrives, so on quiet days it can be late. Fix: add both secrets (AFV account), run once by hand in dry run, then confirm a green scheduled run.
 - Ops run from GitHub Actions (`afv_ops.yml`). Not yet tested against the live D1 HTTP API from GitHub: after merge, run the workflow once by hand (dry run, the default) and check that it lists the retention counts. `CLOUDFLARE_API_TOKEN` needs D1 edit rights. GitHub can delay scheduled runs by 5 to 30 minutes or more under load, and it disables schedules after 60 days without repository activity. The `afv-ops` Worker is the optional alternative once a cron slot is free.
-- Preview deployments have no Pages secrets yet, so their forms answer 503 (see "Deploy & rollback").
-- `TURNSTILE_SECRET` is already set on Pages production; it takes effect with the next deployment, which must carry the sitekey (`npm run build` reads it from `site.json`). Deploy the committed build promptly.
+- First-visit speed and layout: `qa/wow.mjs` reads the hero poster's own paint time (limit 2.5 s), because Chromium sometimes leaves the poster out of its largest-paint entries. `site.css` has stand-in fonts sized to Fraunces and Manrope so the headline does not jump; re-measure them if a brand font changes.
+- `TURNSTILE_SECRET` is set on Pages production and in use since `46e61b54`; not yet proven by a real enquiry (see "Production is live").
 - The rehearsal (2026-11-24) proved export → scratch SQLite import with matching counts. An import into a scratch **D1** (`wrangler d1 create` + `execute --file`) has not been run: it creates a remote database, which this local-only round did not do.
-- The withdrawn wholesaling PDF may still be served from Cloudflare's edge cache until the cached copy expires or is purged: verify the 301 after the next deploy (Fix round 3).
+- The withdrawn wholesaling PDF answers 301 on the live address (checked 2027-01-02).
 - Page-view counts above 20 per minute per event are dropped by the write guard (undercount only at very high traffic).
 - Quote alignment (Resend → Gmail SMTP, GA4 → cookieless counters + Cloudflare Web Analytics) is still open from round 0.
 
