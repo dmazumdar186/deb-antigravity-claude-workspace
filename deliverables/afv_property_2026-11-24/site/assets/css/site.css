@@ -510,12 +510,12 @@ html.has-js .hdr[data-over].is-over .menu-btn { background: transparent; color: 
   linear-gradient(0deg, var(--shade-55) 0%, var(--shade-00) 26%); }
 .hero__copy { position: relative; z-index: 3; width: 100%; padding: calc(var(--hdr) + 10svh) 0 clamp(64px, 13svh, 136px); }
 .hero__title { color: var(--on-dark); font-size: clamp(2.7rem, 6.4vw, 5.6rem); line-height: 1.02; letter-spacing: -.02em; margin: 0 0 .4em; max-width: 7.117em; }
-.hero__title .ln { display: block; overflow: hidden; padding-bottom: .1em; margin-bottom: -.1em; }
+.hero__title .ln { display: block; overflow: hidden; padding-bottom: .2em; margin-bottom: -.2em; }
 .hero__title .ln > span { display: inline-block; animation: ln-up .8s var(--ease-out) .05s both; }
 .hero__title .ln + .ln > span { animation-delay: .13s; }
 .hero__sub { color: var(--on-dark-2); font-size: clamp(1.05rem, 1.4vw, 1.25rem); max-width: 29rem; margin-bottom: 28px; animation: fade-up .5s var(--ease-out) .2s both; }
 .hero__actions { display: flex; flex-wrap: wrap; gap: 12px; animation: fade-up .5s var(--ease-out) .28s both; }
-@keyframes ln-up { from { transform: translateY(104%); } }
+@keyframes ln-up { from { transform: translateY(124%); } }
 @keyframes fade-up { from { opacity: 0; transform: translateY(12px); } }
 @media (min-width: 801px) and (max-width: 1199px) { .hero__shade { background: radial-gradient(ellipse 90% 85% at 64% 46%, var(--shade-00) 50%, var(--shade-55) 100%), linear-gradient(90deg, var(--shade-86) 0%, var(--shade-82) 34%, var(--shade-45) 56%, var(--shade-00) 74%), linear-gradient(180deg, var(--shade-55) 0%, var(--shade-00) calc(var(--hdr) + 90px)); } }
 @media (max-width: 800px) {
@@ -610,7 +610,7 @@ html.lenis, html.lenis body { height: auto; }
   .card::after, .tile::after { display: none; }
 }
 /* headings split into masked lines by motion.js (restored to plain text after the reveal) */
-.split-h .ln { display: block; overflow: hidden; padding-bottom: .1em; margin-bottom: -.1em; }
+.split-h .ln { display: block; overflow: hidden; padding-bottom: .2em; margin-bottom: -.2em; }
 .split-h .ln > span { display: inline-block; }
 
 /* ==== wow2 (2026-11-24): editorial home below the hero, bigger display scale, legible header wordmark, mobile hero crop ==== */
@@ -641,6 +641,7 @@ html.has-js .hdr[data-over].is-over .logo__word { color: var(--on-dark); border-
 .band__ph { position: absolute; inset: 0; z-index: -2; }
 .band__ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .band::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, var(--shade-92) 0%, var(--shade-55) 42%, var(--shade-10) 78%); }
+@media (min-width: 801px) { .band::before { background: linear-gradient(90deg, var(--shade-70) 0%, var(--shade-55) 45%, var(--shade-00) 78%), linear-gradient(0deg, var(--shade-92) 0%, var(--shade-55) 42%, var(--shade-10) 78%); } }
 .band__copy { width: 100%; padding-block: clamp(96px, 16vh, 180px) clamp(56px, 10vh, 120px); }
 .band__title { color: var(--on-dark); font-size: clamp(3rem, 9vw, 7rem); line-height: .94; letter-spacing: -.035em; max-width: 10ch; margin: 0 0 .35em; font-weight: 500; font-variation-settings: "opsz" 144; }
 .band__text { color: var(--on-dark-2); font-size: clamp(1.05rem, 1.4vw, 1.25rem); max-width: 42ch; margin: 0; }
