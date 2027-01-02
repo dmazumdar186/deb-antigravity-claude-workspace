@@ -236,6 +236,23 @@
     var el = f.getAttribute && f.getAttribute('data-ev') ? f : (f.querySelector ? f.querySelector('[type="submit"][data-ev]') : null);
     if (el) track(el.getAttribute('data-ev'), evProps(el));
   });
+  /* ------------------------------------------------ advert and apply click totals (client request D, 3 Dec)
+     One small message next to the click; the link itself is never touched, so it works the same without it. It
+     carries the advert or job id only: no cookie is read or set, nothing about the visitor (src/clicks.js). */
+  function countOf(a) {
+    if (a.hasAttribute('data-ad')) return { kind: 'ad_click', ref: a.getAttribute('data-ad') };
+    if (a.hasAttribute('data-apply') && /^https?:/i.test(a.getAttribute('href') || '')) return { kind: 'apply_click', ref: a.getAttribute('data-ev-job') };
+    return null;
+  }
+  function countClick(e) {
+    if (e.type === 'auxclick' && e.button !== 1) return; /* middle button = new tab; a right click opens a menu only */
+    try {
+      var a = e.target.closest('a[data-ad], a[data-apply]'), hit = a && countOf(a), base = window.GJApi ? window.GJApi.apiBase(body) : null;
+      if (hit && hit.ref && base !== null && navigator.sendBeacon) navigator.sendBeacon(base + '/api/count?site=' + ED, JSON.stringify(hit));
+    } catch (err) { /* a count never gets in the way of the click */ }
+  }
+  doc.addEventListener('click', countClick);
+  doc.addEventListener('auxclick', countClick);
   window.GJTrack = track;
   /* job_view: a job page is any page with the apply aside (static build and Worker-rendered pages both say
      data-page="jobs"). Sent after load so the deferred analytics.js has registered window.GJAnalytics. */

@@ -189,22 +189,31 @@ export function pageParams(path) {
 // U-S2: per-job views since the switch (job_counters, migration 0010). Counted for a human GET of a live job page only:
 // never HEAD, never a crawler / monitor / link-preview fetch (User-Agent below, or none at all). Non-blocking through
 // ctx.waitUntil when the caller passes the Worker's ctx; otherwise awaited, and recordJobView never throws, so a failed
-// count never breaks the page. An edge-cached page is not re-rendered, so a cache hit is not counted (under-count only).
+// count never breaks the page. An edge-cached page is not re-rendered, so index.js switches the count off in here
+// (ctx.countView = false) and counts the answer itself (countPageView): a cached page is a view too (2 Jan 2027).
 export const BOT_UA = /bot|crawl|spider|slurp|preview|monitor|uptime|pingdom|headless|lighthouse|curl|wget|python|httpclient|go-http|axios|node-fetch|facebookexternalhit|embedly|whatsapp|telegram|discord|skype|bingpreview|semrush|ahrefs|mj12|yandex|baidu|duckduck|petal/i;
-export function isCountableView(request) {
-  if (request.method !== 'GET') return false;
+export function isCountableView(request, method = 'GET') {
+  if (request.method !== method) return false;
   const ua = request.headers.get('User-Agent') || '';
   if (!ua || BOT_UA.test(ua)) return false;
   const purpose = `${request.headers.get('Purpose') || ''} ${request.headers.get('Sec-Purpose') || ''} ${request.headers.get('X-Moz') || ''}`;
   return !/prefetch|prerender/i.test(purpose);
 }
 async function countView(request, env, site, jobId, now, ctx) {
-  if (!isCountableView(request)) return;
+  if (!isCountableView(request) || (ctx && ctx.countView === false)) return;
   // employer.js imports admin.js, which imports this module: a lazy import breaks the cycle (bundled by wrangler)
   const { recordJobView } = await import('./employer.js');
   const p = recordJobView(env, site, jobId, now);
   if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(p);
   else await p;
+}
+
+/** The same count for an answer that may come from the edge cache: a 200 job page of this board, once per request. */
+export async function countPageView(request, env, site, now, ctx, status) {
+  const m = BOARD.exec(new URL(request.url).pathname);
+  if (status !== 200 || !m || m[1] !== site || m[2] !== 'jobs' || !m[3]) return;
+  const id = idOfSlug(site, m[3]);
+  if (id) await countView(request, env, site, id, now, ctx);
 }
 
 // GRE-6 / H30: a link may name a sector by its old name ("Conservation, nature recovery & biodiversity"), a short one

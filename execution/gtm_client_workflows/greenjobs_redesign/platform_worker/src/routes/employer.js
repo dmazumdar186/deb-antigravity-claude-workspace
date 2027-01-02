@@ -32,6 +32,7 @@
 // the same employer_accounts scope; never staff (staff are Access only).
 // Writes need the same CSRF (same-origin Origin), JSON content type and Idempotency-Key as the staff console.
 
+import { recordDaily } from '../clicks.js';
 import { verifyAccessJwt } from '../auth.js';
 import { clientIp, CONSOLE_CSP, csvList, err, intVar, json, nowIso, SECURITY_HEADERS, todayUtc, UUID_RE, uuidFromSeed } from '../util.js';
 import { safeParam, validateJob } from '../validate.js';
@@ -143,6 +144,8 @@ export async function recordJobView(env, site, jobId, now, { searches = 0, views
     await env.DB.prepare(`INSERT INTO job_counters (job_id, site, views, searches, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
       ON CONFLICT (job_id) DO UPDATE SET views = job_counters.views + excluded.views, searches = job_counters.searches + excluded.searches,
       updated_at = excluded.updated_at`).bind(jobId, site, views, searches, nowIso(now)).run();
+    // the same views per day, for the staff report (clicks.js, migration 0023); never throws, so the total above stands alone
+    if (views > 0) await recordDaily(env, { now, site, kind: 'view', ref: jobId, n: views });
     return true;
   } catch {
     console.error('employer: job_counter_failed'); // advice only: a missed count never breaks a job page

@@ -15,6 +15,8 @@ import { guardReads } from './within.js';
 import { cached, purgeAfterWrite } from './edge_cache.js';
 import { errorText, isReadFailure, retryRead, unavailable, unavailableJson } from './page_fallback.js';
 import { createRateLimiter } from './ratelimit.js';
+import { COUNT_PATH, countRoute } from './clicks.js';
+import { REPORT_API, REPORT_COMPANIES_API, SMOKE_COMPANY, reportCompanies, reportHtml, reportJs, reportRoute } from './routes/report.js';
 import { withSecurityHeaders } from './security_headers.js';
 import { isStaffIdpPath, staffIdpRoute } from './staff_idp.js';
 import { closeJob, createJob, editJob, getAdminJob, listAdminEmployers, listAdminJobs } from './routes/admin.js';
@@ -25,7 +27,7 @@ import { employerRoute } from './routes/employer.js';
 import { importBatch } from './routes/import.js';
 import { isLogoServePath, listEmployerLogos, LOGO_UPLOAD_PATH, serveLogo, uploadLogo } from './routes/logos.js';
 import { decideReview, listReview, REVIEW_DECIDE_PATH, reviewAsset, reviewHtml } from './routes/review.js';
-import { BOARD_JOBS_PARAMS, boardJobsRoute, boardRoute, configRoute, employersIndexHtml, homeRoute, htmlResponse, pageParams, SITE_PARAMS, statsRoute } from './routes/board.js';
+import { BOARD_JOBS_PARAMS, boardJobsRoute, boardRoute, configRoute, countPageView, employersIndexHtml, homeRoute, htmlResponse, pageParams, SITE_PARAMS, statsRoute } from './routes/board.js';
 import { isLivePagePath, landingRoute, slashRedirectPath } from './routes/landing.js';
 import { exportJobs, getJob, JOBS_PARAMS, listJobs } from './routes/public.js';
 import { JOB_FILE_PATH, jobFileRoute, PUBLIC_JOB_FILE_PATH, publicJobFile, writeContentType } from './routes/jobfile.js';
@@ -40,7 +42,7 @@ import { isMailEventsPath, mailEventsRoute } from './mail_events.js';
 import { accountRoute, isAccountPath } from './accounts/routes.js';
 import { CREATE_COMPANY_PATH, REGISTRATION_DECIDE, REGISTRATIONS_PATH, staffCreateCompany, staffDecideRegistration, staffListRegistrations } from './accounts/register.js';
 import { COMPANIES_API, COMPANY_PATH, companiesConsoleHtml, companiesConsoleJs, disableCompany, editCompany, enableCompany, listCompanies } from './accounts/companies.js';
-import { ADD_COLLEAGUE_PATH, addColleague, accountsConsoleHtml, accountsConsoleJs, CV_MANIFEST_PATH, cvManifest, lookup as accountLookup, recover as accountRecover, SMOKE_LINK_PATH, smokeLink } from './accounts/admin.js';
+import { ADD_COLLEAGUE_PATH, addColleague, accountsConsoleHtml, accountsConsoleJs, CV_MANIFEST_PATH, cvManifest, debugHookOn, lookup as accountLookup, recover as accountRecover, SMOKE_LINK_PATH, smokeLink } from './accounts/admin.js';
 import { ERASE_PATH, eraseCandidate } from './accounts/erase.js';
 import { SIGNUPS_PATH, signupsCardHtml, signupsExport } from './routes/signups.js';
 import { newsletterAdmin, newsletterConsoleHtml, newsletterConsoleJs, newsletterRoute, runNewsletter } from './listmail/newsletter.js';
@@ -189,8 +191,12 @@ const SERVICE_SCOPES = [
   // the reconciliation gate's CV-store manifest
   ['POST', new RegExp(`^${SMOKE_LINK_PATH}$`)],
   ['GET', new RegExp(`^${CV_MANIFEST_PATH}$`)],
+  // the staging smoke reads back the click it just made: its own synthetic company only, staging only (smokeReport below)
+  ['GET', new RegExp(`^${REPORT_API}$`)],
 ];
 export const serviceAllowed = (method, path) => SERVICE_SCOPES.some(([m, re]) => m === method && re.test(path));
+/** A service token may read one report: the staging smoke's made-up company, and only where the smoke hook is on (never production). */
+const smokeReport = (env, url) => debugHookOn(env) && url.searchParams.getAll('company').join('|') === SMOKE_COMPANY;
 export const RELEASE = { name: 'greenjobs-platform', schema: '0004' };
 const PUBLIC_PREFLIGHT = /^\/api\/(jobs(\/[^/]+)?|apply|alerts|newsletter|stats|config)$/;
 
@@ -290,6 +296,7 @@ const ADMIN_ENT_PATH = /^\/api\/admin\/entitlements\/([^/]+)$/;
 export function createHandler(deps = {}) {
   const getKey = createJwksCache(deps.jwksFetcher || defaultJwksFetcher);
   const rate = createRateLimiter();
+  const countAllow = createRateLimiter(); // clicks.js: in memory only, never the shared counter
   const mailer = createMailer({ transport: deps.mailTransport });
   const clock = deps.now || (() => new Date());
   const originFetch = deps.originFetch || ((req) => fetch(req));
@@ -310,7 +317,7 @@ export function createHandler(deps = {}) {
       if (path === '/admin/') {
         // staff only (never the employer page, which is built from the same console): where self-registered companies wait
         const res = consoleHtml(site, auth.email);
-        const html = (await res.text()).replace('</header>', '<p><a href="/admin/accounts#pending-companies">Pending companies (self-registered, awaiting approval)</a></p></header>')
+        const html = (await res.text()).replace('</header>', '<p><a href="/admin/accounts#pending-companies">Pending companies (self-registered, awaiting approval)</a> &middot; <a href="/admin/report">Company report (views and clicks)</a></p></header>')
           .replace('</main>', `${signupsCardHtml(site, now)}\n</main>`);
         return new Response(html, { status: res.status, headers: res.headers });
       }
@@ -333,6 +340,10 @@ export function createHandler(deps = {}) {
       if (path === '/admin/entitlements') return toolsHtml(site, auth.email, true);
       if (path === '/admin/entitlements.js') return staffEntitlementsJs();
       if (path === '/api/admin/entitlements') return staffListEntitlements(ctx);
+      if (path === '/admin/report') return auth.kind === 'staff' ? reportHtml(site, auth.email, now) : err('forbidden', 403);
+      if (path === '/admin/report.js') return reportJs();
+      if (path === REPORT_API) return auth.kind === 'staff' || smokeReport(env, new URL(request.url)) ? reportRoute(ctx) : err('forbidden', 403);
+      if (path === REPORT_COMPANIES_API) return auth.kind === 'staff' ? reportCompanies(ctx) : err('forbidden', 403);
       if (path.startsWith('/admin/')) return consoleAsset(path.slice(7)) || err('not_found', 404);
       if (path === '/api/admin/jobs') return listAdminJobs(ctx);
       if (path === '/api/admin/employers') return listAdminEmployers(ctx);
@@ -486,7 +497,7 @@ export function createHandler(deps = {}) {
       if (slash) return new Response(null, { status: 301, headers: { Location: `${slash}${url.search}`, 'Cache-Control': 'public, max-age=3600' } });
       let page;
       try {
-        page = await cached(request, ctx, { env, site, now, lastGood: true, params: pageParams(path) }, (env) => retryRead(async () => markWorkerRender((await boardRoute(request, env, site, now)) || (await landingRoute(request, env, site, now))), path));
+        page = await cached(request, ctx, { env, site, now, lastGood: true, params: pageParams(path) }, (env) => retryRead(async () => markWorkerRender((await boardRoute(request, env, site, now, { countView: false })) || (await landingRoute(request, env, site, now))), path));
       } catch (e) {
         // H28: a job page, job list, sitemap or feed has no static copy: 503 "try again", never the JSON 500.
         if (!livePage) {
@@ -496,7 +507,10 @@ export function createHandler(deps = {}) {
         console.error('worker: live page failed, static fallback', errorText(e), path);
         return staticFallback(request, originFetch);
       }
-      if (page) return page;
+      if (page) {
+        await countPageView(request, env, site, now, ctx, page.status); // after the cache, so a cached job page counts too; waitUntil
+        return page;
+      }
       // The /{site}/sectors/* and /{site}/employers/* routes also cover the static overviews: hand them back to the
       // origin (Pages).
       const empIndex = EMPLOYERS_INDEX.exec(path);
@@ -516,6 +530,11 @@ export function createHandler(deps = {}) {
 
     const cors = corsHeaders(request, env);
     if (cors === null) return err('origin_not_allowed', 403);
+    if (path === COUNT_PATH) {
+      if (method !== 'POST') return err('method_not_allowed', 405, cors);
+      const waitUntil = ctx && typeof ctx.waitUntil === 'function' ? (p) => ctx.waitUntil(p) : null;
+      return countRoute({ request, env, site: signupSite(url, site, cors), now, cors, allow: countAllow, clientIp: clientIp(request), waitUntil });
+    }
     // The public JSON reads: when the database does not answer or fails, the last good copy (edge_cache.js, same rules as
     // the pages), else 503. Any other error is a bug and stays the 500 below.
     const publicRead = async (o, produce) => {
