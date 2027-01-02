@@ -153,6 +153,12 @@ export async function onWorldClock(ctx, at = NOW) {
   return ctx;
 }
 
+/** Freeze this process's Date for one test (node:test restores it after). Paid adverts are picked by the process clock
+ * (render/brand.js bannerSlots), not the world's, so a page with adverts changes once a paid period ends (31 Dec 2027). */
+export function freezeDate(t, at = NOW) {
+  t.mock.timers.enable({ apis: ['Date'], now: at.getTime() });
+}
+
 /** Sign an Access-style JWT. opts: {alg, kid, wrongKey, tamper, claims overrides}. */
 export async function signToken(overrides = {}, opts = {}) {
   const k = await testKeys();

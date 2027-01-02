@@ -47,8 +47,8 @@
      "how": "D1 Time Travel: rewind the same database to a bookmark of the last 30 days (bad data or a bad migration, not a loss of D1)",
      "failure_domain": "cloudflare-d1",
      "status": "shared_domain",
-     "last_drill": null,
-     "evidence": "deliverables/greenjobs_migration_2026-11-06/handover/RUNBOOK.md section 6 (steps); bookmarks recorded by production deploys, no restore ever drilled; same provider and database as the primary"
+     "last_drill": "2027-01-02",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/handover/RUNBOOK.md section 6 (steps); restore drilled on staging 2 Jan 2027: deliverables/greenjobs_migration_2026-11-06/qa/evidence/drill_staging_2027-01-02.md; same provider and database as the primary"
     }
    ],
    "fallbacks": [

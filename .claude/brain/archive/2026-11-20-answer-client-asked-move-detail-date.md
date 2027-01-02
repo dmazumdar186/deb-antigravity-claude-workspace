@@ -3,7 +3,7 @@ id: 2026-11-20-answer-client-asked-move-detail-date
 triggers: client reply, reply to the client, reply to diana, reply to keith, answer her questions, answer his questions, answer their questions, client questions, respond to the client, draft a reply, only what they asked, keep it short
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-20
 confirmed: 2026-11-20
 source: 1c8aeafe

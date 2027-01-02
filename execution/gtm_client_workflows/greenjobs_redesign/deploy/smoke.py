@@ -36,6 +36,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import base64
+import datetime
 import html as html_lib
 import http.client
 import json
@@ -52,7 +53,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
@@ -76,6 +77,15 @@ SIGNUPS_EXPORT = "/api/admin/signups.csv"
 # names nobody (an .invalid address), is a preview and never carries a confirm_token, so the HMAC gate stops it even if
 # every auth layer failed open. The anonymous probe also sends no Origin / Idempotency-Key. Never point it at a person.
 ERASE_PATH = "/api/admin/candidates/erase"
+# 3 Dec client answers (migration 0023): up to 5 sectors, a job reference, click totals and the staff company report
+SMOKE_EMPLOYER = "GreenJobs Staging Smoke"  # lower case = report.js SMOKE_COMPANY, the one report a service token may read
+SMOKE_SECTORS = ["Environmental science & consulting", "Wind energy", "Solar energy", "Water & flood", "Climate & carbon"]
+ONE_SECTOR_TOO_MANY = "Policy, planning & advisory"
+COUNT_PATH = "/api/count"
+REPORT_API = "/api/admin/report"
+COUNT_READS = 6  # the Worker writes a click after its answer: read the report up to 6 times, 2 s apart
+# the counter ignores anything that does not call itself a browser
+COUNT_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 ERASE_PROBE_BODY = {"email": "smoke-nobody@invalid.example", "mode": "preview"}
 ERASE_ANON_REFUSED = (401, 403)
 ERASE_STAFF_ERROR = "forbidden"  # platform_worker util.js err(code, status) -> {"error": code}; the staff gate's code
@@ -984,12 +994,13 @@ class Smoke:
         self.rec("signups_export_staff_only", sx.status == 403, f"service token GET {SIGNUPS_EXPORT} -> HTTP {sx.status} (want 403)")
         tag = self.sha[:12]
         common = {
-            "employer": "GreenJobs Staging Smoke",
+            "employer": SMOKE_EMPLOYER,
             "location": "Dublin",
             "summary": "Automated staging smoke job.",
             "description": f"Automated staging smoke test job for release {tag}. Safe to ignore; closed by the same run.",
             "status": "live",
-            "sectors": ["Environmental science & consulting"],  # 1..3 taxonomy.json names (console contract)
+            "sectors": SMOKE_SECTORS,  # 1..5 taxonomy.json names (console contract)
+            "reference": f"SMOKE-{tag}",
         }
         jobs = {
             "email": {
@@ -1005,6 +1016,8 @@ class Smoke:
                 "apply_url": "https://example.com/apply",
             },
         }
+        six = self.admin("POST", adm, self.p("admin_jobs"), {**jobs["link"], "sectors": [*SMOKE_SECTORS, ONE_SECTOR_TOO_MANY]}, "create-6-sectors")
+        self.rec("sectors_max_5", six.status == 400 and (six.json() or {}).get("fields") == ["sectors"], f"6 sectors -> HTTP {six.status} (want 400)")
         ids: dict[str, str] = {}
         for mode, body in jobs.items():
             r = self.admin("POST", adm, self.p("admin_jobs"), body, f"create-{mode}")
@@ -1029,6 +1042,8 @@ class Smoke:
                         and pub.get("apply_url") == "https://example.com/apply",
                         f"apply_mode={pub.get('apply_mode')!r}",
                     )
+                    self.check_reference_and_sectors(site, base, adm, jid, f"SMOKE-{tag}")
+                    self.check_click_report(site, base, origin, adm, jid)
                     a = self.apply(base, origin, jid)
                     self.rec(
                         "apply[link]",
@@ -1071,6 +1086,69 @@ class Smoke:
                     self.check_board_job_page(
                         site, jid, self.sc["closed_job_status"], f"closed-{mode}"
                     )
+
+    def check_reference_and_sectors(self, site: str, base: str, adm: str, jid: str, ref: str) -> None:
+        """The 5 sectors and the reference the create sent: both read back from the console API, the reference also from
+        the public job page."""
+        j = self.get(adm + f"{self.p('admin_jobs')}/{quote(jid, safe='')}", {**(self.access_headers() or {}), "Origin": adm})
+        got = j.json() or {}
+        got = got.get("job", got) if isinstance(got, dict) else {}
+        sectors = got.get("sectors") or []
+        self.rec("job_sectors_5", sorted(sectors) == sorted(SMOKE_SECTORS), f"HTTP {j.status}, {len(sectors)} sectors stored")
+        host = dict(self.sites("board_urls"))[site] if self.proxied(site) else base
+        parts = jid.split(":")  # the Worker's slugOf, as in check_board_job_page
+        slug = (parts[2] if parts[1] == "strat" else f"{parts[1]}-{parts[2]}") if len(parts) == 3 else jid
+        page, _ = self.get_page(f"{host}{self.p('board_job', ed=site, slug=slug)}?smoke={self.run_id[:12]}-ref")
+        self.rec("job_reference", got.get("reference") == ref and ref in page.text,
+                 f"console {got.get('reference')!r}, job page HTTP {page.status} {'shows' if ref in page.text else 'lacks'} it")
+
+    def check_click_report(self, site: str, base: str, origin: str, adm: str, jid: str) -> None:
+        """Clicks and the company report, end to end on staging: the board's main.js sends the count, a click on the
+        smoke job's Apply lands in daily_counts and comes back in the report and its CSV, a foreign page is refused, a
+        bot is not counted, and a service token gets no other company's report and no report page."""
+        board = dict(self.sites("board_urls"))[site]
+        home = self.get(f"{board}/{site}/")
+        m = re.search(r"""src=["']([^"']*main[^"']*\.js[^"']*)["']""", home.text)
+        js = self.get(urljoin(f"{board}/{site}/", m.group(1))) if m else Resp(0, {}, b"")
+        has = COUNT_PATH in js.text
+        self.rec("click_script", has, f"home HTTP {home.status}, main.js HTTP {js.status}, {'sends' if has else 'lacks'} {COUNT_PATH}")
+
+        def click(ref: str, kind: str = "apply_click", extra: dict[str, str] | None = None) -> int:
+            h = {"Origin": origin, "User-Agent": COUNT_UA, "Content-Type": "text/plain;charset=UTF-8", **(extra or {})}
+            return self.send("POST", f"{base}{COUNT_PATH}?site={site}", h, json.dumps({"kind": kind, "ref": ref}).encode()).status
+
+        svc = {**(self.access_headers() or {}), "Origin": adm}
+        today = datetime.datetime.now(datetime.timezone.utc).date()
+        span = f"from={today - datetime.timedelta(days=1)}&to={today + datetime.timedelta(days=1)}"
+        own = f"{adm}{REPORT_API}?company={quote(SMOKE_EMPLOYER.lower())}&{span}"
+
+        def clicks() -> tuple[int, int | None]:
+            r = self.get(own, svc)
+            d = r.json() if r.status == 200 else None
+            if not isinstance(d, dict) or d.get("counted") is not True:  # False = migration 0023 is not applied here
+                return r.status, None
+            return r.status, next((x.get("apply_clicks") for x in d.get("jobs", []) if x.get("id") == jid), None)
+
+        st, before = clicks()
+        self.rec("report_read", before is not None, f"HTTP {st}, " + ("smoke job listed" if before is not None else "no numbers: is migration 0023 applied?"))
+        evil = click(jid, extra={"Origin": "https://evil.example"})
+        bot = click(jid, extra={"User-Agent": "Googlebot/2.1"})
+        unknown = click("no-such-advert", "ad_click")
+        self.rec("click_refusals", (evil, bot, unknown) == (403, 204, 204), f"foreign page {evil} (want 403), bot {bot}, unknown advert {unknown} (want 204)")
+        one = click(jid)
+        after = None
+        for i in range(COUNT_READS):
+            st, after = clicks()
+            if before is None or (after or 0) > before:
+                break
+            if i < COUNT_READS - 1:
+                self.sleep(2)
+        self.rec("click_counted", one == 204 and before is not None and after == before + 1, f"click HTTP {one}, report {before} -> {after} (want +1)")
+        c = self.get(own + "&format=csv", svc)
+        self.rec("report_csv", c.status == 200 and c.headers.get("content-type", "").startswith("text/csv") and SMOKE_EMPLOYER in c.text,
+                 f"HTTP {c.status} {c.headers.get('content-type')}")
+        refused = [self.get(adm + p, svc).status for p in (f"{REPORT_API}?company=mattinson%20partnership&{span}", f"{REPORT_API}/companies?q=a", "/admin/report")]
+        self.rec("report_staff_only", refused == [403, 403, 403], f"service token: another company, company list, page -> {refused} (want 403 each)")
 
     def account_flow(self, site: str, base: str, job_id: str) -> None:
         """Staging: sign in as the synthetic imported account through the staging-only hook (service token), then on
@@ -1288,7 +1366,7 @@ class Smoke:
             "status": "draft",
             "apply_mode": "link",
             "apply_url": "https://example.com/canary",
-            "sectors": ["Environmental science & consulting"],  # 1..3 taxonomy.json names (console contract)
+            "sectors": ["Environmental science & consulting"],  # 1..5 taxonomy.json names (console contract)
         }
         r = self.admin("POST", base, self.p("admin_jobs"), body, "canary-create")
         jid = (r.json() or {}).get("id") if r.status in (200, 201) else None

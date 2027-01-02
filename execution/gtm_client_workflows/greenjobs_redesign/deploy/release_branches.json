@@ -77,6 +77,7 @@
     "release/2026-12-29-job-files": ["d033c57b4bb177ac05f97a04dd1092ef8c065756"],
     "release/2026-12-29-account-footer": ["16e96cfe89d6750a71f8c9196f9584c83eed47e9"],
     "release/2026-12-30-logo-location": ["15f9161f59191ea9c258c09e4408fb268c2fd913"],
-    "release/2026-12-31-alert-roles": ["12484a5f512d53c6739ac78969a3c797fba5bd0d"]
+    "release/2026-12-31-alert-roles": ["12484a5f512d53c6739ac78969a3c797fba5bd0d"],
+    "release/2027-01-02-sectors-clicks": ["ba22f22588cbf5f8f6183660b735f671f76d99de"]
   }
 }

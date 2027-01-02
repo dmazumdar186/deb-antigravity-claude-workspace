@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { REPO, makeWorld, seedJob, workerModule } from './helpers.mjs';
+import { REPO, freezeDate, makeWorld, seedJob, workerModule } from './helpers.mjs';
 
 const GJ = resolve(REPO, 'execution/gtm_client_workflows/greenjobs_redesign');
 const SRC = resolve(REPO, 'deliverables/greenjobs_redesign_2026-09-22/src');
@@ -152,7 +152,8 @@ test('R5-2: featured roles from the seed are pinned first and tagged on the Work
 const adLinks = (page) => [...page.matchAll(/<a class="ad (ad--ban|ad--fea)" href="([^"]+)"[^>]*><img src="[^"]+" alt="([^"]*)"/g)]
   .map((m) => ({ cls: m[1], href: unesc(m[2]), alt: unesc(m[3]) }));
 
-test('R5-3: every banner and tile lands on roles or on the advertiser\'s own site, never an empty result (staging seed)', async () => {
+test('R5-3: every banner and tile lands on roles or on the advertiser\'s own site, never an empty result (staging seed)', async (t) => {
+  freezeDate(t);
   const { w } = await seededWorld();
   for (const site of ['ie', 'uk']) {
     for (const path of [`/${site}/jobs/`, `/${site}/jobs/${w.db.q('SELECT id FROM jobs WHERE site = ?1 AND status = \'live\' LIMIT 1', site)[0].id.split(':')[2]}/`]) {
@@ -182,7 +183,8 @@ test('R5-3: every banner and tile lands on roles or on the advertiser\'s own sit
   }
 });
 
-test('R5-3: the target follows live data per request (no roles -> own site; a live role -> its search)', async () => {
+test('R5-3: the target follows live data per request (no roles -> own site; a live role -> its search)', async (t) => {
+  freezeDate(t);
   const w = await makeWorld();
   seedJob(w, { site: 'uk', title: 'Unrelated Ecologist', employer: 'Someone Else' });
   const all = (page) => adLinks(page).filter((a) => a.alt === 'Thomson Environmental Consultants');

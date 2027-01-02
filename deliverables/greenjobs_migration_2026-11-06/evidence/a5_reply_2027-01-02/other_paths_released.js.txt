@@ -1,0 +1,89 @@
+# Release 12484a5f512d, copied 2 Jan 2027
+## src/index.js, cron retry of an application mail: the stored CV is read back and attached
+          errors.push(name);
+          console.error('cron: stage failed', name, e && e.name ? e.name : 'Error');
+        }
+      };
+      // Uptime (uptime.js): off (and absent from the result) unless UPTIME_ENABLED = "1".
+      if (env.UPTIME_ENABLED === '1') await stage('uptime', async () => { out.uptime = await runUptime(env, { fetchImpl: deps.uptimeFetch || uptimeFetch(rawEnv, ctx), mailer, now }); });
+      await stage('retries', async () => {
+        const since = nowIso(new Date(now.getTime() - 48 * 3600 * 1000));
+        const settled = nowIso(new Date(now.getTime() - 2 * 60 * 1000));
+        const leased = nowIso(new Date(now.getTime() - RETRY_LEASE_MS));
+        const { results } = await env.DB.prepare(
+          `SELECT a.id, a.cv_key, a.updated_at, j.id AS job_id, j.title FROM applications a JOIN jobs j ON j.id = a.job_id
+           WHERE a.delivery_status IN ('pending','failed') AND a.created_at >= ?1 AND a.created_at <= ?2
+             AND a.source = 'apply' AND a.updated_at <= ?3
+           ORDER BY a.created_at LIMIT 25`,
+        )
+          .bind(since, settled, leased)
+          .all();
+        let retried = 0;
+        let failed = 0;
+        const delivered = [];
+        for (const r of results) {
+          // Claim: only the tick whose compare-and-set lands sends; a concurrent tick sees changes 0 and skips.
+          const claim = await env.DB.prepare(
+            "UPDATE applications SET updated_at = ?2 WHERE id = ?1 AND delivery_status IN ('pending','failed') AND updated_at = ?3",
+          )
+            .bind(r.id, nowIso(now), r.updated_at)
+            .run();
+          if (!(claim && claim.meta && claim.meta.changes > 0)) continue;
+          retried++;
+          let cv = null;
+          if (r.cv_key && env.CVS) {
+            const obj = await env.CVS.get(r.cv_key);
+            if (obj) cv = { ext: r.cv_key.split('.').pop(), bytes: new Uint8Array(await obj.arrayBuffer()) };
+          }
+          const status = await deliverApplication(env, mailer, r.id, { id: r.job_id, title: r.title }, cv, now);
+          if (status === 'failed') failed++;
+          delivered.push([r.id, status]);
+        }
+        // after every application: a slow confirmation never holds up the next application
+        await Promise.all(delivered.map(([id, status]) => confirmApplication(env, mailer, id, status, now)));
+        if (failed) console.error('cron: deliveries still failing', failed);
+        out.retried = retried;
+        out.failed = failed;
+## src/accounts/routes.js, one-click apply: no CV means refusal; the CV is stored with the application and passed to the mail
+  const cvRow = await currentCv(env, a.id);
+  if (!cvRow) return cvMissing(c, await cvAwaiting(env.DB, a.id));
+  const route = routeApplication(env, site, job);
+  if (!route.to || !isValidEmail(route.to)) return fail(c, 'routing_not_configured', 503);
+  const appId = `${site}:apply:${crypto.randomUUID()}`;
+  const t = nowIso(now);
+  // CV_STORAGE="r2": the application keeps its own copy of the CV (the account's versions are pruned/deletable), so the
+  // employer's applicants page lists it exactly as for the anonymous form (4 Dec P0, old-site parity).
+  const appCvKey = cvStorage(env) === 'r2' ? cvKey(site, now, crypto.randomUUID(), cvRow.ext) : null;
+  if (appCvKey) await env.CVS.put(appCvKey, cvRow.bytes, { httpMetadata: { contentType: cvRow.content_type } });
+  const res = await env.DB.prepare(SQL_APP_INSERT).bind(appId, site, 'apply', null, job.id, null, v.value.name, v.value.email, v.value.phone, v.value.cover_note,
+    appCvKey, route.to, 'pending', dkey, t, t).run();
+  if (!res.meta || res.meta.changes === 0) {
+    if (appCvKey) await env.CVS.delete(appCvKey);
+    return done(c, 'already_applied', { status: 'already_received' });
+  }
+  await linkApplication(env, appId, a, v.value.email, now);
+  const audits = [env.DB.prepare(SQL_AUDIT).bind(t, 'account', 'application.create', 'application', appId, appId, JSON.stringify({ fields: ['job_id', 'cv'], via: 'account_one_click', cv_version: 'current' }))];
+  // Same route_fallback row as POST /api/apply, in the same batch (no extra round trip).
+  if (route.fallback) audits.push(env.DB.prepare(SQL_AUDIT).bind(t, 'account', 'application.route_fallback', 'application', appId, appId, JSON.stringify({ reason: route.fallback, via: route.via, routing: env.APPLY_ROUTING || 'inbox' })));
+  await env.DB.batch(audits);
+  const cv = { ext: cvRow.ext, type: cvRow.content_type, bytes: cvRow.bytes, size: cvRow.bytes.length, key: appCvKey };
+  const status = await deliverApplication(env, c.mailer, appId, job, cv, now);
+  if (status === 'failed') {
+    await env.DB.prepare('DELETE FROM applications WHERE id = ?1').bind(appId).run();
+    if (appCvKey) await env.CVS.delete(appCvKey);
+    return fail(c, 'delivery_failed', 502, 'The application could not be sent. Please try again.');
+## every place the worker deletes a stored file (git grep CVS.delete): failed send, a candidate's or staff erasure, job file. None runs by age.
+src/accounts/core.js:209:      del: (key) => env.CVS.delete(key),
+src/accounts/erase.js:197:  if (keys.length && !(env.CVS && typeof env.CVS.delete === 'function')) return err('cv_storage_unavailable', 503);
+src/accounts/erase.js:200:  for (const k of keys) await env.CVS.delete(k);
+src/accounts/routes.js:779:    if (appCvKey) await env.CVS.delete(appCvKey);
+src/accounts/routes.js:791:    if (appCvKey) await env.CVS.delete(appCvKey);
+src/routes/apply.js:215:    if (cv && cv.key) await env.CVS.delete(cv.key);
+src/routes/jobfile.js:92:      if (remove) await env.CVS.delete(jobFileKey(x));
+## wrangler.toml production
+69:CV_STORAGE = "r2"           # r2 (4 Dec P0, old-site parity): the CV is stored in CVS with the application AND attached to the mail; without a CVS binding it degrades to attach
+192:CV_STORAGE = "r2"           # r2 (4 Dec P0, old-site parity): the CV is stored in CVS with the application AND attached to the mail; without a CVS binding it degrades to attach
+310:CV_STORAGE = "r2"           # r2 (4 Dec P0, old-site parity): the CV is stored in CVS with the application AND attached to the mail; without a CVS binding it degrades to attach
+427:CV_STORAGE = "r2"           # r2 (4 Dec P0, old-site parity): the CV is stored in CVS with the application AND attached to the mail; without a CVS binding it degrades to attach
+548:CV_STORAGE = "r2"           # r2 (4 Dec P0, old-site parity): the CV is stored in CVS with the application AND attached to the mail; without a CVS binding it degrades to attach
+774:CV_STORAGE = "r2"           # r2 (4 Dec P0, old-site parity): the CV is stored in CVS with the application AND attached to the mail; without a CVS binding it degrades to attach

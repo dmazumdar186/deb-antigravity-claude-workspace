@@ -3,7 +3,7 @@ id: 2026-11-18-red-team-lens-strikes-claim-outward-text
 triggers: red team, cover note, prototype, linked page, claim
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-18
 confirmed: 2026-11-18
 source: afa71ad6b2fd red-team lens struck a linked-artefact claim in the AlumnForce cover note 2026-11-18 (lesson-add commit)

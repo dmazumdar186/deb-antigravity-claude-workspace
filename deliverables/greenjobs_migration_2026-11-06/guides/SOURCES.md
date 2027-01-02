@@ -67,3 +67,34 @@ Sources (read 2026-11-23):
 - https://resend.com/docs/dashboard/settings/billing : Billing page in Settings (https://resend.com/settings/billing): upgrade or modify the plan, add payment information. NOT VERIFIED: button names for the upgrade.
 - https://resend.com/docs/dashboard/settings/team : Team Settings (https://resend.com/settings/team) > Invite > email address and role; Members "have access to manage emails, domains and webhooks"; Admins add "the ability to invite users, update payments, and delete the team". NOT VERIFIED: whether a Member can create API keys (docs silent); if not, ask GreenJobs to switch the role to Admin then.
 - Plan: engagement_record_2026-11-20/B_greenjobs_redesign_proposal.md:52; handover/ACCOUNTS.md:76-82 (sending domain on a subdomain, set up later).
+
+## aws_backup.md
+
+Sources (read 2027-01-02):
+- https://docs.aws.amazon.com/accounts/latest/reference/manage-acct-creating.html : sign-up address, **Verify email address**, **Verify**, **Continue**, **Send SMS**, **Complete sign up**; activation usually in minutes, up to 24 hours; company mailbox and phone advised.
+- https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html : the newer sign-up (existing login or Builder ID) does not let you select a specific Region, so the guide uses the other one.
+- https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html : the free plan closes after six months or when credits run out; the paid plan does not.
+- https://docs.aws.amazon.com/signin/latest/userguide/introduction-to-root-user-sign-in-tutorial.html : **Root user** sign-in.
+- https://docs.aws.amazon.com/IAM/latest/UserGuide/enable-virt-mfa-for-root.html : **Security credentials**, **Assign MFA device**, **Authenticator app**, **Show QR code**, **MFA code 1**, **MFA code 2**, **Add MFA**; more than one device allowed.
+- https://docs.aws.amazon.com/cost-management/latest/userguide/budget-templates.html : **Budgets**, **Create budget**, **Use a template (simplified)**, **Monthly cost budget**; warns on actual or forecast overspend.
+- https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/ : budget monitoring and notifications are free.
+- https://docs.aws.amazon.com/AmazonS3/latest/userguide/create-bucket-overview.html : bucket steps and option names; Region and name cannot be changed later; Block Public Access on by default; versioning off by default; SSE-S3.
+- https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_create-console.html : **Policies**, **Create policy**, **JSON**, **Next**, **Policy Name**, **Create policy**.
+- https://docs.aws.amazon.com/IAM/latest/UserGuide/getting-started-workloads.html : **Users**, **Create user**, **User name**, **Next**, **Create user**.
+- https://docs.aws.amazon.com/IAM/latest/UserGuide/id_users_create.html : console access is optional for a user.
+- https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_manage-attach-detach.html : **Actions**, **Attach**, **Attach policy**.
+- https://docs.aws.amazon.com/IAM/latest/UserGuide/access-keys-admin-managed.html : **Create access key**, **Other**, **Show**; **Deactivate** (reversible) and **Delete** (final).
+- https://docs.aws.amazon.com/AmazonS3/latest/userguide/how-to-set-lifecycle-configuration-intro.html : lifecycle rule steps and field names.
+- https://docs.aws.amazon.com/AmazonS3/latest/userguide/DeletingObjectVersions.html : expiry makes the current copy noncurrent; the second setting removes it for good.
+- https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html and https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListObjectsV2.html : the check after upload needs `s3:GetObject` (plus `s3:ListBucket` to tell "missing" from "refused"); listing needs `s3:ListBucket`.
+- https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json : official price list (published 2026-12-14), EU (Ireland) Standard storage $0.023 per GB a month; upload and list requests $0.005 per 1,000.
+- https://docs.onetimesecret.com/en/share/ : no account needed; passphrase (send it by another channel, such as a phone call); "Expires in 7 days" wording; `/secret/` link versus `/receipt/` link; revealed once.
+- NOT VERIFIED: no AWS account was opened, so no screen was seen live. Worded in plain words because the pages read give no exact label: the plan choice, the free support plan (the sign-up page only says to choose one), the budget template's fields, the console-access option for a user. Also open: what the sign-up page offers first (stop and screenshot), whether the bucket name is free (the guide gives a way round), and whether 7 days is offered on the one-time link site without an account ("or the nearest choice offered").
+- Costs are worked out, not quoted: 0.2885 GB x 30 x $0.023 = $0.20; 0.2885 GB x 49 (35 + 14 days) x $0.023 = $0.33. Storage only, before tax.
+- File size: qa/evidence/drill_backup_to_standby_2026-12-29.json (288,510,807 bytes, compressed).
+- Bucket name, region and the calls the key must allow (put, then head; no deletes): execution/gtm_client_workflows/greenjobs_redesign/ops/d1_backup.py:378-442. If the bucket gets another name, set `GREENJOBS_OFFSITE_BUCKET` to it.
+- What the copy covers: `ops/d1_backup.py` exports the D1 database only (accounts, adverts, applications). Uploaded CV files sit in the R2 bucket `greenjobs-cvs` (platform_worker/wrangler.toml:835-837) and are not in the export.
+- Choices of ours, not Amazon's: the $5 budget warning, 7 days for the one-time link, 35 + 14 = 49 days (about seven weeks) of copies. MFA codes change every 30 seconds.
+- Agreed with the client: outbound_2026-12-01/EMAIL_KEITH_GO_LIVE.txt point 1 (account in GreenJobs' name, step-by-step guide for Diana, one key by one-time link, "under $2 a month" at a 2 GB copy); Keith's "AWS Yes", 2 Dec 2026, Gmail 1a237af6e268d1c0.
+- Addresses opened on 2 January 2027, 14:37 UTC (not only read about): https://signin.aws.amazon.com/signup?request_type=register answered 200, page title "AWS Console - Signup"; https://eu.onetimesecret.com/ answered 200, page title "eu.onetimesecret.com".
+- Cost in the guide and mail: 0.2885 GB x 49 copies x $0.023 = $0.33 a month, the setup the guide creates (35 days, then 14).
