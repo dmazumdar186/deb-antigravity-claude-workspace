@@ -61,7 +61,30 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 CASES = ROOT / "tests" / "greenjobs_matrix" / "cases.json"
 EVIDENCE = ROOT / "deliverables" / "greenjobs_migration_2026-11-06" / "qa" / "evidence"
-EXPECTED_CASES = 121
+EXPECTED_CASES = 123
+
+# Operator exception (Debanjan, 2 Jan 2027: "Allow the two tables"): release 2027-01-02-sectors-clicks adds two new,
+# empty tables (0022 job_auto_closures, 0023 daily_counts) and changes no existing table. Same narrow rule as
+# release_scope_gate.DEFERRED_BY_SHA: ONLY this exact sha, ONLY these files. One more schema file, or any other sha,
+# blocks as before. It lifts the schema rule alone: every test, case and evidence check still applies.
+_D1 = "deliverables/greenjobs_migration_2026-11-06/build/d1/"
+ALLOWED_MIGRATIONS_BY_SHA = {
+    "ba22f22588cbf5f8f6183660b735f671f76d99de": frozenset({
+        _D1 + "migrations/0022_job_auto_closures.sql",
+        _D1 + "migrations/0023_daily_counts.sql",
+        _D1 + "migrations_down/0022_job_auto_closures.down.sql",
+        _D1 + "migrations_down/0023_daily_counts.down.sql",
+        _D1 + "schema.sql",
+    }),
+}
+
+
+def migrations_allowed(sha: str | None, paths) -> bool:
+    """True only when the operator allowed exactly this sha and every one of `paths` is on its list."""
+    allowed = ALLOWED_MIGRATIONS_BY_SHA.get(sha) if isinstance(sha, str) else None
+    return bool(allowed and paths) and set(paths) <= allowed
+
+
 SAFE_ID = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
@@ -1869,7 +1892,8 @@ def compute_impact(
             unmapped.append(imp)
     if unmapped:
         blocking.append(f"[impact] {len(unmapped)} unmapped file(s) (no capability, not non_runtime): {sorted(set(unmapped))}")
-    if migrations:
+    allowed_migrations = migrations_allowed(s, migrations)
+    if migrations and not allowed_migrations:
         blocking.append(f"[impact] migration change(s) are never a maintenance release: {migrations}")
     touched = sorted({c for v in list(files.values()) + list(prop_caps.values()) for c in v})
     markers = skip_markers(policy)
@@ -1900,9 +1924,12 @@ def compute_impact(
         }
         if tp:
             blocking.append(f"[impact] capability {name}: tests cannot vouch: {tp}")
-        if c.get("blocks_in_maintenance"):
+        own = sorted(p for p, v in files.items() if name in v)
+        # only the schema capability itself can be lifted, and only when its files are exactly the allowed migrations
+        lifted = allowed_migrations and name == "migrations" and set(own) <= set(migrations)
+        if c.get("blocks_in_maintenance") and not lifted:
             why = c.get("block_reason") or c.get("rationale")
-            blocking.append(f"[impact] capability {name} changed: {why}; changed: {sorted(p for p, v in files.items() if name in v)}")
+            blocking.append(f"[impact] capability {name} changed: {why}; changed: {own}")
         if not c.get("deployed_by_promote") and not c.get("tooling"):
             why = c.get("block_reason") or "is deployed outside release.py promote"
             blocking.append(f"[impact] capability {name} changed: {why}")
@@ -1922,6 +1949,7 @@ def compute_impact(
         "non_runtime": non_runtime,
         "unmapped": sorted(set(unmapped)),
         "migrations": migrations,
+        "migrations_allowed_by_operator": allowed_migrations,
         "capabilities": caps_rep,
         "baseline_cases": baseline,
         "required_cases": required,

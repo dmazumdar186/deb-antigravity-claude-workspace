@@ -769,6 +769,10 @@ RELEASE_3_FILES = [W2 + "auth.js", W2 + "staff_signout.js"]
 # Release 5 (F5): the job description file.
 F5_CASES = ["J1-PERM-003", "J1-PERM-004", "J1-POST-006", "J2-JOBS-007", "J2-JOBS-008"]
 H40_CASES = ["J1-COMPANY-010", "J1-PERM-003", "J1-PERM-004", "J1-SIGNIN-013", "J3-SEARCH-001", "J3-SEARCH-003"]
+# Release 2027-01-02 (A11): click counts and report, job reference, and the two tables the operator allowed.
+CLICK_CASES = ["J1-COMPANY-011", "J1-PERM-003", "J1-PERM-004", "J3-SEARCH-001", "J3-SEARCH-003"]
+TABLE_CASES = ["J1-COMPANY-011", "J1-POST-008", "J3-SEARCH-001", "J3-SEARCH-003"]
+D1 = "deliverables/greenjobs_migration_2026-11-06/build/d1/"
 RELEASE_3_CI = {
     W2 + "accounts/formguard.js": ["J1-SIGNIN-015"],
     W2 + "page_fallback.js": ["J3-SEARCH-001", "J3-SEARCH-009"],
@@ -778,7 +782,21 @@ RELEASE_3_CI = {
     W2 + "util.js": H40_CASES,
     W2 + "job_file.js": F5_CASES,
     W2 + "routes/jobfile.js": F5_CASES,
+    W2 + "clicks.js": CLICK_CASES,
+    W2 + "routes/report.js": CLICK_CASES,
+    W2 + "job_ref.js": ["J1-PERM-003", "J1-PERM-004", "J1-POST-006", "J1-POST-008", "J2-JOBS-007"],
+    D1 + "schema.sql": TABLE_CASES,
+    D1 + "migrations/0022_job_auto_closures.sql": TABLE_CASES,
+    D1 + "migrations/0023_daily_counts.sql": TABLE_CASES,
+    D1 + "migrations_down/0022_job_auto_closures.down.sql": TABLE_CASES,
+    D1 + "migrations_down/0023_daily_counts.down.sql": TABLE_CASES,
 }
+
+
+def test_any_other_migration_still_refuses_the_scoped_lane():
+    for name in ("migrations/0024_x.sql", "migrations/0021_x.sql", "migrations_down/0024_x.down.sql", "migrations/0023_daily_counts_2.sql"):
+        pl = plan([D1 + name])
+        assert not pl["ok"] and pl["unmapped_files"] == [D1 + name], name
 
 
 def test_form_guard_page_fallback_and_alert_matcher_need_their_own_tests():

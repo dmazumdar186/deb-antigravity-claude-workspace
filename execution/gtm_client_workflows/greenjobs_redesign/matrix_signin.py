@@ -2194,6 +2194,45 @@ def ci_jobs_008(rec):
     payload_node_tests(rec, (JOB_FILES,), T5_JOB_FILES, may_skip=(T5_JOB_FILES_BROWSER,))
 
 
+# Release 2027-01-02 (A11): click and view counts with the staff company report; 5 sectors and the job reference.
+CLICK_REPORT = "click_counts_report.test.mjs"
+T6_CLICK_REPORT = (
+    "an advert click adds 1 to its day, a second click adds 1 more, and nothing about the visitor is stored",
+    "an Apply click counts only for a live job of this board whose Apply button leaves for the employer website",
+    "refused quietly: unknown advert, bad body, too large, bot, prefetch, no Origin; a foreign site gets 403",
+    "one visitor can not blow up a number: 120 in 10 minutes, then still 204 but not counted",
+    "advert links are untouched: every advert of every phase is known by id, and none goes through a counting redirect",
+    "a job page view goes to the day total and the old total alike, also when the page comes from the edge cache",
+    "the report shows exactly the seeded numbers of the chosen days, and never another company or board",
+    "the CSV has the same numbers, opens safely in Excel and is a download",
+    "staff only: no sign-in, a forged sign-in and a service token get nothing, page or numbers",
+    "the staging smoke reads back its own made-up company only, and nothing at all where the smoke hook is off",
+    "the page and its company list: staff pick a company by part of its name; an advertiser without jobs is there too",
+    "wrong input: dates, period and company are refused by name; an unknown company is 404",
+    "without the table (released before the migration, or rolled back): clicks and views still work, the report shows 0",
+    "migration 0023 is safe twice and over the table staging already has; the down script removes it",
+    "main.js: one message per real click, with the id only; the link is never touched and a fault never blocks it",
+)
+SECTORS_REF = "sectors5_job_reference.test.mjs"
+T6_SECTORS_REF = (
+    "sectors: staff create and edit take 5 and refuse 6; the page, the list and the console row show all 5",
+    "employer form: 5 sectors and a reference are stored, 6 sectors and 61 characters are refused",
+    "reference: hostile text survives create, twin, edit, clear; escaped on the page; 61 characters and markup objects refused",
+    "reference: a job without one behaves as before (no store row, no page row, no email line)",
+    "reference: an imported one longer than 60 is shown and never blocks an edit; a stale edit does not change it",
+    "reference: typed on the staff form, it reaches the employer in the application email",
+    "forms: staff and employer pages carry 5 sector pickers and a 60 character reference field; Copy fills them",
+)
+
+
+def ci_company_011(rec):
+    payload_node_tests(rec, (CLICK_REPORT,), T6_CLICK_REPORT)
+
+
+def ci_post_008(rec):
+    payload_node_tests(rec, (SECTORS_REF,), T6_SECTORS_REF)
+
+
 def ci_accounts_011(rec):
     """GRE-1 region split: the release's Worker tests, then its Python classifier: a job for the whole country and a
     remote job get two different regions, and both names agree with the Worker's taxonomy."""
@@ -2321,6 +2360,8 @@ CI = {
     "J1-POST-006": ci_post_006,
     "J2-JOBS-007": ci_jobs_007,
     "J2-JOBS-008": ci_jobs_008,
+    "J1-COMPANY-011": ci_company_011,
+    "J1-POST-008": ci_post_008,
     "J1-ACCOUNTS-009": ci_accounts_009,
     "J1-ACCOUNTS-010": ci_accounts_010,
     "J3-SEARCH-008": ci_search_008,
