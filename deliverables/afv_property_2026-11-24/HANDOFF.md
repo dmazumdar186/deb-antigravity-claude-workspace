@@ -88,6 +88,34 @@ Backlog: `qa/JEEVANA_LESSONS_AUDIT.md` FAIL items 1, 2 and 6 (item 5, the eye re
 6. Please have your adviser check the "below their assessed market value" line and the private lender and investor wording before launch.
 7. Are the photos on the About page fine, or do you have your own?
 
+## Message sent to Axel (2027-01-02)
+
+Sent by the operator on 2027-01-02 at 21:18 CET from debanjan@prodcraft.fyi, subject "AFV website: update and company details needed". Text checked against the sent email; a copy is in the operator's personal inbox (Bcc). **Waiting for Axel's answers;** points 1 to 4 are needed before launch. Questions 4 (county boundaries) and 7 (About page photos) in the list above were not asked.
+
+```text
+Hi Axel,
+
+Your new About Us page is live, with your approved wording:
+https://afvpropertyservices.pages.dev/about
+
+The enquiry and callback forms work. Until we hand over to your own mailbox, enquiries come to me.
+
+The site is open to anyone with the link, and it asks search engines not to list it until we launch. I need points 1 to 4 before we launch. Point 3 also decides which pages go live.
+
+1. Company details: is the change to AFV Property Services Ltd complete? Please send the exact registered name, company number, and registered office address. If the change is still in progress, tell me when you expect it to be done.
+2. Web address: which domain would you like? If you have not registered it yet, please do so in AFV's name. I will then connect it to the site and to your Zoho email once your Zoho account is open.
+3. Services: from launch, will you let or manage homes for landlords, pass deals to investors for a fee, or sell homes for other owners? If yes to any, please send your redress scheme membership number and your HMRC anti-money laundering registration number. For lettings, also tell me whether you will hold client money. If no to all, just say so and I will leave the rentals and wholesaling pages out of the launch.
+4. Adviser check: before launch, please ask your adviser to check the line about buying "below their assessed market value" and the wording for private lenders and investors on the About page.
+
+When you can, please also send:
+
+5. A photo of yourself for the founder section.
+6. Any real testimonials, with the person's written permission to publish them. The testimonials section will appear on the page once we have the first one.
+7. Areas: the Areas page still shows the 11 areas from your first document. Should they stay alongside the markets on your About page, or be replaced by them?
+
+Thanks,
+```
+
 ## Fix round 3 (2026-11-24, board r2 + panel r2 backlog): what changed
 
 Local only (no deploy, commit or remote write in this round). Decisions: `DECISION_LOG.md`.
