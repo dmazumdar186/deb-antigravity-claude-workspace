@@ -43,6 +43,7 @@ a backup is a manifest plus 3 parts, so the single `wrangler r2 object get` find
 **C. Failed delivery retried** (`applications.backups[0]`), staging with a test inbox: make the mail key invalid, apply once,
 confirm the delivery row is `failed`, restore the key, wait 2 minutes. Pass: the row is `sent` and one mail arrives, not two.
 29 Dec: passed on a local copy of the Worker with a stand-in provider (`ops/drill_application_retry.mjs`). Staging is still worth one run.
+2 Jan 2027: not run on staging: the mail key cannot be read back, so it could not be restored (`deliverables/greenjobs_migration_2026-11-06/qa/evidence/drill_staging_2027-01-02.md`).
 
 **D. Token rotation** (`credentials.fallbacks[1]`): `greenjobs_token_rotation_runbook.md`, steps 1 to 7.
 
@@ -52,9 +53,11 @@ confirm the delivery row is `failed`, restore the key, wait 2 minutes. Pass: the
 **F. Pages-only boards** (`public_boards.backups[0]`), staging first:
 `release.py unroute --env <env> --record <deploy_record.json>`, read the plan, then add `--execute`. Pass: boards and job pages answer
 without the Worker. Redeploy to restore the routes. Steps: `deliverables/greenjobs_migration_2026-11-06/ROLLBACK_RUNBOOK.md`.
+2 Jan 2027: not run: `unroute` refuses every environment but production, and staging has no zone routes (`deliverables/greenjobs_migration_2026-11-06/qa/evidence/drill_staging_2027-01-02.md`).
 
 **G. Time Travel** (`data_store.workarounds[2]`), staging only: note a bookmark, change one test row,
 `npx wrangler d1 time-travel restore <staging db> --bookmark <bookmark>`. Pass: the row is back. It overwrites the whole database.
+2 Jan 2027: passed on staging: row back, all 65 table counts equal. The database is called `greenjobs-staging-2` in the account; `greenjobs-staging` is the retired copy (`deliverables/greenjobs_migration_2026-11-06/qa/evidence/drill_staging_2027-01-02.md`).
 
 **H. Applicants forwarded by hand** (`applications.workarounds[1]`), staging: with one failed delivery, staff find it in the console,
 download the CV and send it on. Pass: done from the console alone.
