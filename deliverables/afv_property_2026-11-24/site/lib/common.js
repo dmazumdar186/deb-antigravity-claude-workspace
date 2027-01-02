@@ -97,7 +97,10 @@ export async function telegram(env, text) {
     return r.ok ? { ok: true, status: r.status } : { ok: false, error: `telegram http ${r.status}` };
   } catch (e) { return { ok: false, error: String(e && e.message) }; }
 }
+// one line only: a line break in a visitor's name must never reach the mail headers
+export const subjectLine = (s) => String(s).replace(/[\u0000-\u001F\u007F\u2028\u2029]+/g, ' ').trim().slice(0, 200);
 export async function email(env, subject, text) {
+  subject = subjectLine(subject);
   if (env.AFV_DEV === '1' && env.MOCK_EMAIL) { // local tests only
     console.log('MOCK_EMAIL', env.MOCK_EMAIL, subject);
     return env.MOCK_EMAIL === 'ok' ? { ok: true } : { ok: false, error: 'mock email failure' };

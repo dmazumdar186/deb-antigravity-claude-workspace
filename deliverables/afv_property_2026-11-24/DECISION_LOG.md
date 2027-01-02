@@ -28,6 +28,7 @@ Owners: **Operator** = Debanjan (ProdCraft); **Client** = AFV (Axel); **Board** 
 | 21 | 2026-12-29 | Founder section runs **without a portrait** until Axel sends a genuine one; no testimonials until real and approved. | Build | A made-up face or quote would mislead the public. | Spec R02; UK consumer law on fake reviews |
 | 22 | 2026-12-29 | Two enquiry categories added: `estate-agent`, `professional` (9 in total). | Build | The spec's "Work with us" and partnership links need a matching form option. | Spec R02 |
 | 23 | 2026-12-29 | Build **refuses to launch** while the registered company name is empty. | Build | Approved copy says "AFV Property Services Ltd"; the rename is unconfirmed. | `build/build.mjs` |
+| 24 | 2027-01-02 | Every new enquiry alerts on Telegram **and** email (replaces row 6). Normal enquiry emails stop after 100 in 24 hours unless Telegram fails. | Operator ("Add email and go live"); the limit is ProdCraft's | One inbox record of every enquiry; the limit keeps Gmail's daily allowance free for repossession and callback emails. | `HANDOFF.md` Alerts (D) |
 
 ## Round verdicts
 

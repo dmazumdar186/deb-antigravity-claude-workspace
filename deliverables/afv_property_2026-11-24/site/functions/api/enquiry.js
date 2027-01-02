@@ -3,9 +3,17 @@ import {
   recordFailedAlert, isDev, ConfigError, configFail, htmlPage, escH, FOLLOWUP_CONSENT_VERSION
 } from '../../lib/common.js';
 
-import { rateMax } from '../../lib/limits.js'; // ENQUIRY_RATE_MAX, clamped 1..20 (default 6)
+import { rateMax, NORMAL_EMAILS_PER_DAY } from '../../lib/limits.js'; // ENQUIRY_RATE_MAX, clamped 1..20 (default 6)
 
 const WINDOW_MIN = 10;
+
+async function normalEmailsUsedUp(env) {
+  try {
+    const since = new Date(Date.now() - 86400000).toISOString();
+    const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM events WHERE name = 'alert:enquiry:email:ok' AND ts >= ?").bind(since).first();
+    return !!r && r.n >= NORMAL_EMAILS_PER_DAY;
+  } catch (e) { console.error('email budget check failed', e && e.message); return false; }
+}
 
 // Turnstile: secret set -> the token must verify. Secret missing -> refuse (503), except local dev on localhost.
 async function turnstile(request, env, token) {
@@ -104,19 +112,20 @@ export async function onRequestPost({ request, env, waitUntil }) {
     const source = sourceOf(utmSource, referrer);
     await logEvent(env, 'form_complete', page, source);
 
-    // step-1 alert: Telegram first, email if Telegram fails; repossession is PRIORITY and goes to both channels.
+    // step-1 alert: every new enquiry goes to both channels, side by side; repossession is tagged PRIORITY.
+    // Normal enquiries stop emailing above NORMAL_EMAILS_PER_DAY unless Telegram fails.
     // Every channel failure leaves a failed_alerts row (the afv-ops daily check reports them).
     if (res.meta.changes) waitUntil((async () => {
       const tag = priority ? 'PRIORITY: ' : '';
       const text = `${tag}New AFV enquiry #${id}\nPage: ${page}\nCategory: ${category}\nName: ${name}\nEmail: ${emailAddr}${message ? `\nMessage: ${message.slice(0, 500)}` : ''}`;
-      const t = await telegram(env, text);
+      const mail = () => email(env, `${tag}AFV enquiry #${id}: ${name} (${category})`, text);
+      const capped = !priority && await normalEmailsUsedUp(env);
+      let [t, m] = await Promise.all([telegram(env, text), capped ? null : mail()]);
+      if (!m && !t.ok) m = await mail();
       await logEvent(env, t.ok ? 'alert:enquiry:telegram:ok' : 'alert:enquiry:telegram:fail', page);
       if (!t.ok) { console.error('enquiry telegram alert failed', t.error); await recordFailedAlert(env, id, 'enquiry', 'telegram', t.error); }
-      if (!t.ok || priority) {
-        const m = await email(env, `${tag}AFV enquiry #${id}: ${name} (${category})`, text);
-        await logEvent(env, m.ok ? 'alert:enquiry:email:ok' : 'alert:enquiry:email:fail', page);
-        if (!m.ok) { console.error('enquiry email alert failed', m.error); await recordFailedAlert(env, id, 'enquiry', 'email', m.error); }
-      }
+      await logEvent(env, !m ? 'alert:enquiry:email:capped' : m.ok ? 'alert:enquiry:email:ok' : 'alert:enquiry:email:fail', page);
+      if (m && !m.ok) { console.error('enquiry email alert failed', m.error); await recordFailedAlert(env, id, 'enquiry', 'email', m.error); }
     })());
     if (res.meta.changes) waitUntil(lazyRetention(env));
     return form ? stepTwoHtml(id, token) : json({ ok: true, id, token });

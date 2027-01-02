@@ -7,7 +7,7 @@
 //   C  --nosec  no TOKEN_SECRET / IP_SALT / TURNSTILE_SECRET and no AFV_DEV (production-like misconfiguration)
 // usage: node qa/fix_r1_api.mjs --base http://127.0.0.1:8791 --bad http://127.0.0.1:8789 --nosec http://127.0.0.1:8790 --mock http://127.0.0.1:8799 --state <persist dir> [--json out.json]
 import { spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > -1 ? process.argv[i + 1] : d; };
@@ -132,6 +132,8 @@ ok('callback changes=3, alert_emails=1 (email cap)', cbRow.changes === 3 && cbRo
 const ev = sql(`SELECT name, page FROM events WHERE page LIKE '/qa-${RUN}%'`) || [];
 const n = (name, page) => ev.filter((e) => e.name === name && (!page || e.page === page)).length;
 ok('callback alert emails logged once for enquiry 1', n('alert:callback:email:ok', `/qa-${RUN}-a`) === 1, `${n('alert:callback:email:ok', `/qa-${RUN}-a`)}`);
+// 3 new rows were saved on this page (s1, second message, new session) plus one duplicate post, which must not email again
+ok('every new normal enquiry emailed once, duplicate not emailed', n('alert:enquiry:email:ok', `/qa-${RUN}-a`) === 3, `${n('alert:enquiry:email:ok', `/qa-${RUN}-a`)}`);
 ok('repossession PRIORITY also emailed', n('alert:enquiry:email:ok', `/qa-${RUN}-repo`) === 1);
 ok('telegram failure -> email fallback sent', n('alert:enquiry:telegram:fail', `/qa-${RUN}-tgfail`) === 1 && n('alert:enquiry:email:ok', `/qa-${RUN}-tgfail`) === 1);
 const fa = sql(`SELECT kind, channel FROM failed_alerts WHERE enquiry_id = ${idF}`) || [];
@@ -139,6 +141,32 @@ ok('failed_alerts row written for the Telegram failure', fa.some((x) => x.kind =
 ok('form_complete logged with source column', n('form_complete') >= 5);
 const ec = sql(`SELECT name, source, n FROM event_counts WHERE page = '/qa-${RUN}'`) || [];
 ok('event_counts aggregated with source', ec.some((x) => x.name === 'page_view' && x.source === 'qa-src') && ec.some((x) => x.name === 'form_start'));
+
+// --- daily cap on normal enquiry emails: capped -> Telegram only; repossession and Telegram failure still email
+{ const { NORMAL_EMAILS_PER_DAY: CAP } = await import(resolve(SITE, 'lib', 'limits.js'));
+  const seed = `/qa-${RUN}-capseed`;
+  sql(`WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < ${CAP}) INSERT INTO events (name, page) SELECT 'alert:enquiry:email:ok', '${seed}' FROM c`);
+  const seeded = (sql(`SELECT COUNT(*) AS n FROM events WHERE page = '${seed}'`) || [])[0]?.n;
+  sql(`UPDATE enquiries SET ip_hash = NULL WHERE page LIKE '/qa-${RUN}%'`); // local test database only: earlier posts used up the per-connection limit
+  const c1 = await post(A, '/api/enquiry', enq({ page: `/qa-${RUN}-cap` }));
+  const c2 = await post(A, '/api/enquiry', enq({ category: 'repossession', page: `/qa-${RUN}-caprepo` }));
+  await sleep(1500);
+  await fetch(`${MOCK}/fail?on=1`);
+  const c3 = await post(A, '/api/enquiry', enq({ page: `/qa-${RUN}-capfail` }));
+  await sleep(1500);
+  await fetch(`${MOCK}/fail?on=0`);
+  const ce = sql(`SELECT name, page FROM events WHERE page LIKE '/qa-${RUN}-cap%' AND page != '${seed}'`) || [];
+  const has = (name, page) => ce.some((e) => e.name === name && e.page === `/qa-${RUN}-${page}`);
+  const detail = `seeded ${seeded}, ${[c1, c2, c3].map((x) => x.status).join('/')}`;
+  ok('email cap reached: normal enquiry saved, Telegram only', seeded === CAP && c1.status === 200 && has('alert:enquiry:telegram:ok', 'cap') && has('alert:enquiry:email:capped', 'cap') && !has('alert:enquiry:email:ok', 'cap'), detail);
+  ok('email cap reached: repossession still emailed', has('alert:enquiry:email:ok', 'caprepo'), detail);
+  ok('email cap reached: Telegram failure still emailed', has('alert:enquiry:telegram:fail', 'capfail') && has('alert:enquiry:email:ok', 'capfail'), detail);
+  sql(`DELETE FROM events WHERE page = '${seed}'`);
+}
+// --- mail subject is always one line (header injection)
+{ const src = readFileSync(resolve(SITE, 'lib', 'common.js'), 'utf8').match(/export const subjectLine = (.+);\n/);
+  const subjectLine = src && (0, eval)(src[1]);
+  ok('mail subject strips line breaks', !!subjectLine && subjectLine('AFV enquiry #1: Bob\r\nBcc: x@example.com') === 'AFV enquiry #1: Bob Bcc: x@example.com'); }
 
 console.log(`\n${results.length - fails}/${results.length} pass`);
 const out = arg('--json', null); if (out) writeFileSync(out, JSON.stringify({ run: RUN, at: new Date().toISOString(), pass: results.length - fails, total: results.length, results }, null, 1));

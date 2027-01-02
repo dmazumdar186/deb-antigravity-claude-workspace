@@ -8,3 +8,7 @@ export function rateMax(env) {
   if (raw === undefined || raw === null || raw === '' || !Number.isFinite(v)) return RATE_DEFAULT;
   return Math.min(RATE_MAX, Math.max(RATE_MIN, v));
 }
+
+// Normal enquiry alert emails per rolling 24 hours. Keeps a flood from using up the Gmail daily limit that repossession and
+// callback emails share. Above it a normal enquiry alerts on Telegram, and is emailed only if Telegram fails.
+export const NORMAL_EMAILS_PER_DAY = 100;
