@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { REPO, adminRequest, makeWorld, seedJob, validJobBody, workerModule } from './helpers.mjs';
+import { REPO, adminRequest, freezeDate, makeWorld, seedJob, validJobBody, workerModule } from './helpers.mjs';
 
 const SRC = resolve(REPO, 'deliverables/greenjobs_redesign_2026-09-22/src');
 const BRAND = JSON.parse(readFileSync(resolve(SRC, 'data/brand_live.json'), 'utf8'));
@@ -70,7 +70,8 @@ test('GAP 4: a job with a live logo renders the logo (never a monogram) on the l
   assert.match(list.slice(list.lastIndexOf('<article', at), at), /role__logo--t/);
 });
 
-test('GAP 5: every captured banner slot renders with its image, link and rel="sponsored noopener" on Worker pages', async () => {
+test('GAP 5: every captured banner slot renders with its image, link and rel="sponsored noopener" on Worker pages', async (t) => {
+  freezeDate(t);
   const w = await makeWorld();
   for (const site of ['ie', 'uk']) {
     const host = site === 'ie' ? 'greenjobs.ie' : 'greenjobs.co.uk';

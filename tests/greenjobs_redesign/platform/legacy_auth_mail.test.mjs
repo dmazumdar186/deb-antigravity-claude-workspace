@@ -25,14 +25,20 @@ const enc = new TextEncoder();
 const hex = (alg, s) => createHash(alg).update(s).digest('hex');
 const b64 = (alg, s) => createHash(alg).update(s).digest('base64');
 
+// The importer stamps its SQL with the real time, and an alert only lists jobs posted after its import: pin the stamp,
+// or the jobs these tests post in January 2027 fall before the import.
+const IMPORT_AT = '2026-11-20T00:00:00Z';
 let sqlCache = null;
 function importSql() {
   if (sqlCache) return sqlCache;
   const dir = mkdtempSync(join(tmpdir(), 'gj-0008-'));
   const run = (args, out) => {
-    const r = spawnSync('python3', [AI, '--site', 'ie', ...args, '--emit-sql', join(dir, out)], { encoding: 'utf-8' });
+    const r = spawnSync('python3', [AI, '--site', 'ie', '--as-of', IMPORT_AT.slice(0, 10), ...args, '--emit-sql', join(dir, out)], { encoding: 'utf-8' });
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    return readFileSync(join(dir, out), 'utf8');
+    const sql = readFileSync(join(dir, out), 'utf8');
+    const stamp = /generated=(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)/.exec(sql);
+    assert.ok(stamp, `${out}: the importer's time stamp`);
+    return sql.replaceAll(stamp[1], IMPORT_AT);
   };
   sqlCache = [
     run(['--suppression-csv', `${FX}/ie_suppression.csv`], 'sup.sql'), // the full export's lists arrive first
@@ -51,7 +57,7 @@ function legacyHashSql(file, scheme) {
   const q = (v) => (v == null || v === '' ? 'NULL' : `'${String(v).replace(/'/g, "''")}'`);
   const [head, ...rows] = readFileSync(file, 'utf8').trim().split(/\r?\n/).map((l) => l.split(','));
   const col = (r, n) => r[head.indexOf(n)] || '';
-  const now = '2026-11-20T00:00:00Z';
+  const now = IMPORT_AT;
   const out = [];
   for (const r of rows) {
     const [kind, sid] = col(r, 'CandidatePK') ? ['candidate', col(r, 'CandidatePK')] : ['employer', col(r, 'ClientPK')];

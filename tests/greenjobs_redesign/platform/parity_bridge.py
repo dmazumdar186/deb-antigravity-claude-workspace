@@ -127,6 +127,8 @@ def main() -> int:
         j.update(APPLY.get(str(j["id"]), {"apply_mode": "email"}))  # no legacy Strategies link: every job is email or link
     raw_by_id = {str(j["id"]): j for j in raw["jobs"]}
     today = date.fromisoformat(raw["fetched"][:10])
+    # Adverts end on a date read from the wall clock: render them at the instant parity.test.mjs freezes.
+    b.utc_now_iso = lambda: f"{today.isoformat()}T12:00:00Z"
     tpl = b.load_templates(SRC)
     brief = b.read_brief(SRC)
     logos = SRC / "assets" / "logos"

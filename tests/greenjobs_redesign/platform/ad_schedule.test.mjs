@@ -3,9 +3,9 @@
 // a paid banner shows up to 2027-12-31 23:59:59 Dublin (= UTC in winter) and is gone from 2028-01-01 00:00.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { workerModule } from './helpers.mjs';
+import { freezeDate, workerModule } from './helpers.mjs';
 
-test('E23/E24: a paid slot shows before its end date and hides after; house ads stay', async () => {
+test('E23/E24: a paid slot shows before its end date and hides after; house ads stay', async (t) => {
   const { bannerSlots } = await workerModule('render/brand.js');
   const before = bannerSlots('ie', [], Date.parse('2027-12-31T23:59:59Z'));
   const after = bannerSlots('ie', [], Date.parse('2028-01-01T00:00:00Z'));
@@ -20,5 +20,6 @@ test('E23/E24: a paid slot shows before its end date and hides after; house ads 
   for (const f of ['BANNER_ban_22676.gif', 'BANNER_ban_8601.png', 'BANNER_ban_6934.gif', 'BANNER_fea_14354.gif']) {
     assert.ok(!(uk.banner_top + uk.banner_fea).includes(f), f);
   }
+  freezeDate(t); // the default `now` is the process clock
   assert.ok(bannerSlots('uk', []).banner_fea.includes('BANNER_fea_14354.gif'), 'today: UK tiles show');
 });
