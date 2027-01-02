@@ -1,0 +1,124 @@
+{
+  "_note": "About page. Wording approved by AFV in AFVPS-SPEC-WEB-002-R01 (copied to research/spec/). Edit text, photos, audiences and markets here; no code change needed. img = a name in assets/img/gen. A link shows only while its page is live.",
+  "title": "About us | AFV Property Services",
+  "description": "An early-stage UK property investment and solutions company built on over a decade of civil engineering and construction experience.",
+  "hero": {
+    "label": "About AFV Property Services",
+    "heading": "Better homes. Better value. Simpler property solutions.",
+    "img": "about-hero",
+    "text": [
+      "AFV Property Services Ltd is an early-stage UK property investment and solutions company founded with a clear purpose: to help people find practical property solutions while contributing to the improvement of housing and local communities.",
+      "Built on over a decade of civil engineering and construction experience, we bring technical knowledge, a fresh perspective and a genuine commitment to understanding people’s needs.",
+      "As we grow, our ambition is to create lasting value for homeowners, buyers and business partners through carefully considered property investments, professional collaboration and relationships built on trust."
+    ]
+  },
+  "story": {
+    "label": "Our story",
+    "heading": "Rooted in engineering. Driven by purpose.",
+    "img": "investing",
+    "text": [
+      "AFV Property Services Ltd was founded by Axel Vilocy, a civil engineer with over a decade of professional experience, with the ambition of bringing his engineering and construction expertise into residential property investment.",
+      "Our journey began with a simple belief: every property has potential, and every person has a unique set of circumstances. By combining technical knowledge with a genuine understanding of people’s needs, we believe property investment can create value beyond the property itself.",
+      "As we build our business, we are investing in our knowledge, developing relationships with industry professionals and laying the foundations for a trusted, sustainable property company built on honesty, integrity and mutual respect."
+    ]
+  },
+  "mission": {
+    "label": "Our mission",
+    "heading": "Creating better places to live.",
+    "img": "rentals",
+    "text": [
+      "Our mission is to provide practical property solutions that respond to people’s individual needs and circumstances, while making property transactions simpler and more transparent.",
+      "Through carefully considered property investments and well-planned refurbishments, we aim to improve the quality of existing homes and help make better housing more affordable.",
+      "As our business grows, our long-term ambition is to build a portfolio of quality, well-maintained rental homes, creating lasting value for individuals, business partners and local communities."
+    ]
+  },
+  "audiences": {
+    "label": "Who we help and work with",
+    "heading": "Different needs. Shared opportunities.",
+    "intro": "Whether you are looking to sell or buy a property, or explore a professional partnership, we welcome the opportunity to understand your needs and explore how we can work together.",
+    "items": [
+      { "title": "Homeowners & Sellers", "text": "Looking to sell your property? We explore practical selling options suited to your circumstances, including properties that may require repairs or refurbishment.", "link": "Explore selling options", "href": "/sell-your-home", "img": "sell-home" },
+      { "title": "Homebuyers", "text": "Whether you are buying your first home or looking for somewhere better suited to your needs, our ambition is to bring quality, affordable homes to the market.", "link": "Explore buying opportunities", "href": "/buy-a-home", "img": "buy" },
+      { "title": "Homeowners Facing Difficulties", "text": "If you are experiencing mortgage difficulties, facing repossession or dealing with a change in personal circumstances, we welcome a confidential, no-obligation conversation about potential property selling options.", "link": "Explore your options", "href": "/facing-repossession", "img": "repossession-kitchen" },
+      { "title": "Private Lenders & Investors", "text": "We are looking to develop long-term relationships with private lenders and property investors who value transparency, thorough preparation and a disciplined approach to property investment.", "link": "Partnership enquiries", "href": "/contact?category=investing", "img": "hero-poster" },
+      { "title": "Estate Agents", "text": "We seek to build lasting relationships with estate agents to identify suitable property opportunities, understand local markets and explore practical solutions for sellers.", "link": "Work with us", "href": "/contact?category=estate-agent", "img": "london-west" },
+      { "title": "Contractors & Tradespeople", "text": "We welcome skilled and reliable contractors who take pride in their workmanship and are interested in developing lasting working relationships across future refurbishment projects.", "link": "Become a contractor partner", "href": "/contact?category=contractor", "img": "contractor" },
+      { "title": "Professional Partners", "text": "We recognise the importance of professional collaboration and welcome relationships with solicitors, conveyancers, surveyors, brokers, planning advisers, accountants and other industry specialists.", "link": "Explore professional partnerships", "href": "/contact?category=professional", "img": "about" }
+    ]
+  },
+  "approach": {
+    "label": "Our business approach",
+    "heading": "Creating value through considered decisions.",
+    "intro": "Our approach combines technical expertise, local market research, careful financial assessment and professional collaboration. We assess each property individually to determine the most suitable way forward before committing to a purchase.",
+    "stages": [
+      { "title": "Identifying Opportunities", "text": "We seek to acquire residential properties below their assessed market value, considering their condition, local demand, potential and overall investment viability.", "img": "west-midlands" },
+      { "title": "Choosing the Right Approach", "text": "Where refurbishment can improve the quality and value of a property while remaining commercially viable, we aim to undertake carefully planned improvements. Alternatively, we may consider reselling the property in its existing condition where the investment figures support that approach.", "img": "wholesaling" },
+      { "title": "Creating Value and Building Capital", "text": "Through carefully selected acquisitions and property resales, we aim to generate capital to reinvest in future opportunities and support the sustainable growth of our business.", "img": "first-time-buyers" },
+      { "title": "Building for the Long Term", "text": "As our capital base grows, our ambition is to develop a portfolio of quality rental homes, providing comfortable living spaces that are responsibly managed and well maintained over the long term.", "img": "cumbria" }
+    ],
+    "closing_heading": "Good property decisions begin with thorough preparation.",
+    "closing_text": "We believe in understanding the risks, establishing realistic budgets and identifying a clear exit strategy before committing to any investment opportunity."
+  },
+  "values": {
+    "label": "Our values",
+    "heading": "The principles behind everything we do.",
+    "intro": "We believe that a successful business is built not only on the opportunities it pursues, but also on how it conducts itself, treats people and honours its commitments.",
+    "items": [
+      { "title": "Integrity", "text": "We believe in doing what is right, conducting our business ethically and honouring the commitments we make." },
+      { "title": "Transparency", "text": "We are committed to open communication, clear expectations and honest discussions about opportunities, limitations and risks." },
+      { "title": "Mutual Respect", "text": "We recognise that everyone has different needs, responsibilities and circumstances. We are committed to treating people fairly, with consideration and respect." },
+      { "title": "Accountability", "text": "We take responsibility for our decisions and actions, recognise our limitations and seek appropriate professional expertise when needed." },
+      { "title": "Continuous Improvement", "text": "We believe there is always room to learn, grow and improve. We are committed to developing our knowledge, strengthening our professional capabilities and raising our professional standards." },
+      { "title": "Collaboration", "text": "We value the knowledge, experience and contribution of others. Our ambition is to build lasting relationships that encourage shared success and mutual growth." }
+    ]
+  },
+  "founder": {
+    "label": "Company leadership",
+    "heading": "Meet our founder.",
+    "name": "Axel Vilocy",
+    "role": "Founder",
+    "photo": "",
+    "photo_alt": "",
+    "text": [
+      "With over a decade of professional experience in civil engineering and construction, Axel brings a technical, analytical and methodical approach to the development of AFV Property Services Ltd.",
+      "He leads the company’s development, oversees property assessments and evaluates the condition, potential and commercial viability of prospective acquisitions.",
+      "Recognising that successful property investments require a wide range of expertise, Axel is committed to building relationships with experienced professionals whose knowledge complements his own.",
+      "His approach to leadership is guided by accountability, sound judgement, continuous learning and a genuine commitment to building a business that people can trust."
+    ]
+  },
+  "testimonials": {
+    "label": "Testimonials",
+    "heading": "Trust begins with relationships.",
+    "intro": "As we build AFV Property Services Ltd, we recognise that trust begins with the people behind the business. Here, individuals who have known our founder personally or professionally share their experiences and perspectives in their own words."
+  },
+  "markets": {
+    "label": "Where we work",
+    "heading": "Local understanding. A growing regional focus.",
+    "text": [
+      "Our initial focus is on selected residential property markets across England, where we are developing our understanding of local housing markets, identifying investment opportunities and building relationships with industry professionals.",
+      "We welcome enquiries from homeowners, buyers and business partners across our target areas."
+    ],
+    "list_heading": "Our Target Markets",
+    "_items_note": "county = any English county name in content/england_counties.json (all are there). href is optional: add it when that market has a live page.",
+    "items": [
+      { "county": "Buckinghamshire" },
+      { "county": "Cumbria", "href": "/areas#west-cumbria" },
+      { "county": "Greater London", "href": "/areas#west-london" },
+      { "county": "Somerset" },
+      { "county": "Suffolk", "href": "/areas#east-suffolk" },
+      { "county": "West Midlands", "href": "/areas#west-midlands" }
+    ],
+    "closing": "As our business develops, we aim to expand our geographical reach in line with our investment capacity, market knowledge and professional network."
+  },
+  "contact": {
+    "label": "Get in touch",
+    "heading": "Every opportunity begins with a conversation.",
+    "text": [
+      "Whether you are exploring your property options, looking for your next home or interested in building a professional relationship with us, we would welcome the opportunity to hear from you.",
+      "Great relationships begin with understanding, open communication and a willingness to work together."
+    ],
+    "button": "Get in touch",
+    "href": "/contact",
+    "note": "No pressure. No obligation. Simply a conversation."
+  }
+}

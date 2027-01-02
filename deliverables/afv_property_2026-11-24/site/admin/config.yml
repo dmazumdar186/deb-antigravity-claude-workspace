@@ -7,7 +7,7 @@ backend:
   base_url: "[oauth-proxy-url]"
 media_folder: "site/assets/img/uploads"
 public_folder: "/assets/img/uploads"
-site_url: https://afv-property-services.pages.dev
+site_url: https://afvpropertyservices.pages.dev
 locale: en
 collections:
   - name: blog
@@ -40,9 +40,26 @@ collections:
           - { name: tagline, label: Tagline 1, widget: string }
           - { name: tagline2, label: Tagline 2, widget: string }
           - { name: description, label: Search description, widget: text }
-          - { name: legal_line, label: "Registered company name, number and office", widget: string }
+          - { name: legal_name, label: "Registered company name, exactly as at Companies House (launch is blocked until set)", widget: string, required: false }
           - { name: contact_email, label: Contact email, widget: string }
           - { name: social, label: Social links, widget: object, fields: [ { name: facebook, label: Facebook URL, widget: string, required: false }, { name: instagram, label: Instagram URL, widget: string, required: false } ] }
+      - name: about
+        label: About us page
+        file: site/content/about.json
+        fields:
+          - { name: _note, label: Note, widget: hidden }
+          - { name: title, label: Browser title (60 characters at most), widget: string }
+          - { name: description, label: Search description (155 characters at most), widget: text }
+          - { name: hero, label: 1 About, widget: object, collapsed: true, fields: [ { name: label, label: Section label, widget: string }, { name: heading, label: Heading, widget: string }, { name: img, label: "Image name (from assets/img/gen)", widget: string }, { name: text, label: Paragraphs, widget: list, field: { name: p, label: Paragraph, widget: text } } ] }
+          - { name: story, label: 2 Our story, widget: object, collapsed: true, fields: [ { name: label, label: Section label, widget: string }, { name: heading, label: Heading, widget: string }, { name: img, label: "Image name (from assets/img/gen)", widget: string }, { name: text, label: Paragraphs, widget: list, field: { name: p, label: Paragraph, widget: text } } ] }
+          - { name: mission, label: 3 Our mission, widget: object, collapsed: true, fields: [ { name: label, label: Section label, widget: string }, { name: heading, label: Heading, widget: string }, { name: img, label: "Image name (from assets/img/gen)", widget: string }, { name: text, label: Paragraphs, widget: list, field: { name: p, label: Paragraph, widget: text } } ] }
+          - { name: audiences, label: 4 Who we help, widget: object, collapsed: true, fields: [ { name: label, label: Section label, widget: string }, { name: heading, label: Heading, widget: string }, { name: intro, label: Introduction, widget: text }, { name: items, label: Cards, widget: list, fields: [ { name: title, label: Title, widget: string }, { name: text, label: Text, widget: text }, { name: link, label: Link wording, widget: string }, { name: href, label: "Page link (leave empty until the page is ready)", widget: string, required: false }, { name: img, label: "Image name (from assets/img/gen)", widget: string } ] } ] }
+          - { name: approach, label: 5 Business approach, widget: object, collapsed: true, fields: [ { name: label, label: Section label, widget: string }, { name: heading, label: Heading, widget: string }, { name: intro, label: Introduction, widget: text }, { name: stages, label: Stages, widget: list, fields: [ { name: title, label: Title, widget: string }, { name: text, label: Text, widget: text }, { name: img, label: "Image name (from assets/img/gen)", widget: string } ] }, { name: closing_heading, label: Closing heading, widget: string }, { name: closing_text, label: Closing text, widget: text } ] }
+          - { name: values, label: 6 Values, widget: object, collapsed: true, fields: [ { name: label, label: Section label, widget: string }, { name: heading, label: Heading, widget: string }, { name: intro, label: Introduction, widget: text }, { name: items, label: Values, widget: list, fields: [ { name: title, label: Title, widget: string }, { name: text, label: Text, widget: text } ] } ] }
+          - { name: founder, label: 7 Leadership, widget: object, collapsed: true, fields: [ { name: label, label: Section label, widget: string }, { name: heading, label: Heading, widget: string }, { name: name, label: Name, widget: string }, { name: role, label: Role, widget: string }, { name: photo, label: Portrait file under assets/img, widget: string, required: false }, { name: photo_alt, label: Portrait description, widget: string, required: false }, { name: text, label: Paragraphs, widget: list, field: { name: p, label: Paragraph, widget: text } } ] }
+          - { name: testimonials, label: 8 Testimonials heading, widget: object, collapsed: true, fields: [ { name: label, label: Section label, widget: string }, { name: heading, label: Heading, widget: string }, { name: intro, label: Introduction, widget: text } ] }
+          - { name: markets, label: 9 Where we work, widget: object, collapsed: true, fields: [ { name: label, label: Section label, widget: string }, { name: heading, label: Heading, widget: string }, { name: text, label: Paragraphs, widget: list, field: { name: p, label: Paragraph, widget: text } }, { name: list_heading, label: List heading, widget: string }, { name: _items_note, label: Note, widget: hidden }, { name: items, label: Target markets, widget: list, fields: [ { name: county, label: English county name, widget: string }, { name: href, label: "Page link (leave empty until the page is ready)", widget: string, required: false } ] }, { name: closing, label: Closing text, widget: text } ] }
+          - { name: contact, label: 10 Get in touch, widget: object, collapsed: true, fields: [ { name: label, label: Section label, widget: string }, { name: heading, label: Heading, widget: string }, { name: text, label: Paragraphs, widget: list, field: { name: p, label: Paragraph, widget: text } }, { name: button, label: Button wording, widget: string }, { name: href, label: Button link, widget: string }, { name: note, label: Note under the button, widget: string } ] }
       - name: testimonials
         label: Testimonials (real and consented only)
         file: site/content/testimonials.json
@@ -53,6 +70,10 @@ collections:
             fields:
               - { name: quote, label: Quote, widget: text }
               - { name: name, label: Name as approved, widget: string }
+              - { name: relationship, label: "Relationship to AFV (e.g. former colleague)", widget: string }
+              - { name: type, label: Kind, widget: select, options: [ { label: Personal or professional recommendation, value: personal }, { label: Customer (completed transaction), value: customer }, { label: Business partner, value: partner } ] }
+              - { name: photo, label: "Photo file under assets/img (only with permission)", widget: string, required: false }
+              - { name: photo_alt, label: Photo description, widget: string, required: false }
               - { name: area, label: Area, widget: string, required: false }
               - { name: consent_date, label: Consent date, widget: datetime }
               - { name: source, label: "Source record (where the review came from)", widget: string }

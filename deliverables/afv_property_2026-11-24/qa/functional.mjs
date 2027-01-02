@@ -7,9 +7,17 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > -1 ? process.argv[i + 1] : d; };
 const BASE = arg('--base', 'http://127.0.0.1:8788').replace(/\/$/, '');
 const FORMS = process.argv.includes('--forms');
+// --part desktop|iphone13|pixel7|reduced|columns runs one slice, so local_all.mjs can run them side by side; default = everything
+const PART = arg('--part', 'all'), part = (n) => PART === 'all' || PART === n;
 const SHOTS = arg('--screens', null); if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const results = []; let fails = 0;
 const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail }); if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ' :: ' + detail : ''}`); };
+// Cloudflare's edge refuses its own Turnstile frame now and then (403, 2 of 120 loads measured from CI on 2026-12-29). That error is excused only
+// when a 403 from challenges.cloudflare.com was seen on that page, and each one is printed. Everything else still fails.
+const watch403 = (p) => { const w = { n: 0 }; p.on('response', (r) => { if (r.status() === 403 && new URL(r.url()).host === 'challenges.cloudflare.com') w.n++; }); return w; };
+const excuse403 = (errs, w, where) => { // one refusal logs two lines (the status, then the browser refusing to show the error page): each kind is excused at most once per 403
+  const kinds = [/status of 403 \(\) chrome-error:\/\/chromewebdata\/$/, /^Refused to display 'https:\/\/challenges\.cloudflare\.com\/' in a frame because it set 'X-Frame-Options'/].map((re) => ({ re, left: w.n }));
+  return errs.filter((e) => { const k = kinds.find((x) => x.left > 0 && x.re.test(e)); if (k) { k.left--; console.log(`   note ${where}: Cloudflare refused its own Turnstile frame (403)`); } return !k; }); };
 const IGNORE = /ERR_CERT|net::ERR_CONNECTION|cloudflareinsights|favicon/;
 const DUMMY = 'XXXX.DUMMY.TOKEN.XXXX'; // Turnstile test token, accepted by the always-pass test secret
 
@@ -34,7 +42,7 @@ check('pre-launch X-Robots-Tag noindex, nofollow', /noindex, nofollow/.test(hh.h
 check('CSP has no Google Fonts origins', !/fonts\.g/.test(csp));
 { const w = await fetch(`${BASE}/assets/guides/property-wholesaling-guide.pdf`, { redirect: 'manual' }); check('withdrawn wholesaling guide PDF 301 -> /property-wholesaling', w.status === 301 && /\/property-wholesaling$/.test(w.headers.get('location') || ''), `${w.status} ${w.headers.get('location')}`); }
 { const linked = []; for (const p of [...PATHS, '/rentals', '/property-wholesaling']) { const h = await (await fetch(BASE + p)).text(); if (/<a\b[^>]*\bhref="(?:https?:\/\/[^"/]+)?\/(?:rentals|property-wholesaling|wholesaling)(?:[?#][^"]*)?"/.test(h)) linked.push(p); } check('no page links to the held regulated pages', !linked.length, linked.join(' ')); }
-{ const h = await (await fetch(`${BASE}/contact`)).text(); check('contact form still offers all 7 enquiry categories', ['buying', 'selling', 'rentals', 'wholesaling', 'investing', 'repossession', 'contractor'].every((v) => h.includes(`<option value="${v}">`))); }
+{ const h = await (await fetch(`${BASE}/contact`)).text(); check('contact form offers all 9 enquiry categories', ['buying', 'selling', 'rentals', 'wholesaling', 'investing', 'repossession', 'contractor', 'estate-agent', 'professional'].every((v) => h.includes(`<option value="${v}">`))); }
 { const r = await (await fetch(`${BASE}/facing-repossession`)).text(), s2 = await (await fetch(`${BASE}/sell-a-home`)).text(); check('repossession page has no marketing opt-in (sell-a-home keeps it)', !/followup_consent/.test(r) && /followup_consent/.test(s2)); }
 for (const g of ['first-time-buyer-checklist', 'selling-your-home-guide', 'repossession-free-help-guide']) {
   const r = await fetch(`${BASE}/assets/guides/${g}.pdf`); const buf = Buffer.from(await r.arrayBuffer());
@@ -71,7 +79,7 @@ const hp = await api('/api/enquiry', { name: 'Bot', email: 'bot@example.com', ca
 check('honeypot answers ok without saving', hp.s === 200 && hp.j.id === 0);
 check('callback rejects bad token (403)', (await api('/api/callback', { id: 1, token: 'x', phone: '07700900000' })).s === 403);
 check('event endpoint allow-list (page_view, form_start)', [200, 202].includes((await api('/api/event', { name: 'page_view', page: '/qa' })).s) && [200, 202].includes((await api('/api/event', { name: 'form_start', page: '/qa' })).s) && (await api('/api/event', { name: 'hack', page: '/qa' })).s === 422);
-if (FORMS) {
+if (FORMS && part('desktop')) {
   const body = { name: 'TEST — ProdCraft QA', email: `qa+${Date.now()}@prodcraft.fyi`, category: 'selling', page: '/qa-idem', message: 'Automated QA', session_key: `fn-${Date.now()}`, turnstile: DUMMY };
   const a = await api('/api/enquiry', body), b = await api('/api/enquiry', body);
   check('duplicate submit (same session_key) returns same id', a.j.ok && b.j.ok && a.j.id === b.j.id && b.j.duplicate === true, `${a.j.id} / ${b.j.id}`);
@@ -91,16 +99,15 @@ const CTX = [
   { name: 'reduced', opts: { ...devices['Pixel 7'], deviceScaleFactor: 1, reducedMotion: 'reduce' } }
 ];
 const KEY = ['/', '/sell-a-home', '/facing-repossession', '/contact', '/homes-for-sale', '/areas/leiston', '/blog/first-time-buyer-checklist', '/about'];
-for (const c of CTX) {
+for (const c of CTX.filter((x) => part(x.name))) {
   const ctx = await browser.newContext({ ...c.opts, bypassCSP: false, ignoreHTTPSErrors: true });
   let thirdFont = 0; ctx.on('request', (rq) => { if (/fonts\.(googleapis|gstatic)\.com/.test(rq.url())) thirdFont++; });
   const pages = c.name === 'desktop' ? PATHS : KEY;
   let consoleBad = 0, overflowBad = [], tapBad = [], inputBad = [], cspBad = 0;
   for (const path of pages) {
-    const p = await ctx.newPage(); const errs = [];
+    const p = await ctx.newPage(); let errs = []; const w403 = watch403(p);
     p.on('pageerror', (e) => errs.push(e.message));
-    const failed = []; p.on('requestfailed', (r) => failed.push(r.url()));
-    p.on('console', (m) => { const t = m.text(); if (/Content Security Policy/i.test(t)) cspBad++; if (m.type() !== 'error' || IGNORE.test(t)) return; if (/^Failed to load resource: net::ERR_FAILED/.test(t) && failed.length && failed.every((u) => /cloudflareinsights\.com/.test(u))) return; errs.push(t); });
+    p.on('console', (m) => { const t = m.text(); if (/Content Security Policy/i.test(t)) cspBad++; if (m.type() !== 'error' || IGNORE.test(t)) return; const src = m.location().url || ''; /* the message names its resource; requestfailed can arrive later */ if (/^Failed to load resource: net::ERR_FAILED/.test(t) && /^https:\/\/([a-z]+\.)?cloudflareinsights\.com\//.test(src)) return; errs.push(`${t} ${src}`); });
     const r = await p.goto(BASE + path + (path.includes('?') ? '&' : '?') + 'track=0', { waitUntil: 'load' });
     const vis = await p.evaluate(() => { const t = document.body.innerText; const m = /\[[A-Z][^\]\n]{3,}\]|to be confirmed/i.exec(t); const metaR = document.querySelector('meta[name=robots]'); return { ph: m && m[0], robots: metaR && metaR.content, complaints: !!document.querySelector('footer a[href="/complaints"]') }; });
     if (vis.ph) check(`${c.name} ${path} no visible placeholder`, false, vis.ph);
@@ -124,7 +131,8 @@ for (const c of CTX) {
     if (m.overflow > 0) overflowBad.push(`${path} ${m.overflow}px`);
     if (m.taps.length) tapBad.push(`${path}: ${m.taps.slice(0, 3).join(', ')}`);
     if (m.inputs.length) inputBad.push(`${path}: ${m.inputs.join(',')}`);
-    if (errs.length) { consoleBad++; console.log(`   console ${c.name} ${path}: ${errs[0].slice(0, 160)}`); }
+    errs = excuse403(errs, w403, `${c.name} ${path}`);
+    if (errs.length) { consoleBad++; console.log(`   console ${c.name} ${path}: ${errs[0].slice(0, 260)}`); }
     // axe (desktop + iphone, key pages)
     if (AXE && KEY.includes(path) && (c.name === 'desktop' || c.name === 'iphone13')) {
       const ax = await browser.newContext({ ...c.opts, bypassCSP: true }); const ap = await ax.newPage();
@@ -196,9 +204,10 @@ for (const c of CTX) {
 
   // forms in the browser (two-step) on a lead page
   if (FORMS && c.name !== 'reduced') {
-    const f = await ctx.newPage(); const fe = [];
-    f.on('pageerror', (e) => fe.push(e.message)); const ff = []; f.on('requestfailed', (r) => ff.push(r.url())); f.on('console', (m) => { const t = m.text(); if (m.type() !== 'error' || IGNORE.test(t)) return; if (/^Failed to load resource: net::ERR_FAILED/.test(t) && ff.length && ff.every((u) => /cloudflareinsights\.com/.test(u))) return; fe.push(t); });
+    const f = await ctx.newPage(); let fe = []; const f403 = watch403(f);
+    f.on('pageerror', (e) => fe.push(e.message)); f.on('console', (m) => { const t = m.text(); if (m.type() !== 'error' || IGNORE.test(t)) return; const src = m.location().url || ''; /* the message names its resource; requestfailed can arrive later */ if (/^Failed to load resource: net::ERR_FAILED/.test(t) && /^https:\/\/([a-z]+\.)?cloudflareinsights\.com\//.test(src)) return; fe.push(`${t} ${src}`); });
     await f.goto(BASE + '/first-time-buyers?utm_source=qa&utm_medium=test&utm_campaign=functional', { waitUntil: 'load' });
+    for (let i = 0, seen = 0; i < 2; i++) { await f.waitForTimeout(1500); if (f403.n === seen) break; seen = f403.n; await f.reload({ waitUntil: 'load' }); } // refused frame: load again, the form checks below stay strict
     await f.fill('#enquire-name', 'TEST — ProdCraft QA'); await f.fill('#enquire-email', `qa+${c.name}${Date.now()}@prodcraft.fyi`); await f.fill('#enquire-msg', 'Automated QA run');
     check(`${c.name}: follow-up consent box present and unticked`, (await f.$eval('#enquire-fu', (x) => x.type === 'checkbox' && !x.checked).catch(() => false)));
     await f.check('#enquire-fu');
@@ -220,6 +229,7 @@ for (const c of CTX) {
     const fm = await f.$$eval('form[data-step]', (fs) => fs.every((x) => x.method === 'post' && /\/api\//.test(x.action)));
     check(`${c.name}: forms post to the API (no GET leak without JS)`, fm);
     if (SHOTS) await f.screenshot({ path: `${SHOTS}/${c.name}_form-done.png` });
+    fe = excuse403(fe, f403, `${c.name} form page`);
     check(`${c.name}: form page no errors`, !fe.length, fe[0] || '');
     await f.close();
   }
@@ -280,7 +290,7 @@ for (const c of CTX) {
   if (c.name === 'desktop') {
     const f = await ctx.newPage(); await f.goto(BASE + '/contact?category=investing', { waitUntil: 'load' });
     const vals = await f.$$eval('#enquire-cat option', (o) => o.map((x) => x.value).filter(Boolean));
-    check('contact category selector has exactly the 7 values', vals.join() === 'buying,selling,rentals,wholesaling,investing,repossession,contractor', vals.join());
+    check('contact category selector has exactly the 9 values', vals.join() === 'buying,selling,rentals,wholesaling,investing,repossession,contractor,estate-agent,professional', vals.join());
     check('contact ?category= preselects', (await f.$eval('#enquire-cat', (s) => s.value)) === 'investing');
     await f.click('form[data-step="1"] button[type=submit]');
     check('empty submit shows validation, no request', await f.$eval('#enquire-name', (s) => s.getAttribute('aria-invalid')) === 'true');
@@ -331,7 +341,7 @@ for (const c of CTX) {
   await ctx.close();
 }
 // ---- desktop column alignment (Jeevana lesson 2026-11-14): shared top and bottom edges, tolerance 12 px
-for (const vp of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { width: 1024, height: 768 }]) {
+for (const vp of part('columns') ? [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { width: 1024, height: 768 }] : []) {
   const ctx = await browser.newContext({ viewport: vp }); const p = await ctx.newPage(); const tag = `${vp.width}px`;
   const settle = async (path) => { await p.goto(BASE + path, { waitUntil: 'load' }); await p.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 500) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 25)); } window.scrollTo(0, 0); }); await p.waitForTimeout(600); };
   // EDG: a column's content edges = first visible child's top, last visible child's bottom (margins excluded)

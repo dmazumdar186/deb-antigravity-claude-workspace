@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Live read-only check after the fix-round-1 deploy: console errors per device, Turnstile widget, screenshots to qa/screens_r2/.
-// usage: node qa/live_r2.mjs [--base https://afv-property-services.pages.dev]
+// usage: node qa/live_r2.mjs [--base https://afvpropertyservices.pages.dev]
 import { chromium, devices, GL_ARGS, LAUNCH_OPTS } from './pw.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > -1 ? process.argv[i + 1] : d; };
-const BASE = arg('--base', 'https://afv-property-services.pages.dev');
+const BASE = arg('--base', 'https://afvpropertyservices.pages.dev');
 const NOSHOTS = process.argv.includes('--noshots');
 const OUT = new URL('./screens_r2/', import.meta.url).pathname; mkdirSync(OUT, { recursive: true });
 const sm = await (await fetch(`${BASE}/sitemap.xml`)).text();

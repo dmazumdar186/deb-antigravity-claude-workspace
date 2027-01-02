@@ -1,8 +1,8 @@
 // One live end-to-end enquiry + callback through the real form, then evidence from D1 (run once per deploy).
-// usage: node qa/e2e_live.mjs https://afv-property-services.pages.dev   -> marks the row status='test'
+// usage: node qa/e2e_live.mjs https://afvpropertyservices.pages.dev   -> marks the row status='test'
 import { chromium } from './pw.mjs';
 import { execFileSync } from 'node:child_process';
-const BASE = process.argv[2] || 'https://afv-property-services.pages.dev';
+const BASE = process.argv[2] || 'https://afvpropertyservices.pages.dev';
 const W = process.env.WRANGLER || 'wrangler';
 const d1 = (sql) => JSON.parse(execFileSync(W, ['d1', 'execute', 'afv-enquiries', '--remote', '--json', '--command', sql], { cwd: new URL('../site/', import.meta.url).pathname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }))[0].results;
 const email = `qa+live${Date.now()}@prodcraft.fyi`;

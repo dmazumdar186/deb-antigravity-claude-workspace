@@ -4,7 +4,7 @@
 import { WorkerMailer } from 'worker-mailer';
 
 export const ALERT_TO = 'debanjan@prodcraft.fyi';
-export const CATEGORIES = ['buying', 'selling', 'rentals', 'wholesaling', 'investing', 'repossession', 'contractor'];
+export const CATEGORIES = ['buying', 'selling', 'rentals', 'wholesaling', 'investing', 'repossession', 'contractor', 'estate-agent', 'professional'];
 export const FOLLOWUP_CONSENT_VERSION = '2026-11-24'; // must equal content/site.json followup_consent_version (build asserts)
 const enc = new TextEncoder();
 

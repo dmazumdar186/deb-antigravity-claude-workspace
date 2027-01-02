@@ -3,7 +3,7 @@ id: 2026-11-13-copy-patch-re-read-full-live-body
 triggers: instantly, patch, campaign copy, sequence edit, placeholder, append, ps
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-13
 confirmed: 2026-11-13
 source: 4d300fb5131db6906c6bc82aa6625fc73222cfaa instantly P.S. fix: wrap bare-text bodies so PATCH keeps them
