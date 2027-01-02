@@ -121,7 +121,7 @@ Local only (no commit, deploy or remote write). Backlog: `qa/eye_final/REVIEW_la
 | --- | --- | --- |
 | Pages production secret | `TOKEN_SECRET` | random; HMAC for the step-2 token. Missing → 503. |
 | Pages production secret | `IP_SALT` | random; daily-rotating ip_hash. Missing → 503. |
-| Pages production secret | `TURNSTILE_SECRET` | from the Turnstile widget `afv-property-services` (set 2026-11-24). Missing → 503. |
+| Pages production secret | `TURNSTILE_SECRET` | from the Turnstile widget `afvpropertyservices` (not created yet, 2027-01-02). Missing → 503. |
 | Pages production secret | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | alert channel |
 | Pages production secret | `GMAIL_SMTP_USER`, `GMAIL_SMTP_APP_PASSWORD` | alert email to `debanjan@prodcraft.fyi` only |
 | Pages optional var | `ENQUIRY_RATE_MAX` (default 6 / 10 min / ip_hash, clamped 1..20), `EVENT_WRITES_PER_MIN` (default 20), `RETENTION_DAYS` (lazy retention, default 365, floor 30) | |
@@ -158,6 +158,9 @@ After deploy: confirm the live HTML has `data-sitekey`, `/api/health` returns `{
 3. **Eye review on the preview URL** (`/human-eye-test`: Pixel 7, iPhone 13, 1440 laptop, full scroll, fresh context, hero at its scroll stops). Optional form E2E: `BASE_URL=https://preview.afvpropertyservices.pages.dev node qa/e2e_live_r2.mjs` (writes one row: mark it test). Ship only on PASS. Never send a preview link to the client before that.
 4. **Production, only after the eye review passes:** `npm run deploy` (`--branch main`). Record `Rollback target: <previous deployment id> @ <commit>` here at each production deploy (list: Cloudflare dashboard → Pages → afvpropertyservices → Deployments, or `npx wrangler pages deployment list --project-name afvpropertyservices`).
 5. **Rollback:** Pages → afvpropertyservices → Deployments → pick the last good production deployment → "Rollback to this deployment" (instant, no rebuild). Pages Functions and `_headers` roll back with it. D1 does not: if a migration ran, restore D1 (runbook below). Because HTML is `no-cache` and every asset URL is content-hashed, a rollback reaches every visitor on their next page load. Their browsers still hold the old assets under the old URLs.
+
+**Preview evidence (2027-01-02, `30fe61d1` @ `2d8eaef`):** `npm test` 10/10, design lint PASS, health `db: ok`, enquiry + callback E2E passed (1 row each in the preview database, 0 failed alerts), wholesaling PDF 301. Live database: migrations 0001-0003 applied, 0 rows.
+**First release, in order:** (1) create the Turnstile widget with `AFV_CLOUDFLARE_API_TOKEN` (Turnstile Edit), sitekey into `site.json`, secret into Pages `TURNSTILE_SECRET` for production; (2) test, commit, preview, eye check; (3) `npm run deploy`, live check; (4) only then merge to `main`, because `afv-ops` on `main` alerts "DOWN" every time the live address answers 404.
 
 **New project: no production deployment yet.** It needs the Turnstile widget `afvpropertyservices` (domain `afvpropertyservices.pages.dev`): put its sitekey in `site/content/site.json` and its secret in Pages `TURNSTILE_SECRET` (production and preview). `PRODCRAFT_CF_TOKEN` reads widgets but cannot create them. Then preview → eye check → production; record the deployment id here. Deploys: `CLOUDFLARE_API_TOKEN` from `AFV_CLOUDFLARE_API_TOKEN` (or `PRODCRAFT_CF_TOKEN`), `CLOUDFLARE_ACCOUNT_ID` = the ProdCraft id above.
 
