@@ -270,7 +270,7 @@ for (const f of Object.values(HERO)) if (!existsSync(join(ROOT, f.slice(1)))) { 
 function homePage() {
   const h = home.hero;
   const vid = heroHasVideo();
-  const poster = `<picture><source media="(max-width: 800px)" srcset="${HERO.m}" width="720" height="1280"><img class="hero__poster" src="${HERO.d}" alt="" width="1600" height="900" fetchpriority="high" decoding="async"></picture>`;
+  const poster = `<picture><source media="(max-width: 800px)" srcset="${HERO.m}" width="720" height="1280"><img class="hero__poster" src="${HERO.d}" alt="" width="1600" height="900" fetchpriority="high" decoding="async" elementtiming="hero-poster"></picture>`;
   const video = vid ? `<video class="hero__video" muted loop playsinline preload="none" poster="${HERO.d}" disablepictureinpicture aria-hidden="true" tabindex="-1" data-hero-video data-d-webm="/assets/video/hero-d.webm" data-d-mp4="/assets/video/hero-d.mp4" data-m-webm="/assets/video/hero-m.webm" data-m-mp4="/assets/video/hero-m.mp4"></video>` : '';
   // headline split at the comma into two masked lines (the reveal runs in CSS on first paint)
   const lines = h.stages[0].title.split(/(?<=,)\s+/).map((t) => `<span class="ln"><span>${esc(t)}</span></span>`).join(' ');
