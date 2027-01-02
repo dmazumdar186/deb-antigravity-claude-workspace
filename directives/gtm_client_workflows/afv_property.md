@@ -37,7 +37,7 @@ ProdCraft is AFV Property Services' long-term head of operations and head of tec
 | QA evidence, panel verdicts | `deliverables/afv_property_2026-11-24/qa/` |
 | Quote (non-price notes only) | `deliverables/afv_property_2026-11-24/quote/` |
 | Quote with prices | Google Drive only. Prices never in this public repo. |
-| Live site | `afv-property-services.pages.dev` (Cloudflare Pages + D1 `afv-enquiries` + Pages Functions); later AFV's own domain. Never github.io. |
+| Live site | `afvpropertyservices.pages.dev` (Cloudflare Pages + D1 `afv-enquiries` + Pages Functions, ProdCraft account only since 2027-01-02); later AFV's own domain. Never github.io. |
 | Ops | `.github/workflows/afv_ops.yml` → `site/ops/run.mjs` (GitHub Actions, every 15 min) |
 | Enquiry data | Cloudflare D1 only; backups outside the repo. Never commit enquiry rows. |
 

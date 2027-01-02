@@ -11,10 +11,10 @@ workers_dev = false
 crons = ["*/15 * * * *"]
 
 [vars]
-SITE_URL = "https://afv-property-services.pages.dev"
+SITE_URL = "https://afvpropertyservices.pages.dev"
 RETENTION_DAYS = "365"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "afv-enquiries"
-database_id = "5bc4be1a-6c93-44ce-8a3a-48a3a919df71"
+database_id = "bc4c235e-917a-4ca1-8d35-d8d0c8c7f46a"

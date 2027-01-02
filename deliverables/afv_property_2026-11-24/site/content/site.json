@@ -1,6 +1,6 @@
 {
   "name": "AFV Property Services",
-  "url": "https://afv-property-services.pages.dev",
+  "url": "https://afvpropertyservices.pages.dev",
   "launch": false,
   "_launch_note": "launch:false = whole site noindex/nofollow, robots.txt Disallow: /. Set true only when AFV is live on its own domain (also update url).",
   "tagline": "Better homes, better value.",

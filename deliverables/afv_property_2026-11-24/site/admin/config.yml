@@ -7,7 +7,7 @@ backend:
   base_url: "[oauth-proxy-url]"
 media_folder: "site/assets/img/uploads"
 public_folder: "/assets/img/uploads"
-site_url: https://afv-property-services.pages.dev
+site_url: https://afvpropertyservices.pages.dev
 locale: en
 collections:
   - name: blog
