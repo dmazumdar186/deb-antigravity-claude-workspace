@@ -90,7 +90,7 @@
     "hmrc_aml": "",
     "cmp_scheme": ""
   },
-  "turnstile_sitekey": "0x4AAAAAAGQb347YJ5bzq0e8",
+  "turnstile_sitekey": "0x4AAAAAAHOCJGplrM8vwEiW",
   "followup_consent": "I'm happy to receive occasional emails about property services from AFV; unsubscribe any time.",
   "followup_consent_version": "2026-11-24",
   "_registrations_note": "redress_number + hmrc_aml list /property-wholesaling; /rentals also needs cmp_scheme (client money protection scheme name and number), unless AFV confirms it holds no client money. Until then both pages are held: noindex, out of the sitemap, linked from no page (build gate)."
