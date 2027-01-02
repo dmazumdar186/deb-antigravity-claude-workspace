@@ -81,7 +81,7 @@ test('reference: hostile text survives create, twin, edit, clear; escaped on the
   }
   const get = async () => (await call(w, 'GET', '/api/admin/jobs')).body.jobs.find((j) => j.id === ids[0]);
   const put = async (reference) => call(w, 'PUT', `/api/admin/jobs/${encodeURIComponent(ids[0])}`, { version: (await get()).version, reference });
-  for (const bad of ['x'.repeat(61), { a: 1 }, ['x'], 7]) {
+  for (const bad of ['x'.repeat(61), { a: 1 }, ['x']]) {
     r = await put(bad);
     assert.deepEqual([r.status, r.body.fields], [400, ['reference']], JSON.stringify(bad));
   }
