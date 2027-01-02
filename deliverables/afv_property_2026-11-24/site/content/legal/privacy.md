@@ -32,7 +32,7 @@ You can object to any use based on legitimate interests. We never sell your data
 We use these service providers (processors):
 
 - **Cloudflare** hosts this website and our enquiry database, protects the forms (Turnstile) and provides cookieless website analytics (Cloudflare Web Analytics).
-- **Google** delivers alert emails to our team (Gmail): when you ask for a callback, for every repossession enquiry, and for any enquiry alert that Telegram could not deliver.
+- **Google** delivers alert emails to our team (Gmail): for every new enquiry and when you ask for a callback.
 - **Telegram** delivers instant alerts about new enquiries and callback requests to our team, and tells our team if an alert email could not be delivered.
 - **ProdCraft** operates the website and the alerts for us.
 
