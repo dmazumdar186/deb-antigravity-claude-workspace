@@ -3,7 +3,7 @@ id: 2026-11-16-ad-hoc-call-paid-data-api-filter
 triggers: leadocean, lead ocean, paid api, data api, api credits, credits, people search, find email, email lookup, look up the email, enrichment, filter
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-16
 confirmed: 2026-11-16
 source: 61e90489c841 (lesson-add commit; incident not recorded elsewhere in repo)

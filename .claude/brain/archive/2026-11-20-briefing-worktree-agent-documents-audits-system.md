@@ -3,7 +3,7 @@ id: 2026-11-20-briefing-worktree-agent-documents-audits-system
 triggers: worktree, worktree agent, handover pack, handover document, handover, document the system, audit the system, system documentation, stale base, merged streams, base branch, audit
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-20
 confirmed: 2026-11-20
 source: 1fb3c001 (lesson-add commit)

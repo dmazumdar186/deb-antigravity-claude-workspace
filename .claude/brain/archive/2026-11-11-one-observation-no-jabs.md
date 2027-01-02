@@ -3,7 +3,7 @@ id: 2026-11-11-one-observation-no-jabs
 triggers: cold email, intro, first line, observation, outreach, personalisation, prospect
 scope: gtm
 strength: 2
-status: active
+status: archived
 created: 2026-11-11
 confirmed: 2026-11-11
 source: 4ec9d0d89eec Alfa decision record row 7: 2016 news-page line cut as a jab

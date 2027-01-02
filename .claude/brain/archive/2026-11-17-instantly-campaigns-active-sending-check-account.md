@@ -3,7 +3,7 @@ id: 2026-11-17-instantly-campaigns-active-sending-check-account
 triggers: instantly not sending, campaigns stuck, zero sent, slow ramp
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-17
 confirmed: 2026-11-17
 source: de85557e2952 Instantly slow-ramp stall diagnosis 2026-11-17 (lesson-add commit)

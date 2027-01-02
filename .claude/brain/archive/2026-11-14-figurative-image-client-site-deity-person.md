@@ -3,7 +3,7 @@ id: 2026-11-14-figurative-image-client-site-deity-person
 triggers: nataraja, illustration, svg, icon, ornament, decorative, deity, figure, client site, redesign, jeevana
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-14
 confirmed: 2026-11-14
 source: 5e8130e8eb91 jeevana hotfix: side icons out, real CC0 Chola bronze, modern contact block
