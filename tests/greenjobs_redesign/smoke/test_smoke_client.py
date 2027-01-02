@@ -10,7 +10,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 
@@ -74,7 +74,14 @@ class MockGreenJobs:
         worker_copy=False,
         static_job_page=False,
         list_status=200,
+        lose_clicks=False,
+        no_count_table=False,
+        open_report=False,
+        old_main_js=False,
     ):
+        # client answers of 3 Dec: clicks by job id, and switches that break each part
+        self.clicks: dict[str, int] = {}
+        self.lose_clicks, self.no_count_table, self.open_report, self.old_main_js = lose_clicks, no_count_table, open_report, old_main_js
         self.static_job_page = static_job_page  # GAP 1: True = the board host serves the static Pages copy
         self.worker_copy = worker_copy  # eye r3 R3-2: True = the old Worker that rendered its own job page copy
         self.html_cc, self.keith_live, self.asset_cc, self.asset_url = html_cc, keith_live, asset_cc, asset_url
@@ -142,6 +149,8 @@ class MockGreenJobs:
                 return self.r(self.list_status, {"error": "internal"})
             assert parse_qs(u.query, keep_blank_values=True) == {"limit": ["50"], "offset": ["0"], "q": [""], "status": [""], "employer": [""]}
             return self.r(200, {"jobs": [], "next_offset": None, "offset": 0, "limit": 50, "total": 0})
+        if path == "/admin/report":  # staff only; /admin* goes to the Worker on every host
+            return self.worker(method, u, path, q, headers, body)
         if (
             u.hostname.endswith("pages.dev")
             or u.hostname in ("greenjobs.ie", "greenjobs.co.uk")
@@ -193,6 +202,8 @@ class MockGreenJobs:
         return resp
 
     def board_inner(self, path, redirects):
+        if path == "/js/main.js":
+            return self.r(200, "track()" if self.old_main_js else "navigator.sendBeacon('/api/count')", {"cache-control": self.asset_cc})
         if path.split("?")[0] == self.asset_url:
             return self.r(200, "body{}", {"cache-control": self.asset_cc})
         if re.fullmatch(r"(/(ie|uk))?/for-keith/", path):
@@ -212,7 +223,7 @@ class MockGreenJobs:
             extra = f'<b data-stat="{self.extra_marker}">5</b>' if self.extra_marker else ""
             return self.r(200, f'<html><p data-stat="live_jobs">{n:,}</p><b class="kpi__v num" data-stat="kpis.live">{n}</b>{extra}</html>')
         if re.fullmatch(r"/(ie|uk)/", path) and self.markers:
-            return self.r(200, f'<html><link rel="stylesheet" href="{self.asset_url}"><span data-live="n_jobs" data-stat="salary.n_jobs">{len(self.live_ids())}</span></html>')
+            return self.r(200, f'<html><link rel="stylesheet" href="{self.asset_url}"><script src="../js/main.js" defer></script><span data-live="n_jobs" data-stat="salary.n_jobs">{len(self.live_ids())}</span></html>')
         if re.fullmatch(r"/(ie|uk)/jobs/", path) and self.markers:
             n = len(self.live_ids())
             return self.r(200, f'<html><p class="lede"><span data-stat="salary.n_jobs">{n}</span> green roles</p><p><b data-stat="salary.n_jobs">{n}</b> live roles are indexed</p></html>')
@@ -241,11 +252,13 @@ class MockGreenJobs:
             return self.r(404, "<html>gone</html>", w)
         return self.r(
             200,
-            '<html><script type="application/ld+json">{"@type":"JobPosting"}</script></html>',
+            '<html><script type="application/ld+json">{"@type":"JobPosting"}</script>' + f'{self.jobs[slug].get("reference", "")}</html>',
             w,
         )
 
     def worker(self, method, u, path, q, headers, body):
+        if path == "/admin/report":
+            return self.r(403 if headers.get("CF-Access-Client-Id") else 401, {"error": "forbidden"})
         if path == "/api/health":
             return self.r(200, {"ok": True})
         if path == "/api/stats":
@@ -301,6 +314,13 @@ class MockGreenJobs:
                     },
                 )
             return self.r(404, {"error": "not_found"})
+        if path == "/api/count" and method == "POST":  # src/clicks.js: 204 always, a foreign page 403
+            if not headers["Origin"].endswith(("pages.dev", "workers.dev", "greenjobs.ie", "greenjobs.co.uk")):
+                return self.r(403, {"error": "origin_not_allowed"})
+            hit = json.loads(body)
+            if "Mozilla" in headers["User-Agent"] and hit["kind"] == "apply_click" and not self.lose_clicks:
+                self.clicks[hit["ref"]] = self.clicks.get(hit["ref"], 0) + 1
+            return self.r(204, "")
         if path == "/api/apply":
             assert headers["Content-Type"].startswith("multipart/form-data")
             jid = re.search(rb'name="job_id"\r\n\r\n([^\r]+)', body).group(1).decode()
@@ -323,6 +343,18 @@ class MockGreenJobs:
                 return self.r(401, {"error": "unauthenticated"})
             if path == "/api/admin/signups.csv":
                 return self.r(403, {"error": "forbidden"})  # staff only: the Worker refuses every service token
+            if path == "/api/admin/report/companies":
+                return self.r(403, {"error": "forbidden"})
+            if path == "/api/admin/report":  # a service token: the smoke's own company only
+                if q["company"] != ["greenjobs staging smoke"] and not self.open_report:
+                    return self.r(403, {"error": "forbidden"})
+                if q.get("format") == ["csv"]:
+                    return self.r(200, "Company,GreenJobs Staging Smoke\r\n", {"content-type": "text/csv; charset=utf-8"})
+                return self.r(200, {"counted": not self.no_count_table, "jobs": [{"id": i, "apply_clicks": self.clicks.get(i, 0)} for i in self.jobs]})
+            m = re.fullmatch(r"/api/admin/jobs/([^/]+)", path)
+            if m and method == "GET":
+                j = self.jobs[unquote(m.group(1))]
+                return self.r(200, {"job": {"sectors": j["sectors"], "reference": j["reference"]}})
             if headers.get("Origin") != f"{u.scheme}://{u.netloc}" or not headers.get(
                 "Idempotency-Key"
             ):
@@ -331,6 +363,8 @@ class MockGreenJobs:
             if path == "/api/admin/accounts/smoke-link" and method == "POST":
                 assert data == {"email": "smoke-account@example.com"}
                 return self.r(201, {"token": "smoke-token", "account_id": "acct:" + "0" * 24})
+            if path == "/api/admin/jobs" and method == "POST" and len(data.get("sectors", [])) > 5:
+                return self.r(400, {"error": "invalid_input", "fields": ["sectors"]})
             if path == "/api/admin/jobs" and method == "POST":
                 key = headers["Idempotency-Key"]
                 if key in self.idem:
@@ -341,6 +375,8 @@ class MockGreenJobs:
                     "status": data["status"],
                     "mode": data["apply_mode"],
                     "url": data.get("apply_url"),
+                    "sectors": data.get("sectors", []),
+                    "reference": data.get("reference", ""),
                     "created": self.clock.now(),
                 }
                 return self.r(201, {"id": jid, "version": 1})
@@ -417,6 +453,15 @@ def test_full_staging_pass(cfg):
         "redirects[uk]",
         "export_auth",
         "signups_export_staff_only",
+        "sectors_max_5",
+        "job_sectors_5",
+        "job_reference",
+        "click_script",
+        "report_read",
+        "click_refusals",
+        "click_counted",
+        "report_csv",
+        "report_staff_only",
         "admin_create[email]",
         "job_visible[link]",
         "apply[link]",
@@ -444,6 +489,21 @@ def test_full_staging_pass(cfg):
     assert "figures compared: 5 (0 differ)" in by["stats_parity[ie]"]["detail"]
     assert "20/20 ok" in by["redirects[ie]"]["detail"]
     assert 0 < clock.sleeps <= 900 // 30
+
+
+@pytest.mark.parametrize(
+    "broken, want",
+    [
+        ({"lose_clicks": True}, ["click_counted"]),
+        ({"no_count_table": True}, ["click_counted", "report_read"]),  # released without migration 0023
+        ({"open_report": True}, ["report_staff_only"]),
+        ({"old_main_js": True}, ["click_script"]),  # the Worker is new, the board pages are not
+    ],
+)
+def test_click_and_report_faults_fail_staging(cfg, broken, want):
+    res, by, _, _ = run(cfg, **broken)
+    assert res["status"] == "fail" and failed(res) == want
+    assert res["skipped"] == []
 
 
 def test_rerun_same_sha_converges(cfg):
