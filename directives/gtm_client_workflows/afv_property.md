@@ -21,7 +21,7 @@ ProdCraft is AFV Property Services' long-term head of operations and head of tec
   - Pages production secrets: `TOKEN_SECRET`, `IP_SALT`, `TURNSTILE_SECRET` (each missing → API 503, no fallback), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `GMAIL_SMTP_USER`, `GMAIL_SMTP_APP_PASSWORD`.
   - Pages optional vars: `ENQUIRY_RATE_MAX` (default 6 per 10 min per ip_hash, clamped 1..20), `EVENT_WRITES_PER_MIN` (default 20), `RETENTION_DAYS` (default 365, floor 30).
   - Build: `TURNSTILE_SITEKEY` (optional override; local test key), `LISTINGS_FILE` (tests).
-  - GitHub Actions repo secrets (`afv_ops.yml`): `CLOUDFLARE_API_TOKEN` (D1 edit), `CLOUDFLARE_ACCOUNT_ID`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`; optional env `SITE_URL`, `RETENTION_DAYS`, `D1_DATABASE_ID`.
+  - GitHub Actions repo secrets (`afv_ops.yml`): `AFV_CLOUDFLARE_API_TOKEN` (D1 edit), `AFV_CLOUDFLARE_ACCOUNT_ID`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`; optional env `SITE_URL`, `RETENTION_DAYS`, `D1_DATABASE_ID`.
   - Deploy / local: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; tests only `AFV_DEV=1`, `MOCK_EMAIL`, `TELEGRAM_API_BASE`, `CF_API_BASE` (127.0.0.1 mocks only).
   - Media: `OPENROUTER_API_KEY` (imagery first), `HIGGSFIELD_API_KEY` (fallback only, hard cap EUR 10 total media spend).
 
