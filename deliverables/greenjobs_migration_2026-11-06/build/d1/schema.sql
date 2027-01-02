@@ -21,6 +21,7 @@
 --   0014_self_registration.sql (2026-12-03) account_signups, account_registrations, employer_registrations: self-registration
 --                                      of candidates and companies (B5; also below)
 --   0015_staff_idp.sql (2026-12-04) staff_idp_flows: staff sign-in fallback IdP (hashes only; down file in ../migrations_down/)
+--   0023_daily_counts.sql (2027-01-02)  daily_counts: daily view / click totals per job and advert (also below)
 -- Apply:  npx wrangler@4 d1 execute greenjobs --file=schema.sql   (local: add --local)
 --
 -- Stable IDs (the upsert key for every table):
@@ -597,3 +598,16 @@ CREATE TABLE IF NOT EXISTS staff_idp_flows (
 );
 CREATE INDEX IF NOT EXISTS staff_idp_flows_auth ON staff_idp_flows (auth_code_hash);
 CREATE INDEX IF NOT EXISTS staff_idp_flows_expires ON staff_idp_flows (expires_at);
+
+-- 0023 (migrations/0023_daily_counts.sql): daily view and click totals per job and per advert, no visitor data.
+CREATE TABLE IF NOT EXISTS daily_counts (
+  day    TEXT NOT NULL CHECK (day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  site   TEXT NOT NULL CHECK (site IN ('ie','uk')),
+  kind   TEXT NOT NULL CHECK (kind IN ('view','apply_click','ad_click')),
+  ref    TEXT NOT NULL CHECK (length(ref) BETWEEN 1 AND 200),
+  tag    TEXT NOT NULL DEFAULT '' CHECK (length(tag) <= 120),
+  n      INTEGER NOT NULL DEFAULT 0 CHECK (n >= 0),
+  PRIMARY KEY (day, site, kind, ref)
+) STRICT;
+CREATE INDEX IF NOT EXISTS daily_counts_ref ON daily_counts (kind, ref, day);
+CREATE INDEX IF NOT EXISTS daily_counts_tag ON daily_counts (kind, tag, day);
