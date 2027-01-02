@@ -250,7 +250,7 @@ const JS = `(() => {
     }
     for (const c of rows) {
       const tr = document.createElement('tr');
-      cell(tr, c.name + ' (' + c.id + ')'); cell(tr, c.website); cell(tr, [c.contact_name, c.contact_email, c.phone].filter(Boolean).join(', '));
+      cell(tr, c.name); cell(tr, c.website); cell(tr, [c.contact_name, c.contact_email, c.phone].filter(Boolean).join(', '));
       cell(tr, c.live_jobs); cell(tr, c.disabled ? 'Disabled' : 'Active');
       const td = cell(tr, '');
       td.append(btn('Edit', () => edit(c)), ' ', c.disabled ? btn('Enable', () => enable(c)) : btn('Disable company', () => disable(c)));
