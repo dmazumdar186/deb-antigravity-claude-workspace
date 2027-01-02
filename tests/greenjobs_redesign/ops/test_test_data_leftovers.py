@@ -40,8 +40,9 @@ class Fake:
         return [self.db.execute(s).rowcount for s in statements]
 
 
-def count(f: Fake, t: str) -> int:
-    return f.db.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
+def counts(f: Fake) -> tuple[int, ...]:
+    return tuple(f.db.execute("SELECT (SELECT count(*) FROM job_counters), (SELECT count(*) FROM account_saved_jobs), "
+                              "(SELECT count(*) FROM employer_disable_jobs)").fetchone())
 
 
 def test_dry_run_changes_nothing(tmp_path: Path) -> None:
@@ -53,7 +54,7 @@ def test_dry_run_changes_nothing(tmp_path: Path) -> None:
 def test_deletes_only_the_list_and_a_rerun_is_a_no_op(tmp_path: Path) -> None:
     f = Fake()
     assert L.main(["--execute"], f, lambda: [], tmp_path) == 0
-    assert (count(f, "job_counters"), count(f, "account_saved_jobs"), count(f, "employer_disable_jobs")) == (1, 3, 0)
+    assert counts(f) == (1, 3, 0)
     assert L.main(["--execute"], f, lambda: [], tmp_path) == 0
     assert f.writes == 1
 
